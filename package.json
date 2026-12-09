@@ -21,12 +21,14 @@
     "gen:plantillas": "node scripts/gen-plantillas.mjs"
   },
   "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
     "bwip-js": "^4.11.4",
     "sql.js": "^1.15.2"
   },
   "devDependencies": {
     "@electron/fuses": "^1.8.0",
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
+    "@tauri-apps/cli": "^2.13.0",
     "@types/node": "^26.6.6",
     "@types/sql.js": "^1.4.11",
     "electron": "^45.1.0",

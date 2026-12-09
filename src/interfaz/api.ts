@@ -1,15 +1,21 @@
 /**
- * Acceso de la interfaz al programa. En Electron `window.spd` lo pone el preload (IPC);
- * en desarrollo y pruebas se rellena con un puente HTTP hacia scripts/dev-servidor.mjs.
+ * Acceso de la interfaz al programa. En Tauri `window.spd` lo monta este módulo: cada método del contrato
+ * (servicios/api.ts) es una llamada al único comando del backend (`invocar`) con el nombre del método y sus argumentos.
+ *
+ * Contrato: ningún método rechaza la promesa. Si la llamada no llega al backend, se devuelve un `Resultado` de fallo.
  */
+import { invoke } from '@tauri-apps/api/core';
 import type { ApiSpd, Resultado } from '../servicios/api.ts';
 
 if (typeof window !== 'undefined' && !window.spd) {
   window.spd = new Proxy({}, {
     get: (_o, metodo) => (...args: unknown[]) =>
-      fetch(`/api/${String(metodo)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ args }) })
-        .then(r => r.json())
-        .catch((e: unknown): Resultado<never> => ({ ok: false, error: `No se pudo contactar con el programa: ${e instanceof Error ? e.message : e}`, codigo: 'SIN_CONEXION' })),
+      invoke<Resultado<unknown>>('invocar', { metodo: String(metodo), args })
+        .catch((e: unknown): Resultado<never> => ({
+          ok: false,
+          error: `No se pudo contactar con el programa: ${e instanceof Error ? e.message : String(e)}`,
+          codigo: 'SIN_CONEXION',
+        })),
   }) as ApiSpd;
 }
 

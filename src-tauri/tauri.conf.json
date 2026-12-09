@@ -1,0 +1,54 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "SPD",
+  "version": "1.0.5",
+  "identifier": "es.spd.gestion",
+  "build": {
+    "frontendDist": "../dist/interfaz",
+    "devUrl": "http://localhost:5173",
+    "beforeDevCommand": "npm run dev:interfaz",
+    "beforeBuildCommand": "npm run build:interfaz"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "label": "principal",
+        "title": "SPD",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 960,
+        "minHeight": 640,
+        "center": true,
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "publisher": "PharmaJava",
+    "copyright": "Copyright (c) 2026 PharmaJava",
+    "category": "Medical",
+    "icon": [
+      "../build/icon.ico",
+      "../build/icon.png"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "Spanish"
+        ],
+        "installerIcon": "../build/icon.ico",
+        "displayLanguageSelector": false
+      }
+    },
+    "licenseFile": "../LICENSE.txt"
+  }
+}
