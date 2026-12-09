@@ -1,0 +1,27 @@
+//! Dominio de SPD: reglas puras (sin disco, red ni interfaz). Única copia de la lógica (regla 5 de CLAUDE.md).
+//! Cada módulo es el port de `src/dominio/<nombre>.ts`; sus pruebas viven en `pruebas/`.
+
+pub mod actualizaciones;
+pub mod alergias_medicacion;
+pub mod alertas_calidad;
+pub mod aptitud_spd;
+pub mod auditoria;
+pub mod avisos;
+pub mod caducidad_spd;
+pub mod calendario_pauta;
+pub mod clave_recuperacion;
+pub mod consumo_envases;
+pub mod descripcion_fisica;
+pub mod disposicion_blister;
+pub mod documentos;
+pub mod documentos_gestion;
+pub mod entrada_envase;
+pub mod etiquetas;
+pub mod etiquetas_hoja;
+pub mod gs1;
+pub mod origen_paciente;
+pub mod preparacion;
+pub mod tipos;
+
+#[cfg(test)]
+mod pruebas;
