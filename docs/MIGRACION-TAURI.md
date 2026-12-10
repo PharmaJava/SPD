@@ -72,3 +72,23 @@ src/interfaz/              Svelte 5, igual que antes; sólo cambia api.ts (windo
 | Patrón de pauta desconocido: se rechaza al deserializar (enum) en vez de con «patrón desconocido» | Única prueba TS no traducible tal cual; el resultado (rechazo) es el mismo |
 | **Cambio de texto**: fecha de inicio del blíster con mes o día fuera de rango → «Fecha de inicio no válida.» en vez de «Invalid time value» | El TS dejaba escapar el texto inglés de V8. El efecto (error que bloquea) no cambia; regla 7 |
 | **Prueba añadida**: tope de 10 unidades por toma | Ninguna prueba TS lo comprobaba: subirlo a 1000 no fallaba. Ahora sí |
+
+### auditoria, documentos, documentos-gestion y caducidad-spd
+
+| Decisión | Motivo |
+|---|---|
+| `unknown` del TS → `serde_json::Value` | Único tipo JSON genérico; por eso `serializar_canonico` no falla y devuelve `String` |
+| `Diferencia.antes/despues` → `Option<Value>` (`None` = `undefined`, omitido al serializar) | Mismo JSON que `JSON.stringify`, del que depende el hash |
+| Orden de claves y comparación de cadenas por unidades UTF-16 (`cmp_utf16`); longitudes y recortes (300, `slice(0, 80)`) también en UTF-16 | Así ordena y mide JS; ordenar por punto de código cambiaría el hash |
+| Números escritos como `Number.prototype.toString` de JS (`numero_js`, a mano) | Ninguna crate lo hace; el hash depende de cómo se escribe cada número |
+| Espacio en blanco de JS a mano (`trim_js`) y `(?i)` de «A COMPLETAR» como clases ASCII | `char::is_whitespace` incluye U+0085 y no U+FEFF; la `i` de JS sin `u` no pliega Unicode |
+| Fechas con ida y vuelta implementadas a mano en el dominio | Reproducen `Date`/`toISOString` también fuera de 0000-9999 |
+| `EstadoConsentimientos.exigido` con `serde(default = true)` | Un estado guardado sin el campo bloquea, igual que `exigido !== false` en el TS |
+| Valores imposibles en Rust (`NaN`, `undefined`, `Symbol`…) | Cuatro pruebas TS se traducen comprobando que no pueden llegar al dominio |
+| Hashes comprobados contra Node | Dos pruebas fijan hashes calculados con el TS para entradas difíciles (emoji, `-0`, `1e21`, controles) |
+
+## Pendiente (no se resuelve en el dominio)
+
+- **Borrar la última entrada de la auditoría no se detecta** (limitación que ya tenía el TS y que fija una de sus
+  pruebas): la cadena no ancla su último hash fuera de sí misma. Se resolverá en `spd-servicios` guardando el
+  último hash fuera de la base (junto al estado local) y comprobándolo al abrir.
