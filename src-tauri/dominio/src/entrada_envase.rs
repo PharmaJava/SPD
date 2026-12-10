@@ -167,8 +167,9 @@ fn re_letra_o_cifra() -> &'static Regex {
 /// AAAA-MM-DD | MM/AAAA | MM/AA → AAAA-MM-DD (último día del mes en los dos últimos formatos). None si no se
 /// entiende: no se adivina.
 ///
-/// ⚠️ Copiado tal cual del TS: con un año de 4 cifras por debajo de 1000 («02/0028») el año se escribe sin ceros
-/// («28-02-29»).
+/// Corregido en la migración (seguridad del paciente): en el TS un año de 4 cifras por debajo de 1000 («02/0028»)
+/// salía como «28-02-29», que al compararse como texto no contaba como caducado ni daba ningún aviso: la caja
+/// entraba sin que nadie lo viera. Ahora ese año no se entiende como fecha → `None` → CADUCIDAD_INVALIDA, que bloquea.
 pub fn parsear_caducidad(texto: &str) -> Option<String> {
     let t = trim_js(texto);
     if fecha_iso_valida(t) {
@@ -185,6 +186,9 @@ pub fn parsear_caducidad(texto: &str) -> Option<String> {
     } else {
         a.parse().ok()?
     };
+    if anio < 1000 {
+        return None;
+    }
     let ultimo = ultimo_dia_mes_js(anio, mes);
     Some(format!("{anio}-{mes:02}-{ultimo:02}"))
 }

@@ -98,6 +98,23 @@ src/interfaz/              Svelte 5, igual que antes; sólo cambia api.ts (windo
 | Parte de `etiquetas-hoja.test.ts` que prueba `principal/impresion.ts` (`argumentosPdf`: ancho de página en pulgadas) no se traduce aquí | No es dominio; se probará con la impresión de la capa Tauri |
 | **Guarda añadida** en `repartir_en_hojas`: rejilla sin huecos o copias infinitas → no reparte | En el TS era un bucle infinito (comprobado: sin la guarda la prueba agota la memoria). Hoy no se alcanzaba porque se valida antes, pero en el backend congelaría el programa |
 
+### gs1, alertas-calidad, entrada-envase y consumo-envases
+
+| Decisión | Motivo |
+|---|---|
+| AI del DataMatrix recorridos en el orden de `Object.keys` (11, 17, 01, 10, 21, 712, 714) | Ese orden decide qué candidata sale primero |
+| Posiciones del DataMatrix en unidades UTF-16; `\d` sólo ASCII | Igual que `slice` y las regex de JS |
+| `OpcionesGS1.hoy` opcional (si falta, hoy en UTC) | Igual que `new Date()` del TS |
+| Pruebas aleatorias con los mismos generadores y semillas en aritmética de 32 bits | Salen exactamente los mismos casos que en TS |
+| Sin la caché `memo` de `claveLote`/`claveCn` | Era sólo rendimiento; el resultado es el mismo |
+| **Corrección de seguridad**: una caducidad con año de 4 cifras por debajo de 1000 («02/0028», «12/0099») ya no se acepta: bloquea con CADUCIDAD_INVALIDA | En el TS salía como «28-02-29», que al compararse como texto no contaba como caducado ni daba aviso: la caja entraba sin que nadie lo viera (comprobado en Node). Regla 1: ante la duda, bloquea. Prueba añadida y comprobada con mutación |
+
+Dudas de diseño copiadas tal cual del TS (para que las revise el farmacéutico):
+- «12/99» se lee como 2099 y sólo avisa (CADUCIDAD_LEJANA), no bloquea.
+- Con una lectura ambigua del DataMatrix, el AI 712 se toma de la primera candidata.
+- Una alerta de calidad en la entrada sólo exige que su CN no quede vacío; `alertas-calidad` exige 3-6 dígitos.
+- No se comprueba que las tomas se salgan del fin del periodo o de la caducidad (ya anotado en el TS).
+
 ## Pendiente (no se resuelve en el dominio)
 
 - **Borrar la última entrada de la auditoría no se detecta** (limitación que ya tenía el TS y que fija una de sus

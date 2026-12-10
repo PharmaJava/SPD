@@ -723,3 +723,17 @@ fn hoy_invalido_es_un_error_de_programacion_no_un_resultado() {
     );
     assert_eq!(r, Err("«hoy» debe ser AAAA-MM-DD".to_string()));
 }
+
+// ── Añadida en la migración (seguridad del paciente): en el TS «02/0028» y «12/0099» se aceptaban sin ningún
+// bloqueo ni aviso (la fecha salía como «28-02-29» y la comparación de texto no la veía caducada). Ahora bloquean.
+#[test]
+fn anio_de_cuatro_cifras_por_debajo_de_1000_bloquea() {
+    for cad in ["02/0028", "12/0099", "1/0999"] {
+        assert_eq!(parsear_caducidad(cad), None, "{cad}");
+        let r = v(&con_cad(Some(cad)), &ctx());
+        assert!(tiene(&r.bloqueos, "CADUCIDAD_INVALIDA"), "{cad}");
+        assert!(!r.ok, "{cad}");
+    }
+    // Sigue entendiéndose un año de 4 cifras normal.
+    assert_eq!(parsear_caducidad("02/2028").as_deref(), Some("2028-02-29"));
+}
