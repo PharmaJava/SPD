@@ -2,6 +2,7 @@
 
 use crate::calendario_pauta::{
     avisos_pauta, dia_toca, pauta_vigente_en, tomas_del_periodo, unidades_totales, validar_pauta,
+    MAX_UNIDADES_POR_TOMA,
 };
 use crate::tipos::{DosisMomento, PatronPauta, Pauta, TomaDia};
 
@@ -661,4 +662,17 @@ fn pauta_vigente_en_con_versiones_solapadas_gana_la_mas_reciente() {
         pauta_vigente_en(&l, "2026-04-15").unwrap(),
         Some(&l[0])
     ));
+}
+
+// ── Añadida en la migración: el TS no probaba el tope de unidades por toma (una mutación que lo subía a 1000
+// no hacía fallar ninguna prueba). Regla de seguridad: un número de unidades desorbitado se señala.
+#[test]
+fn tope_de_unidades_por_toma() {
+    let mut p = base();
+    p.dosis = vec![dm(1, MAX_UNIDADES_POR_TOMA)];
+    assert!(validar_pauta(&p).is_empty(), "el tope mismo es válido");
+    p.dosis = vec![dm(1, MAX_UNIDADES_POR_TOMA + 0.25)];
+    let e = validar_pauta(&p);
+    assert_eq!(e.len(), 1);
+    assert!(e[0].contains("supera el máximo razonable (10)"), "{e:?}");
 }

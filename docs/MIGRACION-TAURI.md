@@ -57,3 +57,18 @@ src/interfaz/              Svelte 5, igual que antes; sólo cambia api.ts (windo
 | Cambio de contraseña | Clave de datos nueva + `PRAGMA rekey` + envoltura nueva + clave de recuperación nueva | Igual que antes: quien conocía la contraseña o la clave anteriores no abre el fichero nuevo |
 | Claves en memoria | `zeroize::Zeroizing` | Se borran al bloquear o al soltarlas |
 | Migraciones | `db/schema.sql` (v3) se aplica entera a una base nueva; las siguientes versiones van numeradas en `spd-servicios` | No hay bases antiguas que migrar: las migraciones v2 y v3 del TS sobran |
+
+## Dominio: decisiones por módulo
+
+### calendario-pauta y disposicion-blister
+
+| Decisión | Motivo |
+|---|---|
+| Fechas leídas a mano con dígitos ASCII | `\d` de JS sin la bandera `u` no acepta dígitos de ancho completo; `\d` de la crate regex sí |
+| Calendario: años 0000-0099 no válidos; blíster: sí | Reproduce `Date.UTC` (los lleva a 1900-1999) frente al parseo ISO, que no los desplaza |
+| `Math.round` reproducido (las mitades suben hacia +∞) y números de los mensajes con formato JS (`1e+21`) | `f64::round` redondea las mitades alejándose de cero; los mensajes deben ser idénticos |
+| `Partial<OpcionesDisposicion>` → `OpcionesDisposicionParcial` con campos `Option` | Mismo efecto: lo que falta toma la disposición por defecto |
+| Opciones de blíster desconocidas: el TS las ignoraba en silencio; en Rust se rechazan al deserializar | Más estricto y más seguro: un valor mal escrito no cambia el orden de llenado sin que nadie lo sepa |
+| Patrón de pauta desconocido: se rechaza al deserializar (enum) en vez de con «patrón desconocido» | Única prueba TS no traducible tal cual; el resultado (rechazo) es el mismo |
+| **Cambio de texto**: fecha de inicio del blíster con mes o día fuera de rango → «Fecha de inicio no válida.» en vez de «Invalid time value» | El TS dejaba escapar el texto inglés de V8. El efecto (error que bloquea) no cambia; regla 7 |
+| **Prueba añadida**: tope de 10 unidades por toma | Ninguna prueba TS lo comprobaba: subirlo a 1000 no fallaba. Ahora sí |

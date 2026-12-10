@@ -17,10 +17,11 @@
 //! Un periodo de más de 7 días se parte en varios blísteres de 7 días.
 //! FUNCIONES PURAS. Fechas ISO AAAA-MM-DD, aritmética UTC.
 //!
-//! Exactitud con el TS: la fecha se valida con `new Date(s + 'T00:00:00Z')` de V8. Con un mes fuera de
-//! 01-12 o un día fuera de 01-31 V8 da una fecha inválida y `toISOString` lanza «Invalid time value»; con un
-//! día que no existe en ese mes (30 de febrero) V8 la desborda al mes siguiente y la comparación falla
-//! («Fecha de inicio no válida.»). Aquí se reproducen los dos mensajes. A diferencia de calendario-pauta,
+//! Exactitud con el TS: la fecha se valida con `new Date(s + 'T00:00:00Z')` de V8. Con un día que no existe en
+//! ese mes (30 de febrero) el TS dice «Fecha de inicio no válida.». Con un mes fuera de 01-12 o un día fuera de
+//! 01-31 el TS dejaba escapar el texto inglés de V8 («Invalid time value»); aquí se da el mismo mensaje español
+//! que para el 30 de febrero (decisión anotada en docs/MIGRACION-TAURI.md: el resultado, un error que bloquea,
+//! es el mismo; sólo cambia el texto, por la regla 7 de CLAUDE.md). A diferencia de calendario-pauta,
 //! los años 0000-0099 SÍ son válidos (el parseo ISO no los desplaza).
 
 use crate::calendario_pauta::partes_fecha;
@@ -126,13 +127,13 @@ fn epoca() -> NaiveDate {
     NaiveDate::from_ymd_opt(1970, 1, 1).expect("1970-01-01 existe")
 }
 
-/// `esFecha` del TS. `Err("Invalid time value")` donde V8 lanza al llamar a `toISOString`.
+/// `esFecha` del TS. Mes o día fuera de rango → no es fecha (el TS lanzaba el texto inglés de V8).
 fn es_fecha(s: &str) -> Result<bool, String> {
     let Some((a, m, d)) = partes_fecha(s) else {
         return Ok(false);
     };
     if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
-        return Err("Invalid time value".to_string());
+        return Ok(false);
     }
     Ok(NaiveDate::from_ymd_opt(a, m, d).is_some())
 }
