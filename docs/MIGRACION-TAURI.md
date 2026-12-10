@@ -130,6 +130,32 @@ Dudas copiadas tal cual del TS: «Solución inyectable…» sale como «líquida
 las alergias sólo casan por palabra entera («aspirina» no casa con ácido acetilsalicílico); `amlodipino/valsartan` no se
 alcanza por nombre y queda como «no se sabe» (decide el farmacéutico).
 
+## Almacenamiento: cómo quedó
+
+En disco: `spd.db` (SQLCipher), `spd.llave` (envoltura de la clave) y `spd.estado` (sello anti-retroceso).
+
+```
+{"formato":"spd.llave","version":1,"modo":"contrasena",
+ "kdf":{"alg":"argon2id","v":19,"m":65536,"t":3,"p":1,"sal":"<b64 16 B>"},"nonce":"<b64 12 B>","cifrado":"<b64 48 B>"}
+{"formato":"spd.llave","version":1,"modo":"sistema","sistema":{"alg":"dpapi","cifrado":"<b64>"}}
+```
+
+| Decisión | Motivo |
+|---|---|
+| AAD de la envoltura = cabecera canónica (`SPD-llave|1|modo|argon2id|19|m|t|p|sal`), no los bytes del JSON | Autentica versión, modo, parámetros y sal sin depender del formato del JSON. Una prueba la fija (sin ella, quitar la AAD no fallaba) |
+| Topes al leer: m ≤ 256 MiB, t ≤ 10, p ≤ 4, m·t ≤ 1 GiB·pasada; campo de más o de menos → FICHERO_CORRUPTO | Equivale a `kdfAceptable`: un fichero hostil no agota memoria ni tiempo |
+| `journal_mode = DELETE` (se ignora el `WAL` de `schema.sql`) | La base es un solo fichero y `rekey` trabaja sobre él |
+| Primer uso en `spd.db.nuevo` → `spd.llave` → renombrar; rotación con `spd.llave.nueva` → `rekey` → renombrar, y al abrir se prueban las dos llaves | Un corte a mitad nunca deja una base sin llave que la abra |
+| La clave se comprueba abriendo la base (SQLCipher autentica cada página); no hay verificador en `spd.llave` | La clave de recuperación abre aunque `spd.llave` falte o esté dañada |
+| Fallo de GCM → CONTRASENA_INCORRECTA «(o el fichero de claves está dañado)» | Sin la clave no se distingue una contraseña errónea de un fichero manipulado |
+| Se mantiene `spd.estado` (HMAC con clave derivada por HKDF) | Una copia antigua de `spd.db` abriría con la misma clave: hay que detectar el retroceso |
+| DPAPI con `CRYPTPROTECT_UI_FORBIDDEN` y entropía fija | Sin diálogos del sistema; ligada al usuario de Windows |
+
+Sin verificar aquí: DPAPI real y SQLCipher compilado con MSVC (el módulo DPAPI sí pasa `cargo check` y clippy para
+`x86_64-pc-windows-msvc` en un crate aparte). Se verifica en la CI de Windows.
+
+Pendiente para la capa de sistema: el hash del PIN (en el TS, scrypt) no está portado; irá con Argon2id.
+
 ## Pendiente (no se resuelve en el dominio)
 
 - **Borrar la última entrada de la auditoría no se detecta** (limitación que ya tenía el TS y que fija una de sus
