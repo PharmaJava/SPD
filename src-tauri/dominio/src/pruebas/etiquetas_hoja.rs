@@ -543,3 +543,19 @@ fn una_etiqueta_que_no_cabe_en_una_celda_pequena_no_es_imprimible() {
     assert!(!r.imprimible);
     assert!(algun(&r.problemas, "no cabe"));
 }
+
+// ── Añadida en la migración: en el TS, una rejilla sin huecos o un número de copias infinito dejaban
+// `repartirEnHojas` en un bucle infinito. Ahora termina y no reparte nada.
+#[test]
+fn reparto_sin_huecos_o_con_copias_infinitas_termina_sin_hojas() {
+    let mut vacia = plantillas_hoja()[0].rejilla.clone();
+    vacia.columnas = 0.0;
+    assert_eq!(repartir_en_hojas(&vacia, &pl(1.0, 1.0), 3.0).hojas.len(), 0);
+    let r = plantillas_hoja()[0].rejilla.clone();
+    assert_eq!(
+        repartir_en_hojas(&r, &pl(1.0, 1.0), f64::INFINITY)
+            .hojas
+            .len(),
+        0
+    );
+}

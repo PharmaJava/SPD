@@ -521,8 +521,17 @@ pub fn repartir_en_hojas(r: &RejillaHoja, primera: &PosicionLibre, copias: f64) 
     let mut hojas: Vec<Vec<PosicionHoja>> = Vec::new();
     let mut resto = max_js(0.0, copias.floor());
     let mut desde = inicio;
+    // Guarda añadida en la migración: en el TS, una rejilla sin posiciones o un número de copias infinito
+    // dejaban este bucle girando para siempre (en el backend eso congela el programa). `componer_impresion`
+    // ya lo impide validando antes; aquí la función pública se protege sola y no reparte nada.
+    if todas.is_empty() || !resto.is_finite() {
+        resto = 0.0;
+    }
     while resto > 0.0 {
         let hoja = todas[rango_slice_js(todas.len(), desde, Some(desde + resto))].to_vec();
+        if hoja.is_empty() {
+            break;
+        }
         resto -= hoja.len() as f64;
         hojas.push(hoja);
         desde = 0.0;

@@ -87,6 +87,17 @@ src/interfaz/              Svelte 5, igual que antes; sólo cambia api.ts (windo
 | Valores imposibles en Rust (`NaN`, `undefined`, `Symbol`…) | Cuatro pruebas TS se traducen comprobando que no pueden llegar al dominio |
 | Hashes comprobados contra Node | Dos pruebas fijan hashes calculados con el TS para entradas difíciles (emoji, `-0`, `1e21`, controles) |
 
+### etiquetas y etiquetas-hoja
+
+| Decisión | Motivo |
+|---|---|
+| `serde_json::Value` donde el TS recibe `unknown` (validar plantillas, rejillas, configuración de impresión, datos de la etiqueta) | Un dato de tipo equivocado recibe el mismo mensaje que en TS |
+| Semántica de JS reproducida a mano: `String(n)`, `Math.round`, `Math.max/min` con NaN, `\s`, `trim`, `Array.slice`; `\d` como `[0-9]` | El HTML de la etiqueta debe salir idéntico carácter a carácter |
+| Constantes con datos expuestas como funciones (`plantillas_hoja()`, `config_impresion_por_defecto()`…); `tam_etiqueta_por_defecto()` derivado de la plantilla 100×150 | En Rust no pueden ser `const`; se mantiene una sola fuente |
+| Tomas mal formadas → `html` vacío, `imprimible: false` y el problema dicho | En TS lanzaban un TypeError y no se generaba nada: el efecto (no se imprime) es el mismo |
+| Parte de `etiquetas-hoja.test.ts` que prueba `principal/impresion.ts` (`argumentosPdf`: ancho de página en pulgadas) no se traduce aquí | No es dominio; se probará con la impresión de la capa Tauri |
+| **Guarda añadida** en `repartir_en_hojas`: rejilla sin huecos o copias infinitas → no reparte | En el TS era un bucle infinito (comprobado: sin la guarda la prueba agota la memoria). Hoy no se alcanzaba porque se valida antes, pero en el backend congelaría el programa |
+
 ## Pendiente (no se resuelve en el dominio)
 
 - **Borrar la última entrada de la auditoría no se detecta** (limitación que ya tenía el TS y que fija una de sus
