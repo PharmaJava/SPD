@@ -156,6 +156,19 @@ Sin verificar aquí: DPAPI real y SQLCipher compilado con MSVC (el módulo DPAPI
 
 Pendiente para la capa de sistema: el hash del PIN (en el TS, scrypt) no está portado; irá con Argon2id.
 
+## Capa de servicios: base común
+
+| Decisión | Motivo |
+|---|---|
+| `spd_servicios::contrato` con todos los tipos de `api.ts`; `a_resultado` produce `{ok,datos}` / `{ok:false,error,codigo?}` | Mismo JSON que el TS; los servicios devuelven `ResultadoSpd<T>` y nunca un JSON a mano |
+| Campos `x?: T \| null` de salida se escriben como `null`; en los parciales de entrada `Option<Option<T>>` distingue ausente de `null` | Los servicios TS construyen con `?? null` y tratan distinto `undefined` (no tocar) y `null` (borrar) |
+| Una sola escritura de la auditoría encadenada (`contexto::auditar_en`), la de `sistema.ts`, con testigo `auditoria_ultimo_hash` | Una sola copia; el testigo es lo que permitirá detectar que se borre la última entrada |
+| `persistir` se anota una vez al terminar la llamada | Equivale a la agrupación por temporizador del TS |
+| Dos cerrojos en `EstadoApp` (núcleo y externo) | Una consulta a CIMA o un diálogo abierto no bloquean la base |
+| `invocar` corre en `spawn_blocking`, captura los pánicos (ERROR_INTERNO), limita a 8 argumentos (ARGUMENTOS) y usa lista blanca (NO_IMPLEMENTADO) | Mismo orden de comprobación que `ipc-nucleo.ts`; la interfaz nunca recibe un rechazo |
+| Un argumento con tipo JSON equivocado da ARGUMENTOS en vez del mensaje propio del servicio TS | La interfaz está tipada y no debería mandarlo nunca |
+| Las pruebas leen `metodos.ts` y `api.ts` y exigen las mismas listas de métodos, en el mismo orden | El contrato no puede desincronizarse sin que falle una prueba |
+
 ## Pendiente (no se resuelve en el dominio)
 
 - **Borrar la última entrada de la auditoría no se detecta** (limitación que ya tenía el TS y que fija una de sus
