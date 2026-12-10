@@ -1,0 +1,1887 @@
+//! Contrato entre la interfaz y el programa: port de los tipos de `src/servicios/api.ts`.
+//!
+//! Cada tipo produce y acepta EXACTAMENTE el mismo JSON que el TypeScript:
+//!
+//! | TypeScript              | Rust                                                                    |
+//! |-------------------------|-------------------------------------------------------------------------|
+//! | `x: T`                  | `T`                                                                     |
+//! | `x?: T`                 | `Option<T>` + `default` + `skip_serializing_if` (ausente = se omite)    |
+//! | `x: T \| null`          | `Option<T>` (sale `null`)                                               |
+//! | `x?: T \| null`         | `Option<T>` + `default`: acepta ausente y `null`; sale `null` (así los construyen los servicios: `?? null`) |
+//! | `x?: T \| null` donde ausente ≠ null (parciales: «no tocar» frente a «borrar») | `Option<Option<T>>` con [`doble`] |
+//! | `number` de una entrada que se valida | `f64` (el 2,5 llega a la regla y recibe su mensaje)           |
+//! | `number` de salida      | `i64` si es un id o un recuento; `f64` si puede tener decimales, escrito como JS ([`numero`]) |
+//!
+//! Los tipos que `api.ts` importa del dominio se reutilizan de `spd-dominio`. `ResultadoPreparacion` aún no está
+//! portado y va como mapa JSON (`// TODO preparacion`).
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+pub use spd_dominio::actualizaciones::VersionPublicada;
+pub use spd_dominio::alertas_calidad::TrazabilidadAlerta;
+pub use spd_dominio::aptitud_spd::Clasificacion;
+pub use spd_dominio::descripcion_fisica::PropuestaDescripcion;
+pub use spd_dominio::entrada_envase::Aviso;
+pub use spd_dominio::etiquetas_hoja::ConfigImpresion;
+pub use spd_dominio::origen_paciente::{OrigenPaciente, ResumenOrigen, TipoCentro};
+
+use crate::error::{ResultadoSpd, COD_ERROR_INTERNO};
+
+/// `ResultadoPreparacion` de `src/dominio/preparacion.ts`. TODO preparacion: sustituir por el tipo de `spd-dominio`
+/// cuando esté portado (hoy `dominio/src/preparacion.rs` está vacío). Es un mapa porque `EvaluacionPreparacion` lo
+/// extiende (`#[serde(flatten)]`).
+pub type ResultadoPreparacion = Map<String, Value>;
+
+// ───────────────────────────── ayudas de serde ─────────────────────────────
+
+/// Números escritos como `JSON.stringify`: un `f64` entero sale sin `.0` (`1`, no `1.0`).
+pub mod numero {
+    use serde::{Serialize, Serializer};
+
+    /// ¿Se puede escribir como entero sin perder nada? (JS escribe sin decimales hasta 1e21).
+    fn entero(x: f64) -> Option<i64> {
+        if x.is_finite() && x.fract() == 0.0 && x.abs() < 9_007_199_254_740_992.0 {
+            // -0 sale «0», como en JS.
+            Some(x as i64)
+        } else {
+            None
+        }
+    }
+
+    pub fn serialize<S: Serializer>(x: &f64, s: S) -> Result<S::Ok, S::Error> {
+        match entero(*x) {
+            Some(n) => n.serialize(s),
+            None => x.serialize(s),
+        }
+    }
+
+    /// Para `Option<f64>`.
+    pub mod opcional {
+        use serde::Serializer;
+
+        pub fn serialize<S: Serializer>(x: &Option<f64>, s: S) -> Result<S::Ok, S::Error> {
+            match x {
+                Some(v) => super::serialize(v, s),
+                None => s.serialize_none(),
+            }
+        }
+    }
+
+    /// Para `Vec<f64>`.
+    pub mod lista {
+        use serde::ser::{SerializeSeq, Serializer};
+
+        pub fn serialize<S: Serializer>(x: &[f64], s: S) -> Result<S::Ok, S::Error> {
+            struct Num(f64);
+            impl serde::Serialize for Num {
+                fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+                    super::serialize(&self.0, s)
+                }
+            }
+            let mut seq = s.serialize_seq(Some(x.len()))?;
+            for v in x {
+                seq.serialize_element(&Num(*v))?;
+            }
+            seq.end()
+        }
+
+        /// Para `Option<Vec<f64>>`.
+        pub mod opcional {
+            use serde::Serializer;
+
+            pub fn serialize<S: Serializer>(x: &Option<Vec<f64>>, s: S) -> Result<S::Ok, S::Error> {
+                match x {
+                    Some(v) => super::serialize(v, s),
+                    None => s.serialize_none(),
+                }
+            }
+        }
+    }
+}
+
+/// `x?: T | null` donde ausente y `null` significan cosas distintas (un parcial: «no tocar» frente a «borrar»):
+/// `None` = ausente (se omite), `Some(None)` = `null`, `Some(Some(v))` = valor. Usar con
+/// `#[serde(default, skip_serializing_if = "Option::is_none", with = "doble")]`.
+pub mod doble {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub fn serialize<T: Serialize, S: Serializer>(
+        x: &Option<Option<T>>,
+        s: S,
+    ) -> Result<S::Ok, S::Error> {
+        match x {
+            Some(Some(v)) => v.serialize(s),
+            _ => s.serialize_none(),
+        }
+    }
+
+    pub fn deserialize<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
+        d: D,
+    ) -> Result<Option<Option<T>>, D::Error> {
+        // Sólo se llama si la clave está: `null` → Some(None).
+        Option::<T>::deserialize(d).map(Some)
+    }
+}
+
+/// `Option<Option<f64>>` con [`doble`] y los números como JS.
+pub mod doble_numero {
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(x: &Option<Option<f64>>, s: S) -> Result<S::Ok, S::Error> {
+        match x {
+            Some(Some(v)) => super::numero::serialize(v, s),
+            _ => s.serialize_none(),
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Option<f64>>, D::Error> {
+        Option::<f64>::deserialize(d).map(Some)
+    }
+}
+
+// ───────────────────────────── Resultado ─────────────────────────────
+
+/// `Resultado<T>` del TS: `{ ok: true, datos }` o `{ ok: false, error, codigo? }` (como `ok` y `fallo` de contexto.ts).
+pub fn a_resultado<T: Serialize>(r: ResultadoSpd<T>) -> Value {
+    match r {
+        Ok(datos) => match serde_json::to_value(&datos) {
+            Ok(v) => ok(v),
+            Err(e) => fallo(
+                &format!("No se pudo preparar la respuesta: {e}"),
+                Some(COD_ERROR_INTERNO),
+            ),
+        },
+        Err(e) => fallo(
+            &e.mensaje,
+            if e.codigo.is_empty() {
+                None
+            } else {
+                Some(&e.codigo)
+            },
+        ),
+    }
+}
+
+/// `ok(datos)`.
+pub fn ok(datos: Value) -> Value {
+    let mut m = Map::new();
+    m.insert("ok".into(), Value::Bool(true));
+    m.insert("datos".into(), datos);
+    Value::Object(m)
+}
+
+/// `fallo(error, codigo?)`: el `codigo` se omite si no lo hay (como `...(codigo ? { codigo } : {})`).
+pub fn fallo(error: &str, codigo: Option<&str>) -> Value {
+    let mut m = Map::new();
+    m.insert("ok".into(), Value::Bool(false));
+    m.insert("error".into(), Value::String(error.to_string()));
+    if let Some(c) = codigo.filter(|c| !c.is_empty()) {
+        m.insert("codigo".into(), Value::String(c.to_string()));
+    }
+    Value::Object(m)
+}
+
+// ───────────────────────────── enumeraciones ─────────────────────────────
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RolUsuario {
+    Titular,
+    Farmaceutico,
+    Tecnico,
+    Administrativo,
+}
+
+impl RolUsuario {
+    pub const TODOS: [RolUsuario; 4] = [
+        RolUsuario::Titular,
+        RolUsuario::Farmaceutico,
+        RolUsuario::Tecnico,
+        RolUsuario::Administrativo,
+    ];
+
+    /// El literal del TS (`'titular'`…), el mismo que guarda la columna `usuario.rol`.
+    pub fn como_str(self) -> &'static str {
+        match self {
+            RolUsuario::Titular => "titular",
+            RolUsuario::Farmaceutico => "farmaceutico",
+            RolUsuario::Tecnico => "tecnico",
+            RolUsuario::Administrativo => "administrativo",
+        }
+    }
+
+    pub fn desde_str(s: &str) -> Option<RolUsuario> {
+        RolUsuario::TODOS.into_iter().find(|r| r.como_str() == s)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EstadoPaciente {
+    Activo,
+    Pausado,
+    Baja,
+    Fallecido,
+}
+
+/// `EstadoPaciente | 'todos'` (filtro de `listarPacientes`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FiltroEstadoPaciente {
+    Activo,
+    Pausado,
+    Baja,
+    Fallecido,
+    Todos,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EstadoPreparacion {
+    Borrador,
+    Preparado,
+    Validado,
+    Entregado,
+    Anulado,
+}
+
+/// `EstadoPreparacion | 'todas'` (filtro de `listarPreparaciones`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FiltroEstadoPreparacion {
+    Borrador,
+    Preparado,
+    Validado,
+    Entregado,
+    Anulado,
+    Todas,
+}
+
+// ───────────────────────────── Sistema ─────────────────────────────
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UsuarioPublico {
+    pub id: i64,
+    pub nombre: String,
+    pub iniciales: String,
+    pub rol: RolUsuario,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ModoAcceso {
+    Contrasena,
+    Sistema,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EstadoSistema {
+    pub inicializado: bool,
+    pub desbloqueado: bool,
+    pub sesion: Option<UsuarioPublico>,
+    pub version: String,
+    /// `avisoSeguridad?: string | null`: el sistema sólo lo pone si hay aviso (`...(aviso ? { avisoSeguridad } : {})`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aviso_seguridad: Option<String>,
+    pub ruta_datos: String,
+    #[serde(serialize_with = "numero::serialize")]
+    pub espera_intento: f64,
+    pub modo_acceso: Option<ModoAcceso>,
+    pub acceso_sistema_disponible: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub motivo_sistema_no_disponible: Option<String>,
+}
+
+/// `EstadoSistema & { aviso: string }` (`desbloquearConCopia`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EstadoSistemaConAviso {
+    #[serde(flatten)]
+    pub estado: EstadoSistema,
+    pub aviso: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DatosFarmacia {
+    pub nombre: String,
+    pub titular: String,
+    #[serde(default)]
+    pub nif: Option<String>,
+    #[serde(default)]
+    pub direccion: Option<String>,
+    #[serde(default)]
+    pub codigo_postal: Option<String>,
+    #[serde(default)]
+    pub municipio: Option<String>,
+    #[serde(default)]
+    pub provincia: Option<String>,
+    #[serde(default)]
+    pub comunidad_autonoma: Option<String>,
+    #[serde(default)]
+    pub telefono: Option<String>,
+    #[serde(default)]
+    pub email: Option<String>,
+    #[serde(default)]
+    pub numero_autorizacion: Option<String>,
+    #[serde(default)]
+    pub spd_declaracion_fecha: Option<String>,
+    #[serde(default)]
+    pub spd_declaracion_ref: Option<String>,
+    #[serde(default)]
+    pub rgpd_responsable: Option<String>,
+    #[serde(default)]
+    pub rgpd_contacto: Option<String>,
+    #[serde(default)]
+    pub rgpd_dpd: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MomentoTomaDto {
+    pub id: i64,
+    pub nombre: String,
+    #[serde(default)]
+    pub hora: Option<String>,
+    pub orden: i64,
+    pub activo: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InicioDia {
+    Convencional,
+    Cronologico,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SentidoTomas {
+    IzquierdaDerecha,
+    DerechaIzquierda,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PosicionInicial {
+    Izquierda,
+    Derecha,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ModoLector {
+    Teclado,
+    Serie,
+}
+
+/// `Ajustes.lector`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AjusteLector {
+    pub modo: ModoLector,
+    pub separador_gs: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub puerto: Option<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub baudios: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Ajustes {
+    #[serde(serialize_with = "numero::serialize")]
+    pub dias_validez_spd: f64,
+    pub validez_extendida_permitida: bool,
+    pub exigir_consentimientos: bool,
+    #[serde(serialize_with = "numero::serialize")]
+    pub conservacion_anios_tras_baja: f64,
+    #[serde(serialize_with = "numero::serialize")]
+    pub bloqueo_minutos: f64,
+    pub inicio_dia: InicioDia,
+    pub rotar180: bool,
+    pub sentido_tomas: SentidoTomas,
+    pub posicion_inicial: PosicionInicial,
+    pub lector: AjusteLector,
+    #[serde(default)]
+    pub impresora_etiquetas: Option<String>,
+    #[serde(default)]
+    pub impresora_documentos: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub impresion_etiquetas: Option<ConfigImpresion>,
+    #[serde(default)]
+    pub carpeta_copias: Option<String>,
+    pub pedir_pin: bool,
+    pub pedir_usuario_al_arrancar: bool,
+    pub usuario_predeterminado_id: Option<i64>,
+}
+
+/// `Partial<Ajustes> & { motivo?: string }` (`guardarAjustes`). Lo que el servicio valida con sus propios mensajes
+/// (`lector`, `impresionEtiquetas`) llega como JSON crudo; lo que admite `null` («quitar») distingue ausente de `null`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AjustesParciales {
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub dias_validez_spd: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub validez_extendida_permitida: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exigir_consentimientos: Option<bool>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub conservacion_anios_tras_baja: Option<f64>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub bloqueo_minutos: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inicio_dia: Option<InicioDia>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rotar180: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sentido_tomas: Option<SentidoTomas>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub posicion_inicial: Option<PosicionInicial>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lector: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "doble")]
+    pub impresora_etiquetas: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "doble")]
+    pub impresora_documentos: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub impresion_etiquetas: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "doble")]
+    pub carpeta_copias: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pedir_pin: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pedir_usuario_al_arrancar: Option<bool>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "doble_numero"
+    )]
+    pub usuario_predeterminado_id: Option<Option<f64>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub motivo: Option<String>,
+}
+
+/// `PrimerUso.titular`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TitularPrimerUso {
+    pub nombre: String,
+    pub iniciales: String,
+    pub pin: String,
+}
+
+/// `{ nombre: string; hora?: string }` (momentos del primer uso).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MomentoPrimerUso {
+    pub nombre: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hora: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PrimerUso {
+    pub farmacia: DatosFarmacia,
+    pub titular: TitularPrimerUso,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contrasena: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sin_contrasena: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reconoce_riesgo_sin_contrasena: Option<bool>,
+    pub momentos: Vec<MomentoPrimerUso>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResultadoPrimerUso {
+    pub clave_recuperacion: String,
+    pub uri_autenticador: String,
+}
+
+/// Parámetro de `crearUsuario`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NuevoUsuario {
+    pub nombre: String,
+    pub iniciales: String,
+    pub rol: RolUsuario,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub num_colegiado: Option<String>,
+    pub pin: String,
+}
+
+/// `UsuarioPublico & { avisos?: string[] }` (resultado de `crearUsuario`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UsuarioCreado {
+    #[serde(flatten)]
+    pub usuario: UsuarioPublico,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avisos: Option<Vec<String>>,
+}
+
+/// Elemento de `guardarMomentos`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MomentoEntrada {
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub id: Option<f64>,
+    pub nombre: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hora: Option<String>,
+    #[serde(serialize_with = "numero::serialize")]
+    pub orden: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activo: Option<bool>,
+}
+
+/// Filtro de `listarAuditoria`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FiltroAuditoria {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entidad: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entidad_id: Option<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub limite: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EntradaAuditoriaDto {
+    pub id: i64,
+    pub momento: String,
+    pub usuario: Option<String>,
+    pub accion: String,
+    pub entidad: String,
+    pub entidad_id: Option<String>,
+    pub motivo: Option<String>,
+    pub resumen: String,
+}
+
+/// Resultado de `verificarAuditoria`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VerificacionAuditoria {
+    pub ok: bool,
+    pub entradas: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub primer_error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EstadoCopias {
+    pub ultima: Option<String>,
+    pub atrasada: bool,
+    pub carpeta: Option<String>,
+    pub total: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OrigenCopia {
+    Automatica,
+    Manual,
+    AntesActualizar,
+    AntesRestaurar,
+    AntesCambioAcceso,
+    Desconocido,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CopiaDto {
+    pub nombre: String,
+    pub fecha: String,
+    pub tamano: i64,
+    pub origen: OrigenCopia,
+    pub motivo: Option<String>,
+    pub version_app: Option<String>,
+    pub esquema: Option<i64>,
+    pub restaurable: bool,
+    pub aviso_restauracion: Option<String>,
+}
+
+/// `{ ruta: string }` (`crearCopia`, `exportarPdf`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RutaDto {
+    pub ruta: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResultadoRestauracion {
+    pub copia_previa: String,
+    pub entradas_auditoria_perdidas: i64,
+    pub aviso: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreferenciasActualizaciones {
+    pub comprobar_al_arrancar: bool,
+    pub version_ignorada: Option<String>,
+    pub ultima_comprobacion: Option<String>,
+    pub version_actual: String,
+}
+
+/// Parámetro de `guardarPreferenciasActualizaciones` (`versionIgnorada: null` = dejar de ignorar; ausente = no tocar).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreferenciasActualizacionesParciales {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comprobar_al_arrancar: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "doble")]
+    pub version_ignorada: Option<Option<String>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EstadoBusquedaActualizacion {
+    AlDia,
+    SinInstalador,
+    Ignorada,
+    Pospuesta,
+    Cancelada,
+    Instalando,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResultadoBusquedaActualizacion {
+    pub estado: EstadoBusquedaActualizacion,
+    pub version_nueva: Option<String>,
+    pub mensaje: String,
+}
+
+// ───────────────────────────── Clínica ─────────────────────────────
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Sexo {
+    M,
+    H,
+    X,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PacienteDto {
+    pub id: i64,
+    pub id_publico: String,
+    pub nombre: String,
+    pub apellido1: String,
+    #[serde(default)]
+    pub apellido2: Option<String>,
+    #[serde(default)]
+    pub fecha_nacimiento: Option<String>,
+    #[serde(default)]
+    pub sexo: Option<Sexo>,
+    #[serde(default)]
+    pub dni_nie: Option<String>,
+    #[serde(default)]
+    pub cip_autonomico: Option<String>,
+    #[serde(default)]
+    pub cip_sns: Option<String>,
+    #[serde(default)]
+    pub nass: Option<String>,
+    #[serde(default)]
+    pub tsi_ccaa: Option<String>,
+    #[serde(default)]
+    pub aseguradora: Option<String>,
+    #[serde(default)]
+    pub direccion: Option<String>,
+    #[serde(default)]
+    pub codigo_postal: Option<String>,
+    #[serde(default)]
+    pub municipio: Option<String>,
+    #[serde(default)]
+    pub telefono: Option<String>,
+    #[serde(default)]
+    pub telefono2: Option<String>,
+    #[serde(default)]
+    pub email: Option<String>,
+    #[serde(default)]
+    pub centro_id: Option<i64>,
+    #[serde(default)]
+    pub habitacion: Option<String>,
+    pub necesita_braille: bool,
+    pub letra_grande: bool,
+    pub estado: EstadoPaciente,
+    #[serde(default)]
+    pub motivo_estado: Option<String>,
+    pub alta_en: String,
+    #[serde(default)]
+    pub baja_en: Option<String>,
+    #[serde(default)]
+    pub proxima_revision: Option<String>,
+    #[serde(default)]
+    pub notas: Option<String>,
+    /// Sólo al guardar: avisos que no bloquean (posible duplicado).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avisos: Option<Vec<String>>,
+}
+
+/// `Omit<PacienteDto, 'id' | 'idPublico' | 'altaEn' | 'bajaEn' | 'estado' | 'motivoEstado'> & { id?: number }`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NuevoPaciente {
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub id: Option<f64>,
+    pub nombre: String,
+    pub apellido1: String,
+    #[serde(default)]
+    pub apellido2: Option<String>,
+    #[serde(default)]
+    pub fecha_nacimiento: Option<String>,
+    #[serde(default)]
+    pub sexo: Option<Sexo>,
+    #[serde(default)]
+    pub dni_nie: Option<String>,
+    #[serde(default)]
+    pub cip_autonomico: Option<String>,
+    #[serde(default)]
+    pub cip_sns: Option<String>,
+    #[serde(default)]
+    pub nass: Option<String>,
+    #[serde(default)]
+    pub tsi_ccaa: Option<String>,
+    #[serde(default)]
+    pub aseguradora: Option<String>,
+    #[serde(default)]
+    pub direccion: Option<String>,
+    #[serde(default)]
+    pub codigo_postal: Option<String>,
+    #[serde(default)]
+    pub municipio: Option<String>,
+    #[serde(default)]
+    pub telefono: Option<String>,
+    #[serde(default)]
+    pub telefono2: Option<String>,
+    #[serde(default)]
+    pub email: Option<String>,
+    #[serde(default, serialize_with = "numero::opcional::serialize")]
+    pub centro_id: Option<f64>,
+    #[serde(default)]
+    pub habitacion: Option<String>,
+    pub necesita_braille: bool,
+    pub letra_grande: bool,
+    #[serde(default)]
+    pub proxima_revision: Option<String>,
+    #[serde(default)]
+    pub notas: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avisos: Option<Vec<String>>,
+}
+
+/// Fila de la lista de pacientes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PacienteResumen {
+    pub id: i64,
+    pub nombre_completo: String,
+    pub estado: EstadoPaciente,
+    #[serde(default)]
+    pub centro: Option<String>,
+    #[serde(default)]
+    pub habitacion: Option<String>,
+    pub origen: OrigenPaciente,
+    #[serde(default)]
+    pub centro_id: Option<i64>,
+    #[serde(default)]
+    pub centro_tipo: Option<TipoCentro>,
+    pub alergias: Vec<String>,
+    pub consentimiento_spd: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub consentimiento_gestionado: Option<bool>,
+    #[serde(serialize_with = "numero::opcional::serialize")]
+    pub cobertura_dias: Option<f64>,
+    #[serde(default)]
+    pub proxima_preparacion: Option<String>,
+    #[serde(default)]
+    pub proxima_revision: Option<String>,
+}
+
+/// Filtro de `listarPacientes`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FiltroPacientes {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub texto: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub estado: Option<FiltroEstadoPaciente>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub centro_id: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origen: Option<OrigenPaciente>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub centro_tipo: Option<TipoCentro>,
+}
+
+/// `Exclude<EstadoPaciente, 'activo'>` (`darDeBajaPaciente`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EstadoBajaPaciente {
+    Pausado,
+    Baja,
+    Fallecido,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContactoDto {
+    pub id: i64,
+    pub paciente_id: i64,
+    pub tipo: String,
+    pub nombre: String,
+    #[serde(default)]
+    pub dni_nie: Option<String>,
+    #[serde(default)]
+    pub parentesco: Option<String>,
+    #[serde(default)]
+    pub telefono: Option<String>,
+    #[serde(default)]
+    pub email: Option<String>,
+    #[serde(default)]
+    pub num_colegiado: Option<String>,
+    #[serde(default)]
+    pub centro_salud: Option<String>,
+    pub autorizado_recoger: bool,
+    #[serde(default)]
+    pub notas: Option<String>,
+}
+
+/// `Omit<ContactoDto, 'id'> & { id?: number }` (`guardarContacto`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContactoEntrada {
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub id: Option<f64>,
+    #[serde(serialize_with = "numero::serialize")]
+    pub paciente_id: f64,
+    pub tipo: String,
+    pub nombre: String,
+    #[serde(default)]
+    pub dni_nie: Option<String>,
+    #[serde(default)]
+    pub parentesco: Option<String>,
+    #[serde(default)]
+    pub telefono: Option<String>,
+    #[serde(default)]
+    pub email: Option<String>,
+    #[serde(default)]
+    pub num_colegiado: Option<String>,
+    #[serde(default)]
+    pub centro_salud: Option<String>,
+    pub autorizado_recoger: bool,
+    #[serde(default)]
+    pub notas: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaludDatoDto {
+    pub id: i64,
+    pub paciente_id: i64,
+    pub tipo: String,
+    pub descripcion: String,
+    #[serde(default)]
+    pub valor: Option<String>,
+    #[serde(default)]
+    pub fecha: Option<String>,
+    #[serde(default)]
+    pub fuente: Option<String>,
+    pub vigente: bool,
+}
+
+/// `Omit<SaludDatoDto, 'id'> & { id?: number }` (`guardarSalud`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaludEntrada {
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub id: Option<f64>,
+    #[serde(serialize_with = "numero::serialize")]
+    pub paciente_id: f64,
+    pub tipo: String,
+    pub descripcion: String,
+    #[serde(default)]
+    pub valor: Option<String>,
+    #[serde(default)]
+    pub fecha: Option<String>,
+    #[serde(default)]
+    pub fuente: Option<String>,
+    pub vigente: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CentroDto {
+    pub id: i64,
+    pub nombre: String,
+    #[serde(default)]
+    pub direccion: Option<String>,
+    #[serde(default)]
+    pub telefono: Option<String>,
+    #[serde(default)]
+    pub contacto: Option<String>,
+    pub tipo: TipoCentro,
+    pub activo: bool,
+}
+
+/// `Omit<CentroDto, 'id' | 'tipo' | 'activo'> & { id?: number; tipo?: TipoCentro; activo?: boolean }` (`guardarCentro`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CentroEntrada {
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub id: Option<f64>,
+    pub nombre: String,
+    #[serde(default)]
+    pub direccion: Option<String>,
+    #[serde(default)]
+    pub telefono: Option<String>,
+    #[serde(default)]
+    pub contacto: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tipo: Option<TipoCentro>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activo: Option<bool>,
+}
+
+/// Parámetro de `obtenerOCrearCentro`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CentroNombreTipo {
+    pub nombre: String,
+    pub tipo: TipoCentro,
+}
+
+/// Resultado de `obtenerOCrearCentro`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CentroObtenido {
+    pub centro: CentroDto,
+    pub creado: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DescripcionEstado {
+    SinDatos,
+    Propuesta,
+    Confirmada,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SpdAptitud {
+    Apto,
+    Precaucion,
+    NoApto,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MedicamentoDto {
+    pub cn: String,
+    pub nombre: String,
+    #[serde(default)]
+    pub nregistro: Option<String>,
+    #[serde(default)]
+    pub principios_activos: Option<String>,
+    #[serde(default)]
+    pub laboratorio: Option<String>,
+    #[serde(default)]
+    pub forma_farmaceutica: Option<String>,
+    #[serde(default, serialize_with = "numero::opcional::serialize")]
+    pub unidades_envase: Option<f64>,
+    #[serde(default)]
+    pub receta: Option<bool>,
+    pub estupefaciente: bool,
+    pub psicotropo: bool,
+    #[serde(default)]
+    pub descripcion_fisica: Option<String>,
+    #[serde(default)]
+    pub color: Option<String>,
+    #[serde(default)]
+    pub forma: Option<String>,
+    #[serde(default)]
+    pub marcas_grabado: Option<String>,
+    #[serde(default)]
+    pub ranurado: Option<bool>,
+    pub descripcion_estado: DescripcionEstado,
+    #[serde(default)]
+    pub spd_aptitud: Option<SpdAptitud>,
+    #[serde(default)]
+    pub spd_motivo: Option<String>,
+    #[serde(default)]
+    pub url_ficha_tecnica: Option<String>,
+    #[serde(default)]
+    pub url_prospecto: Option<String>,
+    pub creado_manual: bool,
+}
+
+/// `Partial<MedicamentoDto> & { cn: string; nombre: string }` (`guardarMedicamento`). El servicio distingue ausente
+/// (`m[k] === undefined`: no se toca) de `null` (se borra).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MedicamentoParcial {
+    pub cn: String,
+    pub nombre: String,
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "doble")]
+    pub nregistro: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "doble")]
+    pub principios_activos: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "doble")]
+    pub laboratorio: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "doble")]
+    pub forma_farmaceutica: Option<Option<String>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "doble_numero"
+    )]
+    pub unidades_envase: Option<Option<f64>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "doble")]
+    pub receta: Option<Option<bool>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub estupefaciente: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub psicotropo: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "doble")]
+    pub descripcion_fisica: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "doble")]
+    pub color: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "doble")]
+    pub forma: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "doble")]
+    pub marcas_grabado: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "doble")]
+    pub ranurado: Option<Option<bool>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub descripcion_estado: Option<DescripcionEstado>,
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "doble")]
+    pub spd_aptitud: Option<Option<SpdAptitud>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "doble")]
+    pub spd_motivo: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "doble")]
+    pub url_ficha_tecnica: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "doble")]
+    pub url_prospecto: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub creado_manual: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RespuestaCima {
+    pub disponible: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub medicamento: Option<MedicamentoDto>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub descripcion: Option<PropuestaDescripcion>,
+    /// `aptitud?: Clasificacion | null`: ausente y `null` son distintos.
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "doble")]
+    pub aptitud: Option<Option<Clasificacion>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aviso: Option<String>,
+}
+
+/// Resultado de `analizarFichaTecnica`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnalisisFichaTecnica {
+    pub descripcion: PropuestaDescripcion,
+    pub aptitud: Option<Clasificacion>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DosisPautaDto {
+    #[serde(serialize_with = "numero::serialize")]
+    pub momento_id: f64,
+    #[serde(serialize_with = "numero::serialize")]
+    pub unidades: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PatronPauta {
+    Diario,
+    DiasSemana,
+    CadaNDias,
+    Ciclo,
+    SiPrecisa,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OrigenPauta {
+    Receta,
+    InformeMedico,
+    ComunicacionMedico,
+    Paciente,
+    RevisionFarmaceutica,
+    Correccion,
+}
+
+/// Versión de pauta. Es entrada (`guardarPauta`) y salida: sus números son `f64` (los valida el dominio) y se escriben
+/// como JS.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PautaDto {
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub id: Option<f64>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub version: Option<f64>,
+    pub vigente_desde: String,
+    #[serde(default)]
+    pub vigente_hasta: Option<String>,
+    pub patron: PatronPauta,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::lista::opcional::serialize"
+    )]
+    pub dias_semana: Option<Vec<f64>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub cada_n_dias: Option<f64>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub ciclo_on: Option<f64>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub ciclo_off: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fecha_ancla: Option<String>,
+    #[serde(default)]
+    pub instrucciones: Option<String>,
+    pub origen: OrigenPauta,
+    #[serde(default)]
+    pub origen_detalle: Option<String>,
+    pub dosis: Vec<DosisPautaDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TratamientoDto {
+    pub id: i64,
+    pub paciente_id: i64,
+    pub principio_activo: String,
+    #[serde(default)]
+    pub dosis_texto: Option<String>,
+    #[serde(default)]
+    pub cn_preferente: Option<String>,
+    #[serde(default)]
+    pub indicacion: Option<String>,
+    pub emblistable: bool,
+    #[serde(default)]
+    pub motivo_no_emblistable: Option<String>,
+    #[serde(default)]
+    pub nota_farmaceutico: Option<String>,
+    pub creado_en: String,
+    #[serde(default)]
+    pub finalizado_en: Option<String>,
+    #[serde(default)]
+    pub motivo_fin: Option<String>,
+    pub pautas: Vec<PautaDto>,
+    pub pauta_vigente_texto: String,
+    #[serde(serialize_with = "numero::opcional::serialize")]
+    pub cobertura_dias: Option<f64>,
+    #[serde(default)]
+    pub medicamento: Option<MedicamentoDto>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avisos: Option<Vec<String>>,
+    /// No está en `api.ts`, pero el servicio TS lo devuelve (`TratamientoConAvisos` de clinica/tratamientos.ts).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blisteres_afectados: Option<Vec<Value>>,
+}
+
+/// Parámetro de `guardarTratamiento`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TratamientoEntrada {
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub id: Option<f64>,
+    #[serde(serialize_with = "numero::serialize")]
+    pub paciente_id: f64,
+    pub principio_activo: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dosis_texto: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cn_preferente: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub indicacion: Option<String>,
+    pub emblistable: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub motivo_no_emblistable: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nota_farmaceutico: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OrigenLectura {
+    Datamatrix,
+    Manual,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EstadoEnvase {
+    EnUso,
+    Agotado,
+    Devuelto,
+    Retirado,
+    Desechado,
+}
+
+/// `'devuelto' | 'retirado' | 'desechado'` (`cerrarEnvase`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EstadoCierreEnvase {
+    Devuelto,
+    Retirado,
+    Desechado,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EnvaseDto {
+    pub id: i64,
+    pub paciente_id: i64,
+    #[serde(default)]
+    pub tratamiento_id: Option<i64>,
+    pub cn: String,
+    pub medicamento_nombre: String,
+    pub lote: String,
+    pub caducidad: String,
+    #[serde(default)]
+    pub numero_serie: Option<String>,
+    pub origen_lectura: OrigenLectura,
+    #[serde(serialize_with = "numero::serialize")]
+    pub unidades_inicio: f64,
+    #[serde(serialize_with = "numero::serialize")]
+    pub unidades_restantes: f64,
+    pub estado: EstadoEnvase,
+    pub recibido_en: String,
+    pub caduca_pronto: bool,
+    pub caducada: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EntradaEnvaseParams {
+    #[serde(serialize_with = "numero::serialize")]
+    pub paciente_id: f64,
+    #[serde(default, serialize_with = "numero::opcional::serialize")]
+    pub tratamiento_id: Option<f64>,
+    pub cn: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lote: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caducidad: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub numero_serie: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lectura_datamatrix: Option<String>,
+    /// `unidades: number` en el contrato, pero el servicio TS admite que falte (toma las del envase de CIMA):
+    /// por eso es opcional aquí y lo decide el servicio.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub unidades: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirmar_duplicado: Option<bool>,
+}
+
+/// `ResultadoEntradaEnvase.normalizado`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EnvaseNormalizado {
+    pub cn: String,
+    pub lote: String,
+    pub caducidad: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub numero_serie: Option<String>,
+    pub origen_lectura: OrigenLectura,
+    #[serde(serialize_with = "numero::serialize")]
+    pub unidades: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResultadoEntradaEnvase {
+    pub ok: bool,
+    pub bloqueos: Vec<Aviso>,
+    pub atencion: Vec<Aviso>,
+    pub info: Vec<Aviso>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub normalizado: Option<EnvaseNormalizado>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub medicamento_nombre: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub envase_id: Option<i64>,
+}
+
+/// Parámetro de `importarAlertaCalidad`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AlertaCalidadEntrada {
+    pub referencia: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cn: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lote: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fecha: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub descripcion: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EvaluarPreparacionParams {
+    #[serde(serialize_with = "numero::serialize")]
+    pub paciente_id: f64,
+    pub desde: String,
+    #[serde(serialize_with = "numero::serialize")]
+    pub dias: f64,
+    pub fecha_preparacion: String,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub dias_validez: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub justificacion: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirmar_alergias: Option<bool>,
+}
+
+/// `EvaluarPreparacionParams & { temperatura?: number; humedad?: number; observaciones?: string }`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CrearPreparacionParams {
+    #[serde(flatten)]
+    pub evaluacion: EvaluarPreparacionParams,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub temperatura: Option<f64>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub humedad: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observaciones: Option<String>,
+}
+
+/// `EvaluacionPreparacion.paciente`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PacienteDeEvaluacion {
+    pub id: i64,
+    pub nombre_completo: String,
+}
+
+/// Elemento de `EvaluacionPreparacion.leyenda`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ElementoLeyenda {
+    pub tratamiento_id: i64,
+    #[serde(default)]
+    pub cn: Option<String>,
+    pub nombre: String,
+    pub abreviatura: String,
+    pub color: String,
+    pub letra: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub descripcion: Option<String>,
+}
+
+/// Elemento de `alveolos[].contenido`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContenidoAlveolo {
+    pub tratamiento_id: i64,
+    #[serde(serialize_with = "numero::serialize")]
+    pub unidades: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub envase_id: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lote: Option<String>,
+}
+
+/// Elemento de `EvaluacionPreparacion.alveolos`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AlveoloDto {
+    pub mapa: i64,
+    pub fila: i64,
+    pub columna: i64,
+    pub fecha: Option<String>,
+    pub momento_id: i64,
+    pub contenido: Vec<ContenidoAlveolo>,
+}
+
+/// `EvaluacionPreparacion extends ResultadoPreparacion`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EvaluacionPreparacion {
+    /// TODO preparacion: campos de `ResultadoPreparacion` (mapa JSON hasta que el dominio lo porte).
+    #[serde(flatten)]
+    pub resultado: ResultadoPreparacion,
+    pub paciente: PacienteDeEvaluacion,
+    pub leyenda: Vec<ElementoLeyenda>,
+    pub alveolos: Vec<AlveoloDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreparacionDto {
+    pub id: i64,
+    pub id_publico: String,
+    pub paciente_id: i64,
+    pub paciente_nombre: String,
+    pub fecha_inicio: String,
+    pub fecha_fin: String,
+    pub caducidad_spd: String,
+    pub validez_dias: i64,
+    pub fuera_de_estandar: bool,
+    #[serde(default)]
+    pub justificacion_validez: Option<String>,
+    pub estado: EstadoPreparacion,
+    #[serde(default)]
+    pub preparado_por: Option<String>,
+    #[serde(default)]
+    pub preparado_en: Option<String>,
+    #[serde(default)]
+    pub validado_por: Option<String>,
+    #[serde(default)]
+    pub validado_en: Option<String>,
+    #[serde(default, serialize_with = "numero::opcional::serialize")]
+    pub temperatura: Option<f64>,
+    #[serde(default, serialize_with = "numero::opcional::serialize")]
+    pub humedad: Option<f64>,
+    #[serde(default)]
+    pub observaciones: Option<String>,
+}
+
+/// Opciones de `validarPreparacion`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpcionesValidacion {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirmar_alergias: Option<bool>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub validador_id: Option<f64>,
+}
+
+/// Parámetro de `registrarEntrega`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EntregaEntrada {
+    pub entregado_a: String,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub contacto_id: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observaciones: Option<String>,
+}
+
+/// Filtro de `listarPreparaciones`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FiltroPreparaciones {
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub paciente_id: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub estado: Option<FiltroEstadoPreparacion>,
+}
+
+/// Resultado de `obtenerPreparacion`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreparacionConEvaluacion {
+    pub preparacion: PreparacionDto,
+    pub evaluacion: EvaluacionPreparacion,
+}
+
+/// `tamano` de `vistaEtiqueta` (mm). El servicio comprueba que sean números finitos.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TamanoMm {
+    #[serde(serialize_with = "numero::serialize")]
+    pub ancho_mm: f64,
+    #[serde(serialize_with = "numero::serialize")]
+    pub alto_mm: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VistaImprimible {
+    pub html: String,
+    pub imprimible: bool,
+    pub problemas: Vec<String>,
+    pub faltan: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlantillaDocumentoDto {
+    pub codigo: String,
+    pub version: i64,
+    pub titulo: String,
+    pub obligatorio_para_validar: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EntidadFalta {
+    Paciente,
+    Firmante,
+    Farmacia,
+    Autorizado,
+    Documento,
+    Otro,
+}
+
+/// Elemento de `VistaDocumento.faltanDetalle`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FaltaDetalle {
+    pub ruta: String,
+    pub entidad: EntidadFalta,
+    pub campo: String,
+    pub etiqueta: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VistaDocumento {
+    pub texto: String,
+    pub faltan: Vec<String>,
+    pub imprimible_definitivo: bool,
+    pub hash: String,
+    pub avisos: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub faltan_detalle: Option<Vec<FaltaDetalle>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CalidadFirmante {
+    Paciente,
+    RepresentanteLegal,
+    GuardadorDeHecho,
+}
+
+/// Firmante de `vistaDocumento` / `registrarDocumentoFirmado`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FirmanteEntrada {
+    pub nombre: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dni_nie: Option<String>,
+    pub calidad: CalidadFirmante,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub contacto_id: Option<f64>,
+}
+
+/// Opciones de `registrarDocumentoFirmado`.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpcionesRegistroDocumento {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sustituir: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub motivo: Option<String>,
+}
+
+/// `{ id: number }` (`registrarDocumentoFirmado`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IdDto {
+    pub id: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OrigenDocumentoDto {
+    Firma,
+    GestionadoSinFirma,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentoFirmadoDto {
+    pub id: i64,
+    pub codigo: String,
+    pub version: i64,
+    pub firmado_en: String,
+    pub firmante: String,
+    pub revocado: bool,
+    pub origen: OrigenDocumentoDto,
+    #[serde(default)]
+    pub motivo_gestion: Option<String>,
+    #[serde(default)]
+    pub registrado_por: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EstadoConsentimientosDto {
+    pub completo: bool,
+    pub faltan: Vec<String>,
+    pub desactualizados: Vec<String>,
+    pub revocados: Vec<String>,
+    pub gestionados: Vec<String>,
+    pub exigido: bool,
+    pub firmados: Vec<DocumentoFirmadoDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PeticionGestionSinFirma {
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::lista::opcional::serialize"
+    )]
+    pub paciente_ids: Option<Vec<f64>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub centro_id: Option<f64>,
+    pub codigos: Vec<String>,
+    pub motivo: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub simular: Option<bool>,
+}
+
+/// Elemento de `ResultadoGestionSinFirma.documentos`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentoGestionado {
+    pub codigo: String,
+    pub titulo: String,
+    pub version: i64,
+}
+
+/// Elemento de `ResultadoGestionSinFirma.pacientes`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PacienteGestionado {
+    pub id: i64,
+    pub nombre: String,
+    pub registrados: Vec<String>,
+    pub saltados: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResultadoGestionSinFirma {
+    pub simulado: bool,
+    pub documentos: Vec<DocumentoGestionado>,
+    pub total_pacientes: i64,
+    pub total_registrados: i64,
+    pub total_saltados: i64,
+    pub pacientes: Vec<PacienteGestionado>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GravedadTarea {
+    Bloqueo,
+    Atencion,
+    Info,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TareaHoy {
+    pub tipo: String,
+    pub gravedad: GravedadTarea,
+    pub texto: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paciente_id: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accion: Option<String>,
+}
+
+/// `PanelHoy.cifras`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CifrasHoy {
+    pub pacientes_activos: i64,
+    pub preparaciones_pendientes: i64,
+    pub cajas_que_caducan: i64,
+    pub pacientes_sin_cobertura: i64,
+    pub fichas_incompletas: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PanelHoy {
+    pub fecha: String,
+    pub tareas: Vec<TareaHoy>,
+    pub cifras: CifrasHoy,
+    pub copias: EstadoCopias,
+}
+
+// ───────────────────────────── Externo ─────────────────────────────
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImpresoraDto {
+    pub nombre: String,
+    pub predeterminada: bool,
+}
+
+/// Opciones de `imprimirHtml`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpcionesImpresion {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub impresora: Option<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub ancho_mm: Option<f64>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub alto_mm: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub silenciosa: Option<bool>,
+}
+
+/// Opciones de `exportarPdf`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpcionesPdf {
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub ancho_mm: Option<f64>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub alto_mm: Option<f64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Simbologia {
+    Qrcode,
+    Datamatrix,
+}

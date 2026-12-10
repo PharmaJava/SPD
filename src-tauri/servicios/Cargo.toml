@@ -5,6 +5,10 @@ edition = "2021"
 publish = false
 description = "Servicios de SPD sin Tauri: base de datos cifrada (SQLCipher), claves, copias, CIMA."
 
+[features]
+# Expone `contexto_pruebas` (base en memoria, reloj fijo) para las pruebas de otros crates.
+pruebas = []
+
 [dependencies]
 spd-dominio = { path = "../dominio" }
 serde = { version = "1", features = ["derive"] }
