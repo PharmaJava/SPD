@@ -1,6 +1,14 @@
 //! Servicios de SPD sin Tauri: almacenamiento cifrado, claves, copias y consultas externas.
 //! Todo lo que toca disco o red vive aquí; las reglas viven en `spd-dominio`.
 
+pub mod almacen;
 pub mod bd;
+pub mod contrasena;
+pub mod error;
+pub mod estado_local;
+pub mod fs_atomico;
 pub mod llave;
 pub mod protector;
+
+#[cfg(test)]
+mod pruebas;

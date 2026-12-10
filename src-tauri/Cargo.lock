@@ -3458,6 +3458,7 @@ dependencies = [
  "sha2 0.10.9",
  "spd-dominio",
  "tempfile",
+ "unicode-normalization",
  "windows 0.61.3",
  "zeroize",
 ]
