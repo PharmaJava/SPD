@@ -115,6 +115,21 @@ Dudas de diseño copiadas tal cual del TS (para que las revise el farmacéutico)
 - Una alerta de calidad en la entrada sólo exige que su CN no quede vacío; `alertas-calidad` exige 3-6 dígitos.
 - No se comprueba que las tomas se salgan del fin del periodo o de la caducidad (ya anotado en el TS).
 
+### aptitud-spd, alergias-medicacion, origen-paciente, descripcion-fisica y actualizaciones
+
+| Decisión | Motivo |
+|---|---|
+| `avisos.ts` **no se porta**: se queda en TypeScript en la interfaz con su prueba | Sólo lo usa la interfaz (qué avisos ha marcado o quitado la persona en pantalla). Tenerlo también en Rust sería una segunda copia (regla 5) |
+| Analizador de URL WHATWG de `actualizaciones` hecho a mano (sin crate) | Comprobado contra el TS con 42 URL difíciles: mismos resultados. Donde difiere (hosts no ASCII o `xn--`, que exigirían IDNA) Rust **rechaza de más, nunca acepta de más** |
+| `\b` de las reglas de forma → frontera ASCII `(?-u:\b)` | Es la de JS sin la bandera `u` |
+| `localeCompare(…, 'es')` → `comparar_es`, aproximación sin ICU (ñ entre n y o) | Sólo desempata el orden de nombres de centro |
+| `Date.parse` sólo en formato ISO; fecha-hora sin zona tomada como UTC | V8 usaría la hora local; aquí el resultado no depende del equipo |
+| Topes de tiempo de las pruebas de rendimiento ×10 sólo en depuración | Siguen detectando un coste cuadrático |
+
+Dudas copiadas tal cual del TS: «Solución inyectable…» sale como «líquida oral» (el estado, no apto, es correcto; el motivo no);
+las alergias sólo casan por palabra entera («aspirina» no casa con ácido acetilsalicílico); `amlodipino/valsartan` no se
+alcanza por nombre y queda como «no se sabe» (decide el farmacéutico).
+
 ## Pendiente (no se resuelve en el dominio)
 
 - **Borrar la última entrada de la auditoría no se detecta** (limitación que ya tenía el TS y que fija una de sus

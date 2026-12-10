@@ -6,7 +6,6 @@ pub mod alergias_medicacion;
 pub mod alertas_calidad;
 pub mod aptitud_spd;
 pub mod auditoria;
-pub mod avisos;
 pub mod caducidad_spd;
 pub mod calendario_pauta;
 pub mod clave_recuperacion;
