@@ -53,6 +53,41 @@ pub fn identificar_validador(
     None
 }
 
+/// Puntos de enganche que usa el grupo externo (actualizador, bloqueo por inactividad y copias programadas).
+/// Firmas FIJAS: el grupo sistema las implementa; el externo sólo las llama. Hasta portarse, NO_IMPLEMENTADO.
+///
+/// `bloquearPorInactividad` del TS: bloquea la pantalla (cierra la sesión y, con contraseña de arranque, los datos).
+pub fn bloquear_por_inactividad(
+    estado: &EstadoApp,
+) -> spd_servicios::error::ResultadoSpd<spd_servicios::contrato::EstadoSistema> {
+    let _ = estado;
+    Err(spd_servicios::error::ErrorSpd::new(
+        "Función no disponible en esta versión.",
+        "NO_IMPLEMENTADO",
+    ))
+}
+
+/// `crearCopiaAutomatica` del TS: copia programada en la carpeta de copias. Devuelve la ruta.
+pub fn crear_copia_automatica(estado: &EstadoApp) -> spd_servicios::error::ResultadoSpd<String> {
+    let _ = estado;
+    Err(spd_servicios::error::ErrorSpd::new(
+        "Función no disponible en esta versión.",
+        "NO_IMPLEMENTADO",
+    ))
+}
+
+/// `crearCopiaPreActualizacion` del TS: copia «antes de actualizar a vX». `None` si no hay datos que copiar.
+pub fn crear_copia_pre_actualizacion(
+    estado: &EstadoApp,
+    version: &str,
+) -> spd_servicios::error::ResultadoSpd<Option<String>> {
+    let _ = (estado, version);
+    Err(spd_servicios::error::ErrorSpd::new(
+        "Función no disponible en esta versión.",
+        "NO_IMPLEMENTADO",
+    ))
+}
+
 /// Atiende `metodo` si es de este grupo (`None` si no lo es).
 pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Value> {
     let _ = (estado, args);
