@@ -19,9 +19,8 @@ use std::sync::OnceLock;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
-use crate::aptitud_spd::{
-    colapsar_espacios_js, es_espacio_js, longitud_js, minusculas_sin_tildes, trim_js,
-};
+use crate::aptitud_spd::minusculas_sin_tildes;
+use crate::js::{colapsar_espacios_js, es_espacio_js, longitud_js, trim_js};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

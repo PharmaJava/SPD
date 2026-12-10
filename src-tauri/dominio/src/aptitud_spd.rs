@@ -15,45 +15,9 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 
+use crate::js::{colapsar_espacios_js, es_espacio_js, longitud_js, trim_js};
+
 // ───────────────────────── Semántica de JavaScript ─────────────────────────
-
-/// `\s` de JavaScript (WhiteSpace + LineTerminator). No es `char::is_whitespace`: JS incluye U+FEFF y no U+0085.
-pub fn es_espacio_js(c: char) -> bool {
-    matches!(
-        c,
-        '\t' | '\n' | '\u{000B}' | '\u{000C}' | '\r' | ' ' | '\u{00A0}' | '\u{1680}' | '\u{2000}'
-            ..='\u{200A}'
-                | '\u{2028}'
-                | '\u{2029}'
-                | '\u{202F}'
-                | '\u{205F}'
-                | '\u{3000}'
-                | '\u{FEFF}'
-    )
-}
-
-/// `String.prototype.trim` de JavaScript.
-pub fn trim_js(s: &str) -> &str {
-    s.trim_matches(es_espacio_js)
-}
-
-/// `.replace(/\s+/g, ' ')` de JavaScript.
-pub fn colapsar_espacios_js(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut en_espacio = false;
-    for c in s.chars() {
-        if es_espacio_js(c) {
-            if !en_espacio {
-                out.push(' ');
-            }
-            en_espacio = true;
-        } else {
-            out.push(c);
-            en_espacio = false;
-        }
-    }
-    out
-}
 
 /// `texto.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')`.
 pub fn minusculas_sin_tildes(texto: &str) -> String {
@@ -62,11 +26,6 @@ pub fn minusculas_sin_tildes(texto: &str) -> String {
         .nfd()
         .filter(|c| !('\u{0300}'..='\u{036F}').contains(c))
         .collect()
-}
-
-/// Longitud en unidades UTF-16 (la `length` de JavaScript).
-pub fn longitud_js(s: &str) -> usize {
-    s.encode_utf16().count()
 }
 
 // ───────────────────────── Tipos ─────────────────────────

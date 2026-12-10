@@ -10,7 +10,8 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::aptitud_spd::{es_espacio_js, normalizar, trim_js};
+use crate::aptitud_spd::normalizar;
+use crate::js::{es_espacio_js, trim_js};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

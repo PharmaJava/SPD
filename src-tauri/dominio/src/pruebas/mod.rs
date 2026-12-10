@@ -18,6 +18,7 @@ mod etiquetas_ampliacion;
 mod etiquetas_hoja;
 mod gs1;
 mod integracion;
+mod js;
 mod origen_paciente;
 mod preparacion;
 mod verif_auditoria_aptitud;

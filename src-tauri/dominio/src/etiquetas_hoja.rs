@@ -21,11 +21,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::etiquetas::{
-    como_objeto, es_entero, max_js, min_js, mm, numero_de, numero_js, plantilla_doc07_resumible,
-    posiciones_plancha, rango_slice_js, redondear, validar_plantilla, Bloque, ModoTabla,
-    Orientacion, Pagina, Plancha, Plantilla, PosicionPlancha, Simbologia, TipoBloque, A4_ALTO_MM,
-    A4_ANCHO_MM,
+    como_objeto, es_entero, mm, numero_de, plantilla_doc07_resumible, posiciones_plancha,
+    redondear, validar_plantilla, Bloque, ModoTabla, Orientacion, Pagina, Plancha, Plantilla,
+    PosicionPlancha, Simbologia, TipoBloque, A4_ALTO_MM, A4_ANCHO_MM,
 };
+use crate::js::{max_js, min_js, numero_js, rango_slice_js};
 
 // ───────────────────────── tipos ─────────────────────────
 
