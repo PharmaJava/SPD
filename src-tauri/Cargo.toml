@@ -30,3 +30,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 spd-dominio = { path = "dominio" }
 spd-servicios = { path = "servicios" }
+chrono = { version = "0.4", default-features = false, features = ["std", "clock", "serde"] }
+
+[dev-dependencies]
+# `contexto_pruebas` para las pruebas de los grupos.
+spd-servicios = { path = "servicios", features = ["pruebas"] }
+tempfile = "3"
