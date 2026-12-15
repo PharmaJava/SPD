@@ -3,6 +3,7 @@
 
 pub mod almacen;
 pub mod bd;
+pub mod clinica;
 pub mod contexto;
 #[cfg(any(test, feature = "pruebas"))]
 pub mod contexto_pruebas;
