@@ -1057,7 +1057,9 @@ fn revisar_aparte<'e>(
     alertas: &[AlertaCalidad],
 ) {
     for e in &t.envases {
-        if e.estado != EstadoEnvase::EnUso || !(e.unidades_restantes > 0.0) {
+        if e.estado != EstadoEnvase::EnUso
+            || e.unidades_restantes.partial_cmp(&0.0) != Some(Ordering::Greater)
+        {
             continue;
         }
         if e.tratamiento_id != t.tratamiento_id {

@@ -51,6 +51,7 @@ impl Rng {
         }
         s
     }
+    #[allow(clippy::approx_constant)] // -3.14 es un dato de prueba del TS, no PI
     fn valor(&mut self, prof: usize) -> Value {
         const NUMS: [f64; 13] = [
             0.0,
@@ -132,6 +133,7 @@ fn iso_ms(ms: i64) -> String {
 
 const ENERO_2026: i64 = 1_767_225_600_000; // Date.UTC(2026, 0, 1)
 
+#[allow(clippy::too_many_arguments)]
 fn datos(
     momento: &str,
     usuario: Option<i64>,
@@ -577,7 +579,13 @@ fn est(nombre: &str, forma: Option<&str>, pa: Option<&str>) -> Option<EstadoApti
 #[test]
 fn aptitud_100_casos_con_estado_esperado_claro() {
     use EstadoAptitud::{Apto as A, NoApto as N, Precaucion as P};
-    let casos: Vec<(&str, Option<&str>, Option<&str>, Option<EstadoAptitud>)> = vec![
+    type Caso<'a> = (
+        &'a str,
+        Option<&'a str>,
+        Option<&'a str>,
+        Option<EstadoAptitud>,
+    );
+    let casos: Vec<Caso> = vec![
         (
             "Sintrom 4 mg",
             Some("COMPRIMIDO"),

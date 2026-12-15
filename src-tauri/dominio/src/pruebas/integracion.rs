@@ -559,6 +559,7 @@ fn con_unidades_13(m: &Med, u: f64) -> Med {
     c
 }
 
+#[allow(clippy::too_many_arguments)]
 fn datos_auditoria(
     momento: String,
     usuario: i64,
@@ -1037,7 +1038,8 @@ fn b_brecha_unidades_totales_por_version_sin_vigente_hasta_duplica_el_tramo_de_l
 /// la comprobación de que existe se cumple (en Rust la hace el compilador).
 #[test]
 fn b_tomas_versionadas_deberia_ser_una_funcion_del_dominio() {
-    let f: fn(&[Pauta], &str, &str) -> Result<Vec<TomaDia>, String> = tomas_del_periodo_versiones;
+    type Firma = fn(&[Pauta], &str, &str) -> Result<Vec<TomaDia>, String>;
+    let f: Firma = tomas_del_periodo_versiones;
     assert!(f(&[], INICIO, FIN_14).unwrap().is_empty());
 }
 
