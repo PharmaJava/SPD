@@ -14,6 +14,7 @@ pub mod estado_local;
 pub mod fs_atomico;
 pub mod llave;
 pub mod protector;
+pub mod sistema;
 
 #[cfg(test)]
 mod pruebas;
