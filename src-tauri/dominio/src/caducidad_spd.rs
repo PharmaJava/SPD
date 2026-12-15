@@ -20,8 +20,7 @@ use std::cmp::Ordering;
 
 use serde::{Deserialize, Serialize};
 
-use crate::auditoria::cmp_utf16;
-use crate::documentos_gestion::trim_js;
+use crate::js::{cmp_utf16, dias_del_mes, iso_fecha_js, partes_fecha_ascii, trim_js};
 
 pub const DIAS_VALIDEZ_ESTANDAR: i64 = 14;
 pub const DIAS_VALIDEZ_MAXIMA_EXTENDIDA: i64 = 30;
@@ -79,38 +78,13 @@ pub struct ResultadoCaducidad {
     pub limitada_por: Option<LimitadaPor>,
 }
 
-fn es_bisiesto(a: i64) -> bool {
-    (a % 4 == 0 && a % 100 != 0) || a % 400 == 0
-}
-
-fn dias_del_mes(a: i64, m: i64) -> i64 {
-    match m {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        _ if es_bisiesto(a) => 29,
-        _ => 28,
-    }
-}
-
 /// Fecha ISO REAL de calendario: `/^\d{4}-\d{2}-\d{2}$/` (dígitos ASCII) + ida y vuelta por `Date`.
 fn partes_fecha(s: &str) -> Option<(i64, i64, i64)> {
-    let b = s.as_bytes();
-    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
-        return None;
-    }
-    if ![0, 1, 2, 3, 5, 6, 8, 9]
-        .iter()
-        .all(|&i| b[i].is_ascii_digit())
-    {
-        return None;
-    }
-    let a: i64 = s[0..4].parse().ok()?;
-    let m: i64 = s[5..7].parse().ok()?;
-    let d: i64 = s[8..10].parse().ok()?;
+    let (a, m, d) = partes_fecha_ascii(s)?;
     if !(1..=12).contains(&m) || d < 1 || d > dias_del_mes(a, m) {
         return None;
     }
-    Some((a, m, d))
+    Some((a, i64::from(m), i64::from(d)))
 }
 
 fn es_fecha(s: &str) -> bool {
@@ -145,13 +119,10 @@ fn civil_desde_dias(z: i64) -> (i64, i64, i64) {
 fn sumar_dias(fecha: &str, dias: i64) -> String {
     let (a, m, d) = partes_fecha(fecha).unwrap_or((1970, 1, 1));
     let (a, m, d) = civil_desde_dias(dias_desde_civil(a, m, d) + dias);
-    let iso = if (0..=9999).contains(&a) {
-        format!("{a:04}-{m:02}-{d:02}")
-    } else {
-        let signo = if a < 0 { '-' } else { '+' };
-        format!("{signo}{:06}-{m:02}-{d:02}", a.abs())
-    };
-    iso.chars().take(10).collect()
+    iso_fecha_js(a, m as u32, d as u32)
+        .chars()
+        .take(10)
+        .collect()
 }
 
 fn menor_que(a: &str, b: &str) -> bool {

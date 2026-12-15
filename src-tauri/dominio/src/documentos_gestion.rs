@@ -6,7 +6,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::auditoria::numero_js;
+use crate::js::numero_js;
+use crate::js::{colapsar_espacios_js, trim_js};
 
 /// Cómo consta un documento: firma real del paciente (o su representante) o «gestionado sin firma individual» por
 /// la farmacia.
@@ -34,50 +35,6 @@ pub struct DatosGestionadoSinFirma {
     pub fecha: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub centro: Option<String>,
-}
-
-/// Espacio en blanco de JS (`\s` y `String.prototype.trim`): WhiteSpace + LineTerminator de ECMAScript.
-/// No es el `char::is_whitespace` de Rust (éste incluye U+0085 y no U+FEFF).
-pub(crate) fn es_espacio_js(c: char) -> bool {
-    matches!(
-        c,
-        '\t' | '\n' | '\u{0B}' | '\u{0C}' | '\r' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'
-            ..='\u{200A}'
-                | '\u{2028}'
-                | '\u{2029}'
-                | '\u{202F}'
-                | '\u{205F}'
-                | '\u{3000}'
-                | '\u{FEFF}'
-    )
-}
-
-/// `String.prototype.trim` de JS.
-pub(crate) fn trim_js(s: &str) -> &str {
-    s.trim_matches(es_espacio_js)
-}
-
-/// `String.prototype.trimEnd` de JS.
-pub(crate) fn trim_end_js(s: &str) -> &str {
-    s.trim_end_matches(es_espacio_js)
-}
-
-/// `s.replace(/\s+/g, ' ')` de JS.
-pub(crate) fn colapsar_espacios_js(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut en_espacio = false;
-    for c in s.chars() {
-        if es_espacio_js(c) {
-            if !en_espacio {
-                out.push(' ');
-            }
-            en_espacio = true;
-        } else {
-            out.push(c);
-            en_espacio = false;
-        }
-    }
-    out
 }
 
 /// Texto que queda guardado cuando la farmacia da un documento por «gestionado sin firma individual».
