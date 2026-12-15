@@ -1335,3 +1335,60 @@ fn una_alerta_de_calidad_sobre_una_caja_en_uso_la_excluye_del_reparto_y_bloquea_
         .chain(r.bloqueos.iter().map(|b| &b.texto))
         .any(|t| t.contains("R_99/2026")));
 }
+
+// ═════════════════════════ pruebas añadidas en el port (no están en preparacion.test.ts) ═════════════════════════
+// Las reglas de alergias y de descripción física sólo se probaban en el TS desde las pruebas de servicios
+// (clinica-preparacion, correcciones-funcionales): sin estas, quitar el bloqueo no hacía fallar ninguna prueba
+// del dominio (comprobado con mutación).
+
+#[test]
+fn anadida_alergia_sin_confirmar_bloquea_confirmada_solo_avisa() {
+    let t = con(
+        &medicamentos_a()[0],
+        json!({ "principioActivo": "metformina" }),
+    );
+    let r = evaluar(solo(
+        t.clone(),
+        json!({ "alergias": ["Alergia a la metformina"] }),
+    ));
+    assert!(!r.validable);
+    assert!(codigos(&r).contains(&"ALERGIA_SIN_CONFIRMAR"));
+    assert!(r
+        .avisos
+        .iter()
+        .any(|a| a.codigo == CodigoAviso::PosibleAlergia));
+    let ok = evaluar(solo(
+        t.clone(),
+        json!({ "alergias": ["Alergia a la metformina"], "alergiasConfirmadas": true }),
+    ));
+    assert!(ok.validable, "{}", bl(&ok));
+    assert!(
+        ok.avisos
+            .iter()
+            .any(|a| a.codigo == CodigoAviso::PosibleAlergia),
+        "el aviso no se quita"
+    );
+    // otra alergia: nada
+    assert!(evaluar(solo(t, json!({ "alergias": ["penicilina"] }))).validable);
+}
+
+#[test]
+fn anadida_descripcion_fisica_sin_confirmar_o_ausente_bloquea() {
+    let t = medicamentos_a()[1].clone();
+    let sin = evaluar(solo(
+        t.clone(),
+        json!({ "medicamentos": [{ "cn": "712729", "nombre": "Alendronato", "descripcionConfirmada": false }] }),
+    ));
+    assert!(codigos(&sin).contains(&"DESCRIPCION_FISICA_SIN_CONFIRMAR"));
+    let falta = evaluar(solo(t.clone(), json!({ "medicamentos": [] })));
+    assert!(codigos(&falta).contains(&"DESCRIPCION_FISICA_SIN_CONFIRMAR"));
+    assert!(falta
+        .bloqueos
+        .iter()
+        .any(|b| b.texto.starts_with("CN 712729")));
+    let ok = evaluar(solo(
+        t,
+        json!({ "medicamentos": [{ "cn": "712729", "nombre": "Alendronato", "descripcionConfirmada": true }] }),
+    ));
+    assert!(ok.validable, "{}", bl(&ok));
+}
