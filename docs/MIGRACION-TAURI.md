@@ -169,6 +169,20 @@ Pendiente para la capa de sistema: el hash del PIN (en el TS, scrypt) no está p
 | Un argumento con tipo JSON equivocado da ARGUMENTOS en vez del mensaje propio del servicio TS | La interfaz está tipada y no debería mandarlo nunca |
 | Las pruebas leen `metodos.ts` y `api.ts` y exigen las mismas listas de métodos, en el mismo orden | El contrato no puede desincronizarse sin que falle una prueba |
 
+### preparacion y utilidades JS (`js.rs`)
+
+| Decisión | Motivo |
+|---|---|
+| Una sola copia de las utilidades que imitan JS en `dominio/src/js.rs` | Cada módulo se había hecho la suya; comparadas sobre 600.000 números y todo Unicode coincidían, salvo el signo de −0 en `Math.round`/`max`/`min` y NaN/Infinity en `numero_js` de auditoría, ya corregidos |
+| **Pruebas añadidas**: una alergia sin confirmar bloquea la validación; una descripción física sin confirmar no se da por buena | Mutar esas dos reglas no hacía fallar ninguna prueba, ni en TS ni en Rust |
+| Entradas imposibles (rol o disposición desconocidos, tipos equivocados) se rechazan al deserializar | Las ramas ENTRADA_INVALIDA del TS no se alcanzan; el efecto (rechazo) es el mismo |
+
+Pendientes de seguridad heredados del TS (copiados tal cual; para revisar):
+- **Se puede imprimir una etiqueta a la que le faltan unidades** (una prueba `todo` del propio TS ya lo describía; aquí `#[ignore]`).
+- Un consentimiento `{completo: true}` sin más campos cuenta como válido.
+- Si no llegan los medicamentos, la descripción física no se comprueba.
+- El bloqueo CAJA_CADUCA_EN_PERIODO no se alcanza nunca (el reparto ya evita esas cajas): es una segunda barrera.
+
 ## Pendiente (no se resuelve en el dominio)
 
 - **Borrar la última entrada de la auditoría no se detecta** (limitación que ya tenía el TS y que fija una de sus
