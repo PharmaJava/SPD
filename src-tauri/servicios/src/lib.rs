@@ -8,6 +8,7 @@ pub mod contexto;
 pub mod contexto_pruebas;
 pub mod contrasena;
 pub mod contrato;
+pub mod copias;
 pub mod error;
 pub mod estado_local;
 pub mod fs_atomico;
