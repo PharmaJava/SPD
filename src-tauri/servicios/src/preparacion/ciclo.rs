@@ -23,15 +23,19 @@ use super::util::*;
 use crate::bd::Bd;
 use crate::contexto::{Contexto, DatosAuditoria, Validador};
 use crate::contrato::{
-    CrearPreparacionParams, EntregaEntrada, EstadoPreparacion, EvaluacionPreparacion, EvaluarPreparacionParams,
-    FiltroEstadoPreparacion, FiltroPreparaciones, OpcionesValidacion, PreparacionConEvaluacion, PreparacionDto,
-    RolUsuario, UsuarioPublico,
+    CrearPreparacionParams, EntregaEntrada, EstadoPreparacion, EvaluacionPreparacion,
+    EvaluarPreparacionParams, FiltroEstadoPreparacion, FiltroPreparaciones, OpcionesValidacion,
+    PreparacionConEvaluacion, PreparacionDto, RolUsuario, UsuarioPublico,
 };
 use crate::error::{ErrorSpd, ResultadoSpd, COD_ERROR_INTERNO};
 
 /// Estos bloqueos se exigen al VALIDAR, no al guardar el borrador; el solape lo dice `exigir_sin_solape`.
-const BLOQUEOS_SIN_GUARDAR: [&str; 4] =
-    ["ROL_NO_PUEDE_VALIDAR", "CONSENTIMIENTO_NO_VIGENTE", "ALERGIA_SIN_CONFIRMAR", "PERIODO_SOLAPADO"];
+const BLOQUEOS_SIN_GUARDAR: [&str; 4] = [
+    "ROL_NO_PUEDE_VALIDAR",
+    "CONSENTIMIENTO_NO_VIGENTE",
+    "ALERGIA_SIN_CONFIRMAR",
+    "PERIODO_SOLAPADO",
+];
 
 pub const SQL_PREP: &str = "SELECT p.*, pa.nombre || ' ' || pa.apellido1 || COALESCE(' ' || NULLIF(TRIM(pa.apellido2), ''), '') AS pac_nombre,
           up.nombre AS prep_nombre, uv.nombre AS val_nombre
@@ -41,8 +45,12 @@ pub const SQL_PREP: &str = "SELECT p.*, pa.nombre || ' ' || pa.apellido1 || COAL
      LEFT JOIN usuario uv ON uv.id = p.validado_por";
 
 fn estado_prep(v: &Value) -> ResultadoSpd<EstadoPreparacion> {
-    serde_json::from_value(v.clone())
-        .map_err(|_| ErrorSpd::new(format!("Estado de preparación desconocido: {}", js_texto(v)), COD_ERROR_INTERNO))
+    serde_json::from_value(v.clone()).map_err(|_| {
+        ErrorSpd::new(
+            format!("Estado de preparación desconocido: {}", js_texto(v)),
+            COD_ERROR_INTERNO,
+        )
+    })
 }
 
 pub fn a_dto(r: &R) -> ResultadoSpd<PreparacionDto> {
@@ -82,17 +90,26 @@ fn dto_de(bd: &Bd, id: i64) -> ResultadoSpd<PreparacionDto> {
 
 fn exigir_preparador(u: &UsuarioPublico) -> ResultadoSpd<()> {
     if u.rol == RolUsuario::Administrativo {
-        return Err(ErrorSpd::new("Un usuario administrativo no puede preparar un SPD.", "PERMISO"));
+        return Err(ErrorSpd::new(
+            "Un usuario administrativo no puede preparar un SPD.",
+            "PERMISO",
+        ));
     }
     Ok(())
 }
 
 fn textos(bs: &[&Bloqueo]) -> String {
-    bs.iter().map(|b| b.texto.as_str()).collect::<Vec<_>>().join(" · ")
+    bs.iter()
+        .map(|b| b.texto.as_str())
+        .collect::<Vec<_>>()
+        .join(" · ")
 }
 
 fn dias_de(prep: &R) -> f64 {
-    dias_entre(&js_texto(campo(prep, "fecha_inicio")), &js_texto(campo(prep, "fecha_fin"))) + 1.0
+    dias_entre(
+        &js_texto(campo(prep, "fecha_inicio")),
+        &js_texto(campo(prep, "fecha_fin")),
+    ) + 1.0
 }
 
 fn txt(prep: &R, k: &str) -> String {
@@ -104,7 +121,13 @@ fn id_de(prep: &R) -> i64 {
 }
 
 /// Otra preparación del mismo paciente ya preparada/validada/entregada que cubre alguno de esos días.
-fn exigir_sin_solape(bd: &Bd, paciente_id: f64, id_propio: i64, desde: &str, hasta: &str) -> ResultadoSpd<()> {
+fn exigir_sin_solape(
+    bd: &Bd,
+    paciente_id: f64,
+    id_propio: i64,
+    desde: &str,
+    hasta: &str,
+) -> ResultadoSpd<()> {
     let o = una(
         bd,
         "SELECT id, fecha_inicio, fecha_fin, estado FROM preparacion
@@ -136,7 +159,9 @@ fn validar_condiciones(p: &CrearPreparacionParams) -> ResultadoSpd<Condiciones> 
     let num = |v: Option<f64>, campo: &str, min: f64, max: f64| -> ResultadoSpd<Option<f64>> {
         match v {
             None => Ok(None),
-            Some(x) if !x.is_finite() || x < min || x > max => Err(invalido(format!("«{campo}» no es válida."))),
+            Some(x) if !x.is_finite() || x < min || x > max => {
+                Err(invalido(format!("«{campo}» no es válida.")))
+            }
             Some(x) => Ok(Some(x)),
         }
     };
@@ -145,10 +170,16 @@ fn validar_condiciones(p: &CrearPreparacionParams) -> ResultadoSpd<Condiciones> 
     let mut observaciones = texto_o_null(p.observaciones.as_deref());
     let mut notas = Vec::new();
     if let Some(t) = temperatura.filter(|t| *t < 15.0 || *t > 25.0) {
-        notas.push(format!("temperatura de la sala fuera de 15-25 ºC ({})", numero_js(t)));
+        notas.push(format!(
+            "temperatura de la sala fuera de 15-25 ºC ({})",
+            numero_js(t)
+        ));
     }
     if let Some(h) = humedad.filter(|h| *h < 40.0 || *h > 60.0) {
-        notas.push(format!("humedad de la sala fuera de 40-60 % ({})", numero_js(h)));
+        notas.push(format!(
+            "humedad de la sala fuera de 40-60 % ({})",
+            numero_js(h)
+        ));
     }
     if !notas.is_empty() {
         let nota = format!("⚠ {}.", notas.join("; "));
@@ -157,12 +188,22 @@ fn validar_condiciones(p: &CrearPreparacionParams) -> ResultadoSpd<Condiciones> 
             None => nota,
         });
     }
-    Ok(Condiciones { temperatura, humedad, observaciones })
+    Ok(Condiciones {
+        temperatura,
+        humedad,
+        observaciones,
+    })
 }
 
-fn comprobar_params(p: Option<&EvaluarPreparacionParams>) -> ResultadoSpd<&EvaluarPreparacionParams> {
+fn comprobar_params(
+    p: Option<&EvaluarPreparacionParams>,
+) -> ResultadoSpd<&EvaluarPreparacionParams> {
     match p {
-        Some(x) if x.paciente_id.is_finite() && x.paciente_id.fract() == 0.0 && x.paciente_id > 0.0 => Ok(x),
+        Some(x)
+            if x.paciente_id.is_finite() && x.paciente_id.fract() == 0.0 && x.paciente_id > 0.0 =>
+        {
+            Ok(x)
+        }
         _ => Err(invalido("Falta el paciente.")),
     }
 }
@@ -170,12 +211,16 @@ fn comprobar_params(p: Option<&EvaluarPreparacionParams>) -> ResultadoSpd<&Evalu
 /// Guarda líneas y «aparte» de una evaluación válida.
 fn guardar_reparto(bd: &Bd, preparacion_id: i64, c: &Cargado) -> ResultadoSpd<()> {
     for l in &c.res.lineas_reparto {
-        let version_id = version_de_linea(&c.aux, l.tratamiento_id, &l.fecha)?.ok_or_else(|| {
-            ErrorSpd::new(
-                format!("No se encuentra la versión de pauta de «{}» el {}.", l.nombre, l.fecha),
-                COD_ERROR_INTERNO,
-            )
-        })?;
+        let version_id =
+            version_de_linea(&c.aux, l.tratamiento_id, &l.fecha)?.ok_or_else(|| {
+                ErrorSpd::new(
+                    format!(
+                        "No se encuentra la versión de pauta de «{}» el {}.",
+                        l.nombre, l.fecha
+                    ),
+                    COD_ERROR_INTERNO,
+                )
+            })?;
         bd.run(
             "INSERT INTO preparacion_linea(preparacion_id, tratamiento_id, pauta_version_id, envase_id, fecha, momento_id, unidades, verificado_lector)
              VALUES (?,?,?,?,?,?,?,0)",
@@ -183,7 +228,12 @@ fn guardar_reparto(bd: &Bd, preparacion_id: i64, c: &Cargado) -> ResultadoSpd<()
         )?;
     }
     for a in &c.res.aparte {
-        let texto = c.aux.aparte_textos.get(&a.tratamiento_id).cloned().unwrap_or_else(|| a.nombre.clone());
+        let texto = c
+            .aux
+            .aparte_textos
+            .get(&a.tratamiento_id)
+            .cloned()
+            .unwrap_or_else(|| a.nombre.clone());
         bd.run(
             "INSERT INTO preparacion_aparte(preparacion_id, tratamiento_id, texto) VALUES (?,?,?)",
             params![preparacion_id, a.tratamiento_id, texto],
@@ -193,13 +243,27 @@ fn guardar_reparto(bd: &Bd, preparacion_id: i64, c: &Cargado) -> ResultadoSpd<()
 }
 
 /// Evaluación para mostrar/imprimir una preparación guardada (en vivo si aún no está validada).
-pub fn cargado_de(ctx: &dyn Contexto, bd: &Bd, prep: &R, u: &UsuarioPublico) -> ResultadoSpd<Cargado> {
+pub fn cargado_de(
+    ctx: &dyn Contexto,
+    bd: &Bd,
+    prep: &R,
+    u: &UsuarioPublico,
+) -> ResultadoSpd<Cargado> {
     let estado = txt(prep, "estado");
     if estado == "borrador" || estado == "preparado" {
         let preparado = estado == "preparado";
         let solo = if preparado {
-            let lineas = todas(bd, "SELECT DISTINCT envase_id FROM preparacion_linea WHERE preparacion_id = ?", [id_de(prep)])?;
-            Some(lineas.iter().map(|l| js_num(campo(l, "envase_id")) as i64).collect::<HashSet<_>>())
+            let lineas = todas(
+                bd,
+                "SELECT DISTINCT envase_id FROM preparacion_linea WHERE preparacion_id = ?",
+                [id_de(prep)],
+            )?;
+            Some(
+                lineas
+                    .iter()
+                    .map(|l| js_num(campo(l, "envase_id")) as i64)
+                    .collect::<HashSet<_>>(),
+            )
         } else {
             None
         };
@@ -227,8 +291,17 @@ pub fn cargado_de(ctx: &dyn Contexto, bd: &Bd, prep: &R, u: &UsuarioPublico) -> 
     cargar_instantanea(ctx, prep)
 }
 
-fn clave_linea(tratamiento_id: i64, fecha: &str, momento_id: i64, envase_id: i64, unidades: f64) -> String {
-    format!("{tratamiento_id}|{fecha}|{momento_id}|{envase_id}|{}", numero_js(a_cuartos(unidades)))
+fn clave_linea(
+    tratamiento_id: i64,
+    fecha: &str,
+    momento_id: i64,
+    envase_id: i64,
+    unidades: f64,
+) -> String {
+    format!(
+        "{tratamiento_id}|{fecha}|{momento_id}|{envase_id}|{}",
+        numero_js(a_cuartos(unidades))
+    )
 }
 
 /// Mapa ordenado por inserción (el `Map` de JS) de caja → cuartos.
@@ -266,7 +339,10 @@ pub fn evaluar_preparacion(
     .evaluacion())
 }
 
-pub fn crear_preparacion(ctx: &dyn Contexto, params: Option<&CrearPreparacionParams>) -> ResultadoSpd<PreparacionDto> {
+pub fn crear_preparacion(
+    ctx: &dyn Contexto,
+    params: Option<&CrearPreparacionParams>,
+) -> ResultadoSpd<PreparacionDto> {
     let u = exigir_sesion(ctx)?;
     exigir_preparador(&u)?;
     let p = comprobar_params(params.map(|x| &x.evaluacion))?;
@@ -297,17 +373,48 @@ pub fn crear_preparacion(ctx: &dyn Contexto, params: Option<&CrearPreparacionPar
             excluir_preparacion_id: None,
         },
     )?;
-    let bloqueos: Vec<&Bloqueo> =
-        c.res.bloqueos.iter().filter(|b| !BLOQUEOS_SIN_GUARDAR.contains(&b.codigo.as_str())).collect();
+    let bloqueos: Vec<&Bloqueo> = c
+        .res
+        .bloqueos
+        .iter()
+        .filter(|b| !BLOQUEOS_SIN_GUARDAR.contains(&b.codigo.as_str()))
+        .collect();
     if !bloqueos.is_empty() {
-        return Err(ErrorSpd::new(format!("No se puede guardar el borrador: {}", textos(&bloqueos)), "BLOQUEOS"));
+        return Err(ErrorSpd::new(
+            format!("No se puede guardar el borrador: {}", textos(&bloqueos)),
+            "BLOQUEOS",
+        ));
     }
-    let sin_cad = || ErrorSpd::new("No se puede guardar el borrador: no se ha podido calcular la caducidad del SPD.", "BLOQUEOS");
-    let cad = c.res.caducidad_spd.as_ref().filter(|c| c.ok).ok_or_else(sin_cad)?;
-    let caducidad = cad.caducidad_spd.clone().filter(|s| !s.is_empty()).ok_or_else(sin_cad)?;
-    let fin = c.res.fin_periodo.clone().filter(|s| !s.is_empty()).ok_or_else(sin_cad)?;
+    let sin_cad = || {
+        ErrorSpd::new(
+            "No se puede guardar el borrador: no se ha podido calcular la caducidad del SPD.",
+            "BLOQUEOS",
+        )
+    };
+    let cad = c
+        .res
+        .caducidad_spd
+        .as_ref()
+        .filter(|c| c.ok)
+        .ok_or_else(sin_cad)?;
+    let caducidad = cad
+        .caducidad_spd
+        .clone()
+        .filter(|s| !s.is_empty())
+        .ok_or_else(sin_cad)?;
+    let fin = c
+        .res
+        .fin_periodo
+        .clone()
+        .filter(|s| !s.is_empty())
+        .ok_or_else(sin_cad)?;
     exigir_sin_solape(bd, p.paciente_id, 0, &p.desde, &fin)?;
-    let dias_validez = c.aux.entrada.as_ref().and_then(|e| e.dias_validez).unwrap_or(f64::NAN);
+    let dias_validez = c
+        .aux
+        .entrada
+        .as_ref()
+        .and_then(|e| e.dias_validez)
+        .unwrap_or(f64::NAN);
     let justificacion = texto_o_null(p.justificacion.as_deref());
     let id = bd.transaccion(|bd| {
         let nuevo = bd
@@ -378,15 +485,42 @@ pub fn marcar_preparada(ctx: &dyn Contexto, id: f64) -> ResultadoSpd<Preparacion
             excluir_preparacion_id: Some(pid),
         },
     )?;
-    let bloqueos: Vec<&Bloqueo> =
-        c.res.bloqueos.iter().filter(|b| !BLOQUEOS_SIN_GUARDAR.contains(&b.codigo.as_str())).collect();
+    let bloqueos: Vec<&Bloqueo> = c
+        .res
+        .bloqueos
+        .iter()
+        .filter(|b| !BLOQUEOS_SIN_GUARDAR.contains(&b.codigo.as_str()))
+        .collect();
     if !bloqueos.is_empty() {
-        return Err(ErrorSpd::new(format!("No se puede preparar: {}", textos(&bloqueos)), "BLOQUEOS"));
+        return Err(ErrorSpd::new(
+            format!("No se puede preparar: {}", textos(&bloqueos)),
+            "BLOQUEOS",
+        ));
     }
-    let sin_cad = || ErrorSpd::new("No se puede preparar: no se ha podido calcular la caducidad del SPD.", "BLOQUEOS");
-    let cad = c.res.caducidad_spd.as_ref().filter(|c| c.ok).ok_or_else(sin_cad)?;
-    let caducidad = cad.caducidad_spd.clone().filter(|s| !s.is_empty()).ok_or_else(sin_cad)?;
-    exigir_sin_solape(bd, js_num(campo(&prep, "paciente_id")), pid, &txt(&prep, "fecha_inicio"), &txt(&prep, "fecha_fin"))?;
+    let sin_cad = || {
+        ErrorSpd::new(
+            "No se puede preparar: no se ha podido calcular la caducidad del SPD.",
+            "BLOQUEOS",
+        )
+    };
+    let cad = c
+        .res
+        .caducidad_spd
+        .as_ref()
+        .filter(|c| c.ok)
+        .ok_or_else(sin_cad)?;
+    let caducidad = cad
+        .caducidad_spd
+        .clone()
+        .filter(|s| !s.is_empty())
+        .ok_or_else(sin_cad)?;
+    exigir_sin_solape(
+        bd,
+        js_num(campo(&prep, "paciente_id")),
+        pid,
+        &txt(&prep, "fecha_inicio"),
+        &txt(&prep, "fecha_fin"),
+    )?;
     bd.transaccion(|bd| {
         bd.run("DELETE FROM preparacion_linea WHERE preparacion_id = ?", [pid])?;
         bd.run("DELETE FROM preparacion_aparte WHERE preparacion_id = ?", [pid])?;
@@ -422,11 +556,18 @@ pub fn validar_preparacion(
     // Sin PIN no se puede validar «como nadie» ni como cualquiera: la validación queda a nombre del validador.
     let ident = match ctx.identificar_validador(opciones.and_then(|o| o.validador_id)) {
         Some(r) => r?,
-        None => Validador { usuario: sesion_abierta.clone(), sesion: sesion_abierta, sin_pin: false },
+        None => Validador {
+            usuario: sesion_abierta.clone(),
+            sesion: sesion_abierta,
+            sin_pin: false,
+        },
     };
     let u = ident.usuario.clone();
     if !puede_validar(rol_de(&u)) {
-        return Err(ErrorSpd::new("Sólo un farmacéutico o el titular puede validar un SPD.", "ROL_NO_PUEDE_VALIDAR"));
+        return Err(ErrorSpd::new(
+            "Sólo un farmacéutico o el titular puede validar un SPD.",
+            "ROL_NO_PUEDE_VALIDAR",
+        ));
     }
     let bd = bd(ctx)?;
     let prep = leer_prep(bd, id)?;
@@ -478,20 +619,45 @@ pub fn validar_preparacion(
     )?;
     if !c.res.bloqueos.is_empty() {
         let todos: Vec<&Bloqueo> = c.res.bloqueos.iter().collect();
-        return Err(ErrorSpd::new(format!("No se puede validar: {}", textos(&todos)), "BLOQUEOS"));
+        return Err(ErrorSpd::new(
+            format!("No se puede validar: {}", textos(&todos)),
+            "BLOQUEOS",
+        ));
     }
-    exigir_sin_solape(bd, js_num(campo(&prep, "paciente_id")), pid, &txt(&prep, "fecha_inicio"), &txt(&prep, "fecha_fin"))?;
+    exigir_sin_solape(
+        bd,
+        js_num(campo(&prep, "paciente_id")),
+        pid,
+        &txt(&prep, "fecha_inicio"),
+        &txt(&prep, "fecha_fin"),
+    )?;
 
     // Lo preparado tiene que ser exactamente lo que dicen hoy la pauta y las cajas.
     let mut a: Vec<String> = guardadas
         .iter()
-        .map(|l| clave_linea(l.tratamiento_id, &l.fecha, l.momento_id, l.envase_id, l.unidades))
+        .map(|l| {
+            clave_linea(
+                l.tratamiento_id,
+                &l.fecha,
+                l.momento_id,
+                l.envase_id,
+                l.unidades,
+            )
+        })
         .collect();
     let mut b: Vec<String> = c
         .res
         .lineas_reparto
         .iter()
-        .map(|l| clave_linea(l.tratamiento_id, &l.fecha, l.momento_id, l.envase_id, l.unidades))
+        .map(|l| {
+            clave_linea(
+                l.tratamiento_id,
+                &l.fecha,
+                l.momento_id,
+                l.envase_id,
+                l.unidades,
+            )
+        })
         .collect();
     a.sort_by(|x, y| cmp_utf16(x, y));
     b.sort_by(|x, y| cmp_utf16(x, y));
@@ -506,7 +672,11 @@ pub fn validar_preparacion(
     let caducidad_guardada = txt(&prep, "caducidad_spd");
     let distintas = a != b
         || aparte_guardado.join(",") != aparte_actual.join(",")
-        || c.res.caducidad_spd.as_ref().and_then(|x| x.caducidad_spd.as_deref()) != Some(caducidad_guardada.as_str());
+        || c.res
+            .caducidad_spd
+            .as_ref()
+            .and_then(|x| x.caducidad_spd.as_deref())
+            != Some(caducidad_guardada.as_str());
     if distintas {
         return Err(ErrorSpd::new(
             "No se puede validar: la pauta, las cajas o la medicación aparte han cambiado desde que se preparó y el blíster ya no coincide con lo que toca. Anula la preparación y vuelve a prepararla.",
@@ -514,7 +684,8 @@ pub fn validar_preparacion(
         ));
     }
 
-    let mismo_usuario = !campo(&prep, "preparado_por").is_null() && js_num(campo(&prep, "preparado_por")) as i64 == u.id;
+    let mismo_usuario = !campo(&prep, "preparado_por").is_null()
+        && js_num(campo(&prep, "preparado_por")) as i64 == u.id;
     let alergias_confirmadas: Vec<String> = c
         .res
         .avisos
@@ -614,13 +785,20 @@ pub fn validar_preparacion(
     dto_de(bd, pid)
 }
 
-pub fn registrar_entrega(ctx: &dyn Contexto, id: f64, e: Option<&EntregaEntrada>) -> ResultadoSpd<PreparacionDto> {
+pub fn registrar_entrega(
+    ctx: &dyn Contexto,
+    id: f64,
+    e: Option<&EntregaEntrada>,
+) -> ResultadoSpd<PreparacionDto> {
     let u = exigir_sesion(ctx)?;
     let bd = bd(ctx)?;
     let prep = leer_prep(bd, id)?;
     let estado = txt(&prep, "estado");
     if estado != "validado" {
-        return Err(ErrorSpd::new(format!("Sólo se entrega una preparación validada (está «{estado}»)."), "ESTADO"));
+        return Err(ErrorSpd::new(
+            format!("Sólo se entrega una preparación validada (está «{estado}»)."),
+            "ESTADO",
+        ));
     }
     let e = e.ok_or_else(|| invalido("Faltan los datos de la entrega."))?;
     let entregado_a = trim_js(&e.entregado_a).to_string();
@@ -639,7 +817,9 @@ pub fn registrar_entrega(ctx: &dyn Contexto, id: f64, e: Option<&EntregaEntrada>
         if veraz(campo(&ct, "baja_en")) {
             return Err(invalido("El contacto indicado está dado de baja."));
         }
-        if js_num(campo(&ct, "autorizado_recoger")) != 1.0 && campo(&ct, "tipo").as_str() != Some("representante_legal") {
+        if js_num(campo(&ct, "autorizado_recoger")) != 1.0
+            && campo(&ct, "tipo").as_str() != Some("representante_legal")
+        {
             return Err(ErrorSpd::new(
                 format!(
                     "{} no figura como autorizado para recoger el SPD. Registra la autorización a terceros antes de entregar.",
@@ -651,12 +831,22 @@ pub fn registrar_entrega(ctx: &dyn Contexto, id: f64, e: Option<&EntregaEntrada>
         contacto_id = Some(js_num(campo(&ct, "id")) as i64);
     }
     // Una alerta de calidad llegada después de validar frena también la entrega.
-    let lineas = todas(bd, "SELECT DISTINCT envase_id FROM preparacion_linea WHERE preparacion_id = ?", [pid])?;
-    let ids: Vec<i64> = lineas.iter().map(|l| js_num(campo(l, "envase_id")) as i64).collect();
+    let lineas = todas(
+        bd,
+        "SELECT DISTINCT envase_id FROM preparacion_linea WHERE preparacion_id = ?",
+        [pid],
+    )?;
+    let ids: Vec<i64> = lineas
+        .iter()
+        .map(|l| js_num(campo(l, "envase_id")) as i64)
+        .collect();
     let alertas = alertas_sobre_cajas(bd, &ids)?;
     if !alertas.is_empty() {
         return Err(ErrorSpd::new(
-            format!("No se puede entregar: {} Rehaz el blíster o anula la preparación.", alertas.join(" ")),
+            format!(
+                "No se puede entregar: {} Rehaz el blíster o anula la preparación.",
+                alertas.join(" ")
+            ),
             "ALERTA_CALIDAD",
         ));
     }
@@ -682,7 +872,11 @@ pub fn registrar_entrega(ctx: &dyn Contexto, id: f64, e: Option<&EntregaEntrada>
     dto_de(bd, pid)
 }
 
-pub fn anular_preparacion(ctx: &dyn Contexto, id: f64, motivo: &str) -> ResultadoSpd<PreparacionDto> {
+pub fn anular_preparacion(
+    ctx: &dyn Contexto,
+    id: f64,
+    motivo: &str,
+) -> ResultadoSpd<PreparacionDto> {
     let u = exigir_sesion(ctx)?;
     exigir_preparador(&u)?;
     let m = trim_js(motivo).to_string();
@@ -696,7 +890,10 @@ pub fn anular_preparacion(ctx: &dyn Contexto, id: f64, motivo: &str) -> Resultad
         return Err(ErrorSpd::new("La preparación ya estaba anulada.", "ESTADO"));
     }
     if (estado == "validado" || estado == "entregado") && !puede_validar(rol_de(&u)) {
-        return Err(ErrorSpd::new("Sólo un farmacéutico o el titular puede anular una preparación ya validada.", "PERMISO"));
+        return Err(ErrorSpd::new(
+            "Sólo un farmacéutico o el titular puede anular una preparación ya validada.",
+            "PERMISO",
+        ));
     }
     let pid = id_de(&prep);
     bd.transaccion(|bd| {
@@ -785,7 +982,10 @@ pub fn anular_preparacion(ctx: &dyn Contexto, id: f64, motivo: &str) -> Resultad
     dto_de(bd, pid)
 }
 
-pub fn listar_preparaciones(ctx: &dyn Contexto, filtro: Option<&FiltroPreparaciones>) -> ResultadoSpd<Vec<PreparacionDto>> {
+pub fn listar_preparaciones(
+    ctx: &dyn Contexto,
+    filtro: Option<&FiltroPreparaciones>,
+) -> ResultadoSpd<Vec<PreparacionDto>> {
     exigir_sesion(ctx)?;
     let bd = bd(ctx)?;
     let mut donde: Vec<&str> = Vec::new();
@@ -794,13 +994,20 @@ pub fn listar_preparaciones(ctx: &dyn Contexto, filtro: Option<&FiltroPreparacio
         donde.push("p.paciente_id = ?");
         par.push(json!(p));
     }
-    if let Some(e) = filtro.and_then(|f| f.estado).filter(|e| *e != FiltroEstadoPreparacion::Todas) {
+    if let Some(e) = filtro
+        .and_then(|f| f.estado)
+        .filter(|e| *e != FiltroEstadoPreparacion::Todas)
+    {
         donde.push("p.estado = ?");
         par.push(serde_json::to_value(e).unwrap_or(Value::Null));
     }
     let sql = format!(
         "{SQL_PREP} {} ORDER BY p.fecha_inicio DESC, p.id DESC",
-        if donde.is_empty() { String::new() } else { format!("WHERE {}", donde.join(" AND ")) }
+        if donde.is_empty() {
+            String::new()
+        } else {
+            format!("WHERE {}", donde.join(" AND "))
+        }
     );
     let valores: Vec<rusqlite::types::Value> = par
         .iter()
@@ -809,7 +1016,10 @@ pub fn listar_preparaciones(ctx: &dyn Contexto, filtro: Option<&FiltroPreparacio
             otro => rusqlite::types::Value::Real(js_num(otro)),
         })
         .collect();
-    todas(bd, &sql, params_from_iter(valores.iter()))?.iter().map(a_dto).collect()
+    todas(bd, &sql, params_from_iter(valores.iter()))?
+        .iter()
+        .map(a_dto)
+        .collect()
 }
 
 pub fn obtener_preparacion(ctx: &dyn Contexto, id: f64) -> ResultadoSpd<PreparacionConEvaluacion> {
@@ -818,7 +1028,10 @@ pub fn obtener_preparacion(ctx: &dyn Contexto, id: f64) -> ResultadoSpd<Preparac
     let prep = leer_prep(bd, id)?;
     let c = cargado_de(ctx, bd, &prep, &u)?;
     ctx.auditar(DatosAuditoria::new("ver", "preparacion").con_id(id_de(&prep)))?;
-    Ok(PreparacionConEvaluacion { preparacion: a_dto(&prep)?, evaluacion: c.evaluacion() })
+    Ok(PreparacionConEvaluacion {
+        preparacion: a_dto(&prep)?,
+        evaluacion: c.evaluacion(),
+    })
 }
 
 /// Iniciales y nombre de quien preparó y validó (`quienDe`).
@@ -828,7 +1041,11 @@ pub fn quien_de(bd: &Bd, prep: &R) -> ResultadoSpd<(Option<R>, Option<R>)> {
         if v.is_null() {
             return Ok(None);
         }
-        una(bd, "SELECT nombre, iniciales FROM usuario WHERE id = ?", [js_num(v) as i64])
+        una(
+            bd,
+            "SELECT nombre, iniciales FROM usuario WHERE id = ?",
+            [js_num(v) as i64],
+        )
     };
     Ok((u("preparado_por")?, u("validado_por")?))
 }

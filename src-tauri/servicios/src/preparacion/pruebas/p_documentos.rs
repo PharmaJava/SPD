@@ -7,8 +7,14 @@ use super::*;
 use crate::contrato::{CalidadFirmante, FirmanteEntrada, VistaDocumento};
 use crate::plantillas::plantillas_documentos;
 
-const CODIGOS: [&str; 6] =
-    ["autorizacion_terceros", "comunicacion_medico", "consentimiento_spd", "info_rgpd", "recibi_devolucion", "revocacion"];
+const CODIGOS: [&str; 6] = [
+    "autorizacion_terceros",
+    "comunicacion_medico",
+    "consentimiento_spd",
+    "info_rgpd",
+    "recibi_devolucion",
+    "revocacion",
+];
 
 fn montar_docs(rol: Option<RolUsuario>, completo: bool) -> ContextoPruebas {
     let t = crear_contexto_pruebas(rol, FECHA_PRUEBAS);
@@ -25,15 +31,28 @@ fn montar_docs(rol: Option<RolUsuario>, completo: bool) -> ContextoPruebas {
 }
 
 pub fn rep() -> FirmanteEntrada {
-    FirmanteEntrada { nombre: "Pedro López".into(), dni_nie: Some("11111111H".into()), calidad: CalidadFirmante::RepresentanteLegal, contacto_id: None }
+    FirmanteEntrada {
+        nombre: "Pedro López".into(),
+        dni_nie: Some("11111111H".into()),
+        calidad: CalidadFirmante::RepresentanteLegal,
+        contacto_id: None,
+    }
 }
 
 pub fn rep_con(contacto: f64) -> FirmanteEntrada {
-    FirmanteEntrada { contacto_id: Some(contacto), ..rep() }
+    FirmanteEntrada {
+        contacto_id: Some(contacto),
+        ..rep()
+    }
 }
 
 fn firmante(nombre: &str, calidad: CalidadFirmante) -> FirmanteEntrada {
-    FirmanteEntrada { nombre: nombre.into(), dni_nie: None, calidad, contacto_id: None }
+    FirmanteEntrada {
+        nombre: nombre.into(),
+        dni_nie: None,
+        calidad,
+        contacto_id: None,
+    }
 }
 
 pub fn vista(t: &ContextoPruebas, codigo: &str, f: Option<&FirmanteEntrada>) -> VistaDocumento {
@@ -46,7 +65,10 @@ pub fn registrar(t: &ContextoPruebas, codigo: &str, f: &FirmanteEntrada) -> i64 
 
 #[test]
 fn las_plantillas_embebidas_coinciden_con_plantillas_consentimientos_md() {
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../plantillas/consentimientos");
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../plantillas/consentimientos"
+    );
     let mut md: Vec<String> = std::fs::read_dir(dir)
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
@@ -54,9 +76,15 @@ fn las_plantillas_embebidas_coinciden_con_plantillas_consentimientos_md() {
         .collect();
     md.sort();
     let p = plantillas_documentos();
-    assert_eq!(p.iter().map(|x| x.codigo.to_string()).collect::<Vec<_>>(), md.iter().map(|f| f.replace(".md", "")).collect::<Vec<_>>());
+    assert_eq!(
+        p.iter().map(|x| x.codigo.to_string()).collect::<Vec<_>>(),
+        md.iter().map(|f| f.replace(".md", "")).collect::<Vec<_>>()
+    );
     for x in &p {
-        let f = std::fs::read_to_string(format!("{dir}/{}.md", x.codigo)).unwrap().replace("\r\n", "\n").replace('\r', "\n");
+        let f = std::fs::read_to_string(format!("{dir}/{}.md", x.codigo))
+            .unwrap()
+            .replace("\r\n", "\n")
+            .replace('\r', "\n");
         assert_eq!(x.cuerpo, f);
     }
 }
@@ -65,9 +93,20 @@ fn las_plantillas_embebidas_coinciden_con_plantillas_consentimientos_md() {
 fn listar_las_6_plantillas_con_titulo_del_primer_encabezado_y_los_obligatorios_marcados() {
     let t = montar_docs(Some(RolUsuario::Farmaceutico), true);
     let l = ok(documentos::listar_plantillas(&t));
-    assert_eq!(l.iter().map(|p| p.codigo.as_str()).collect::<Vec<_>>(), CODIGOS);
-    assert!(l.iter().all(|p| p.version == 1 && p.titulo.chars().count() > 5 && !p.titulo.starts_with('#')));
-    assert_eq!(l.iter().filter(|p| p.obligatorio_para_validar).map(|p| p.codigo.as_str()).collect::<Vec<_>>(), ["consentimiento_spd", "info_rgpd"]);
+    assert_eq!(
+        l.iter().map(|p| p.codigo.as_str()).collect::<Vec<_>>(),
+        CODIGOS
+    );
+    assert!(l
+        .iter()
+        .all(|p| p.version == 1 && p.titulo.chars().count() > 5 && !p.titulo.starts_with('#')));
+    assert_eq!(
+        l.iter()
+            .filter(|p| p.obligatorio_para_validar)
+            .map(|p| p.codigo.as_str())
+            .collect::<Vec<_>>(),
+        ["consentimiento_spd", "info_rgpd"]
+    );
 }
 
 #[test]
@@ -77,19 +116,36 @@ fn la_siembra_es_idempotente_y_deja_rastro_una_sola_vez() {
     ok(documentos::listar_plantillas(&t));
     vista(&t, "revocacion", None);
     assert_eq!(cuenta(&t, "plantilla_documento"), 6);
-    assert_eq!(t.auditadas.borrow().iter().filter(|a| a.entidad == "plantilla_documento").count(), 6);
+    assert_eq!(
+        t.auditadas
+            .borrow()
+            .iter()
+            .filter(|a| a.entidad == "plantilla_documento")
+            .count(),
+        6
+    );
 }
 
 #[test]
 fn las_6_plantillas_se_renderizan_sin_llaves_sueltas_sin_marca_de_borrador_hash_de_64_hex() {
     let t = montar_docs(Some(RolUsuario::Farmaceutico), true);
     for c in CODIGOS {
-        let f = if c == "autorizacion_terceros" { rep_con(1.0) } else { rep() };
+        let f = if c == "autorizacion_terceros" {
+            rep_con(1.0)
+        } else {
+            rep()
+        };
         let v = vista(&t, c, Some(&f));
         assert!(!v.texto.contains("{{") && !v.texto.contains("}}"), "{c}");
         assert!(json(&v).get("esBorrador").is_none(), "{c}");
         assert!(!v.texto.to_lowercase().contains("borrador"), "{c}");
-        assert!(v.hash.len() == 64 && v.hash.chars().all(|x| x.is_ascii_hexdigit() && !x.is_ascii_uppercase()), "{c}");
+        assert!(
+            v.hash.len() == 64
+                && v.hash
+                    .chars()
+                    .all(|x| x.is_ascii_hexdigit() && !x.is_ascii_uppercase()),
+            "{c}"
+        );
         assert!(v.faltan.is_empty(), "{c}: {:?}", v.faltan);
     }
 }
@@ -98,7 +154,12 @@ fn las_6_plantillas_se_renderizan_sin_llaves_sueltas_sin_marca_de_borrador_hash_
 fn consentimiento_datos_del_paciente_y_fecha_en_formato_espanol() {
     let t = montar_docs(Some(RolUsuario::Farmaceutico), true);
     let v = vista(&t, "consentimiento_spd", None);
-    for s in ["Ana López Pérez", "12345678Z", "Farmacia de Prueba", "en calidad de paciente"] {
+    for s in [
+        "Ana López Pérez",
+        "12345678Z",
+        "Farmacia de Prueba",
+        "en calidad de paciente",
+    ] {
         assert!(v.texto.contains(s), "{s}");
     }
     assert!(!v.texto.contains("<!--"));
@@ -120,8 +181,13 @@ fn info_rgpd_trae_a_completar_y_se_avisa_el_dpd_es_opcional_y_no_se_inventa() {
     t.bd.exec("UPDATE farmacia SET rgpd_dpd = NULL").unwrap();
     let v = vista(&t, "info_rgpd", None);
     assert!(!v.faltan.contains(&"farmacia.rgpd_dpd".to_string()));
-    assert!(v.texto.contains("la farmacia no ha designado delegado de protección de datos"));
-    assert!(v.avisos.iter().any(|a| a.contains("Falta completar en la plantilla")));
+    assert!(v
+        .texto
+        .contains("la farmacia no ha designado delegado de protección de datos"));
+    assert!(v
+        .avisos
+        .iter()
+        .any(|a| a.contains("Falta completar en la plantilla")));
     assert!(!v.imprimible_definitivo);
 }
 
@@ -140,13 +206,33 @@ fn autorizacion_a_terceros_el_contacto_es_la_persona_autorizada_no_el_firmante()
 fn un_contacto_de_otro_paciente_o_un_firmante_invalido_se_rechazan() {
     let t = montar_docs(Some(RolUsuario::Farmaceutico), true);
     t.bd.exec("INSERT INTO paciente(id,id_publico,nombre,apellido1) VALUES (2,'bbbbbbbb-2222-4222-8222-222222222222','O','P')").unwrap();
-    t.bd.exec("INSERT INTO contacto(id,paciente_id,tipo,nombre) VALUES (9,2,'cuidador','Ajeno')").unwrap();
-    ko(documentos::vista_documento(&t, "autorizacion_terceros", 1.0, Some(&rep_con(9.0))));
+    t.bd.exec("INSERT INTO contacto(id,paciente_id,tipo,nombre) VALUES (9,2,'cuidador','Ajeno')")
+        .unwrap();
+    ko(documentos::vista_documento(
+        &t,
+        "autorizacion_terceros",
+        1.0,
+        Some(&rep_con(9.0)),
+    ));
     // calidad «vecino»: la rechaza la deserialización del argumento.
-    assert!(serde_json::from_value::<FirmanteEntrada>(serde_json::json!({ "nombre": "X", "calidad": "vecino" })).is_err());
-    ko(documentos::vista_documento(&t, "revocacion", 1.0, Some(&firmante(" ", CalidadFirmante::Paciente))));
-    assert_eq!(ko(documentos::vista_documento(&t, "no_existe", 1.0, None)).codigo, "NO_ENCONTRADO");
-    assert_eq!(ko(documentos::vista_documento(&t, "revocacion", 99.0, None)).codigo, "NO_ENCONTRADO");
+    assert!(serde_json::from_value::<FirmanteEntrada>(
+        serde_json::json!({ "nombre": "X", "calidad": "vecino" })
+    )
+    .is_err());
+    ko(documentos::vista_documento(
+        &t,
+        "revocacion",
+        1.0,
+        Some(&firmante(" ", CalidadFirmante::Paciente)),
+    ));
+    assert_eq!(
+        ko(documentos::vista_documento(&t, "no_existe", 1.0, None)).codigo,
+        "NO_ENCONTRADO"
+    );
+    assert_eq!(
+        ko(documentos::vista_documento(&t, "revocacion", 99.0, None)).codigo,
+        "NO_ENCONTRADO"
+    );
 }
 
 #[test]
@@ -160,17 +246,32 @@ fn revocacion_el_motivo_es_opcional_la_calidad_se_escribe_en_claro() {
 #[test]
 fn recibi_de_devolucion_lista_las_cajas_en_uso_y_las_desechadas_o_ninguno() {
     let t = montar_docs(Some(RolUsuario::Farmaceutico), true);
-    assert!(vista(&t, "recibi_devolucion", Some(&rep())).texto.contains("Ninguno"));
-    t.bd.exec("INSERT INTO medicamento(cn,nombre) VALUES ('654321','Metformina Test')").unwrap();
+    assert!(vista(&t, "recibi_devolucion", Some(&rep()))
+        .texto
+        .contains("Ninguno"));
+    t.bd.exec("INSERT INTO medicamento(cn,nombre) VALUES ('654321','Metformina Test')")
+        .unwrap();
     t.bd.exec("INSERT INTO envase(paciente_id,cn,lote,caducidad,origen_lectura,unidades_inicio,unidades_restantes,recibido_por) VALUES (1,'654321','LOTE9','2028-05-31','manual',28,12,1)").unwrap();
     let v = vista(&t, "recibi_devolucion", Some(&rep()));
-    assert!(v.texto.contains("- Metformina Test · CN 654321 · lote LOTE9 · cad. 31/05/2028 · 12 unidades"), "{}", v.texto);
+    assert!(
+        v.texto
+            .contains("- Metformina Test · CN 654321 · lote LOTE9 · cad. 31/05/2028 · 12 unidades"),
+        "{}",
+        v.texto
+    );
 }
 
 #[test]
 fn un_nombre_con_saltos_de_linea_o_llaves_no_puede_abrir_titulos_ni_variables_nuevas() {
     let t = montar_docs(Some(RolUsuario::Farmaceutico), true);
-    let v = vista(&t, "revocacion", Some(&firmante("Pedro\n# Falso {{motivo}}", CalidadFirmante::Paciente)));
+    let v = vista(
+        &t,
+        "revocacion",
+        Some(&firmante(
+            "Pedro\n# Falso {{motivo}}",
+            CalidadFirmante::Paciente,
+        )),
+    );
     assert!(!v.texto.lines().any(|l| l.starts_with("# Falso")));
     assert!(v.avisos.iter().any(|a| a.contains("saltos de línea")));
     assert!(v.avisos.iter().any(|a| a.contains("neutralizado")));
@@ -179,7 +280,10 @@ fn un_nombre_con_saltos_de_linea_o_llaves_no_puede_abrir_titulos_ni_variables_nu
 #[test]
 fn la_misma_vista_dos_veces_da_el_mismo_texto_y_el_mismo_hash() {
     let t = montar_docs(Some(RolUsuario::Farmaceutico), true);
-    assert_eq!(vista(&t, "consentimiento_spd", Some(&rep())).hash, vista(&t, "consentimiento_spd", Some(&rep())).hash);
+    assert_eq!(
+        vista(&t, "consentimiento_spd", Some(&rep())).hash,
+        vista(&t, "consentimiento_spd", Some(&rep())).hash
+    );
 }
 
 #[test]
@@ -210,30 +314,62 @@ fn registrar_una_firma_no_arrastra_ninguna_marca_de_borrador() {
     let t = montar_docs(Some(RolUsuario::Farmaceutico), true);
     registrar(&t, "consentimiento_spd", &rep());
     let au = t.auditadas.borrow();
-    let a = au.iter().find(|x| x.entidad == "documento_firmado").unwrap();
-    assert!(!a.motivo.clone().unwrap_or_default().to_lowercase().contains("borrador"));
+    let a = au
+        .iter()
+        .find(|x| x.entidad == "documento_firmado")
+        .unwrap();
+    assert!(!a
+        .motivo
+        .clone()
+        .unwrap_or_default()
+        .to_lowercase()
+        .contains("borrador"));
     let d = a.despues.clone().unwrap();
     assert!(d.get("borrador").is_none());
     assert_eq!(d["origen"], "firma");
-    let texto: String = t.bd.query_row("SELECT texto_impreso FROM documento_firmado ORDER BY id DESC LIMIT 1", [], |r| r.get(0)).unwrap();
+    let texto: String =
+        t.bd.query_row(
+            "SELECT texto_impreso FROM documento_firmado ORDER BY id DESC LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
     assert!(!texto.to_lowercase().contains("borrador"));
 }
 
 #[test]
 fn registrar_con_datos_que_faltan_se_rechaza() {
     let t = montar_docs(Some(RolUsuario::Farmaceutico), false);
-    let f = ko(documentos::registrar_firmado(&t, "consentimiento_spd", 1.0, Some(&firmante("Ana López Pérez", CalidadFirmante::Paciente)), None));
+    let f = ko(documentos::registrar_firmado(
+        &t,
+        "consentimiento_spd",
+        1.0,
+        Some(&firmante("Ana López Pérez", CalidadFirmante::Paciente)),
+        None,
+    ));
     assert_eq!(f.codigo, "DOCUMENTO_INCOMPLETO");
     assert_eq!(cuenta(&t, "documento_firmado"), 0);
     // calidad «otro»: la rechaza la deserialización; sin firmante, el servicio.
-    assert!(serde_json::from_value::<FirmanteEntrada>(serde_json::json!({ "nombre": "X", "calidad": "otro" })).is_err());
-    ko(documentos::registrar_firmado(&t, "consentimiento_spd", 1.0, None, None));
+    assert!(serde_json::from_value::<FirmanteEntrada>(
+        serde_json::json!({ "nombre": "X", "calidad": "otro" })
+    )
+    .is_err());
+    ko(documentos::registrar_firmado(
+        &t,
+        "consentimiento_spd",
+        1.0,
+        None,
+        None,
+    ));
 }
 
 #[test]
 fn estado_de_consentimientos_faltan_completo_tras_firmar_los_dos_revocado() {
     let t = montar_docs(Some(RolUsuario::Farmaceutico), true);
-    assert_eq!(ok(documentos::estado_consentimientos_dto(&t, 1.0)).faltan, ["consentimiento_spd", "info_rgpd"]);
+    assert_eq!(
+        ok(documentos::estado_consentimientos_dto(&t, 1.0)).faltan,
+        ["consentimiento_spd", "info_rgpd"]
+    );
     registrar(&t, "consentimiento_spd", &rep());
     assert!(!ok(documentos::estado_consentimientos_dto(&t, 1.0)).completo);
     let info = registrar(&t, "info_rgpd", &rep());
@@ -244,14 +380,24 @@ fn estado_de_consentimientos_faltan_completo_tras_firmar_los_dos_revocado() {
     assert_eq!(c, ["consentimiento_spd", "info_rgpd"]);
     assert_eq!(e.firmados[0].firmante, "Pedro López");
     assert!(e.firmados.iter().all(|f| !f.revocado));
-    ok(documentos::revocar(&t, info as f64, "El paciente deja el servicio"));
+    ok(documentos::revocar(
+        &t,
+        info as f64,
+        "El paciente deja el servicio",
+    ));
     let r = ok(documentos::estado_consentimientos_dto(&t, 1.0));
     assert_eq!(r.revocados, ["info_rgpd"]);
     assert!(!r.completo);
     let rev = r.firmados.iter().find(|f| f.codigo == "info_rgpd").unwrap();
     assert!(rev.revocado);
     assert_eq!(rev.id, info);
-    assert!(!r.firmados.iter().find(|f| f.codigo == "consentimiento_spd").unwrap().revocado);
+    assert!(
+        !r.firmados
+            .iter()
+            .find(|f| f.codigo == "consentimiento_spd")
+            .unwrap()
+            .revocado
+    );
 }
 
 #[test]
@@ -259,11 +405,22 @@ fn revocar_exige_motivo_no_se_repite_deja_rastro() {
     let t = montar_docs(Some(RolUsuario::Farmaceutico), true);
     let id = registrar(&t, "consentimiento_spd", &rep()) as f64;
     ko(documentos::revocar(&t, id, " "));
-    assert_eq!(ko(documentos::revocar(&t, 999.0, "motivo válido")).codigo, "NO_ENCONTRADO");
+    assert_eq!(
+        ko(documentos::revocar(&t, 999.0, "motivo válido")).codigo,
+        "NO_ENCONTRADO"
+    );
     ok(documentos::revocar(&t, id, "Baja del servicio"));
-    assert_eq!(ko(documentos::revocar(&t, id, "otra vez")).codigo, "VALIDACION");
+    assert_eq!(
+        ko(documentos::revocar(&t, id, "otra vez")).codigo,
+        "VALIDACION"
+    );
     let (en, m): (Option<String>, String) =
-        t.bd.query_row("SELECT revocado_en, motivo_revocacion FROM documento_firmado WHERE id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+        t.bd.query_row(
+            "SELECT revocado_en, motivo_revocacion FROM documento_firmado WHERE id = ?",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
     assert_eq!(m, "Baja del servicio");
     assert!(en.is_some());
     assert!(t.auditadas.borrow().iter().any(|a| a.accion == "revocar"));
@@ -275,9 +432,19 @@ fn consentimiento_desactualizado_plantilla_nueva_vigente_pide_volver_a_firmar() 
     registrar(&t, "consentimiento_spd", &rep());
     registrar(&t, "info_rgpd", &rep());
     t.bd.exec("INSERT INTO plantilla_documento(codigo,version,titulo,cuerpo,vigente) VALUES ('info_rgpd',2,'Nueva','Texto {{documento.version}}',1)").unwrap();
-    assert_eq!(ok(documentos::estado_consentimientos_dto(&t, 1.0)).desactualizados, ["info_rgpd"]);
+    assert_eq!(
+        ok(documentos::estado_consentimientos_dto(&t, 1.0)).desactualizados,
+        ["info_rgpd"]
+    );
     assert_eq!(vista(&t, "info_rgpd", Some(&rep())).texto, "Texto 2");
-    assert_eq!(ok(documentos::listar_plantillas(&t)).iter().find(|p| p.codigo == "info_rgpd").unwrap().version, 2);
+    assert_eq!(
+        ok(documentos::listar_plantillas(&t))
+            .iter()
+            .find(|p| p.codigo == "info_rgpd")
+            .unwrap()
+            .version,
+        2
+    );
 }
 
 #[test]
@@ -285,23 +452,48 @@ fn sin_sesion_ningun_metodo_de_documentos_funciona() {
     let t = montar_docs(Some(RolUsuario::Farmaceutico), true);
     t.cambiar_usuario(None);
     assert_eq!(ko(documentos::listar_plantillas(&t)).codigo, "SIN_SESION");
-    assert_eq!(ko(documentos::vista_documento(&t, "revocacion", 1.0, None)).codigo, "SIN_SESION");
-    assert_eq!(ko(documentos::registrar_firmado(&t, "revocacion", 1.0, Some(&rep()), None)).codigo, "SIN_SESION");
+    assert_eq!(
+        ko(documentos::vista_documento(&t, "revocacion", 1.0, None)).codigo,
+        "SIN_SESION"
+    );
+    assert_eq!(
+        ko(documentos::registrar_firmado(
+            &t,
+            "revocacion",
+            1.0,
+            Some(&rep()),
+            None
+        ))
+        .codigo,
+        "SIN_SESION"
+    );
     assert_eq!(ko(documentos::revocar(&t, 1.0, "x")).codigo, "SIN_SESION");
-    assert_eq!(ko(documentos::estado_consentimientos_dto(&t, 1.0)).codigo, "SIN_SESION");
+    assert_eq!(
+        ko(documentos::estado_consentimientos_dto(&t, 1.0)).codigo,
+        "SIN_SESION"
+    );
 }
 
 #[test]
 fn estado_consentimientos_de_un_paciente_inexistente_falla() {
     let t = montar_docs(Some(RolUsuario::Farmaceutico), true);
-    assert_eq!(ko(documentos::estado_consentimientos_dto(&t, 99.0)).codigo, "NO_ENCONTRADO");
+    assert_eq!(
+        ko(documentos::estado_consentimientos_dto(&t, 99.0)).codigo,
+        "NO_ENCONTRADO"
+    );
 }
 
 #[test]
 fn un_tecnico_puede_registrar_el_papel_firmado() {
     let t = montar_docs(Some(RolUsuario::Tecnico), true);
     let id = registrar(&t, "comunicacion_medico", &rep());
-    let por: i64 = t.bd.query_row("SELECT registrado_por FROM documento_firmado WHERE id = ?", [id], |r| r.get(0)).unwrap();
+    let por: i64 =
+        t.bd.query_row(
+            "SELECT registrado_por FROM documento_firmado WHERE id = ?",
+            [id],
+            |r| r.get(0),
+        )
+        .unwrap();
     assert_eq!(por, uid(&t, RolUsuario::Tecnico));
 }
 
@@ -310,18 +502,34 @@ fn un_tecnico_puede_registrar_el_papel_firmado() {
 #[test]
 fn ninguna_plantilla_contiene_la_palabra_borrador() {
     for p in plantillas_documentos() {
-        assert!(!p.cuerpo.to_lowercase().contains("borrador"), "{}", p.codigo);
+        assert!(
+            !p.cuerpo.to_lowercase().contains("borrador"),
+            "{}",
+            p.codigo
+        );
     }
 }
 
 #[test]
 fn el_texto_impreso_no_lleva_marca_aunque_una_plantilla_antigua_traiga_el_comentario_borrador() {
-    let completos: serde_json::Map<String, Value> =
-        VARIABLES_DOCUMENTO.iter().map(|v| (v.to_string(), Value::String(format!("{v} ok")))).collect();
+    let completos: serde_json::Map<String, Value> = VARIABLES_DOCUMENTO
+        .iter()
+        .map(|v| (v.to_string(), Value::String(format!("{v} ok"))))
+        .collect();
     for p in plantillas_documentos() {
         let nueva = renderizar_documento(&p.cuerpo, &completos);
-        let antigua = renderizar_documento(&format!("<!-- BORRADOR v1 — revisar con un abogado -->\n{}", p.cuerpo), &completos);
-        assert!(!nueva.texto.to_lowercase().contains("borrador"), "{}", p.codigo);
+        let antigua = renderizar_documento(
+            &format!(
+                "<!-- BORRADOR v1 — revisar con un abogado -->\n{}",
+                p.cuerpo
+            ),
+            &completos,
+        );
+        assert!(
+            !nueva.texto.to_lowercase().contains("borrador"),
+            "{}",
+            p.codigo
+        );
         assert_eq!(antigua.texto, nueva.texto, "{}", p.codigo);
         assert_eq!(antigua.hash, nueva.hash);
     }

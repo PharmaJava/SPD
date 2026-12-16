@@ -5,9 +5,12 @@
 
 use serde_json::Value;
 use spd_servicios::contrato::{
-    CrearPreparacionParams, EntregaEntrada, EvaluarPreparacionParams, FiltroPreparaciones, OpcionesValidacion,
+    CrearPreparacionParams, EntregaEntrada, EvaluarPreparacionParams, FiltroPreparaciones,
+    OpcionesValidacion,
 };
-use spd_servicios::contrato::{FirmanteEntrada, OpcionesRegistroDocumento, PeticionGestionSinFirma, TamanoMm};
+use spd_servicios::contrato::{
+    FirmanteEntrada, OpcionesRegistroDocumento, PeticionGestionSinFirma, TamanoMm,
+};
 use spd_servicios::preparacion::{ciclo, documentos, vistas};
 
 use super::{arg, arg_opcional, con_contexto, responder};
@@ -59,7 +62,9 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
         "validarPreparacion" => responder(|| {
             let id: f64 = arg(args, 0)?;
             let o: Option<OpcionesValidacion> = arg_opcional(args, 1)?;
-            con_contexto(estado, |ctx| ciclo::validar_preparacion(ctx, id, o.as_ref()))
+            con_contexto(estado, |ctx| {
+                ciclo::validar_preparacion(ctx, id, o.as_ref())
+            })
         }),
         // registrarEntrega(id: number, e: { entregadoA: string; contactoId?: number; observaciones?: string }) → PreparacionDto
         "registrarEntrega" => responder(|| {
@@ -71,7 +76,9 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
         "anularPreparacion" => responder(|| {
             let id: f64 = arg(args, 0)?;
             let motivo: Option<String> = arg_opcional(args, 1)?;
-            con_contexto(estado, |ctx| ciclo::anular_preparacion(ctx, id, motivo.as_deref().unwrap_or("")))
+            con_contexto(estado, |ctx| {
+                ciclo::anular_preparacion(ctx, id, motivo.as_deref().unwrap_or(""))
+            })
         }),
         // listarPreparaciones(filtro?: { pacienteId?: number; estado?: EstadoPreparacion | 'todas' }) → PreparacionDto[]
         "listarPreparaciones" => responder(|| {
@@ -87,7 +94,9 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
         "vistaEtiqueta" => responder(|| {
             let id: f64 = arg(args, 0)?;
             let tamano: Option<TamanoMm> = arg_opcional(args, 1)?;
-            con_contexto(estado, |ctx| vistas::vista_etiqueta(ctx, id, tamano.as_ref()))
+            con_contexto(estado, |ctx| {
+                vistas::vista_etiqueta(ctx, id, tamano.as_ref())
+            })
         }),
         // vistaHojaPaciente(preparacionId: number) → VistaImprimible
         "vistaHojaPaciente" => responder(|| {
@@ -95,13 +104,17 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
             con_contexto(estado, |ctx| vistas::vista_hoja_paciente(ctx, id))
         }),
         // listarPlantillasDocumento() → PlantillaDocumentoDto[]
-        "listarPlantillasDocumento" => responder(|| con_contexto(estado, documentos::listar_plantillas)),
+        "listarPlantillasDocumento" => {
+            responder(|| con_contexto(estado, documentos::listar_plantillas))
+        }
         // vistaDocumento(codigo: string, pacienteId: number, firmante?: { nombre: string; dniNie?: string; calidad: 'paciente' | 'representante_legal' | 'guardador_de_hecho'; contactoId?: number }) → VistaDocumento
         "vistaDocumento" => responder(|| {
             let codigo: String = arg(args, 0)?;
             let paciente_id: f64 = arg(args, 1)?;
             let firmante: Option<FirmanteEntrada> = arg_opcional(args, 2)?;
-            con_contexto(estado, |ctx| documentos::vista_documento(ctx, &codigo, paciente_id, firmante.as_ref()))
+            con_contexto(estado, |ctx| {
+                documentos::vista_documento(ctx, &codigo, paciente_id, firmante.as_ref())
+            })
         }),
         // registrarDocumentoFirmado(codigo: string, pacienteId: number, firmante: { nombre: string; dniNie?: string; calidad: 'paciente' | 'representante_legal' | 'guardador_de_hecho'; contactoId?: number }, opciones?: { sustituir?: boolean; motivo?: string }) → { id: number }
         "registrarDocumentoFirmado" => responder(|| {
@@ -110,24 +123,36 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
             let firmante: Option<FirmanteEntrada> = arg_opcional(args, 2)?;
             let opciones: Option<OpcionesRegistroDocumento> = arg_opcional(args, 3)?;
             con_contexto(estado, |ctx| {
-                documentos::registrar_firmado(ctx, &codigo, paciente_id, firmante.as_ref(), opciones.as_ref())
+                documentos::registrar_firmado(
+                    ctx,
+                    &codigo,
+                    paciente_id,
+                    firmante.as_ref(),
+                    opciones.as_ref(),
+                )
             })
         }),
         // revocarDocumento(id: number, motivo: string) → null
         "revocarDocumento" => responder(|| {
             let id: f64 = arg(args, 0)?;
             let motivo: Option<String> = arg_opcional(args, 1)?;
-            con_contexto(estado, |ctx| documentos::revocar(ctx, id, motivo.as_deref().unwrap_or("")))
+            con_contexto(estado, |ctx| {
+                documentos::revocar(ctx, id, motivo.as_deref().unwrap_or(""))
+            })
         }),
         // estadoConsentimientos(pacienteId: number) → EstadoConsentimientosDto
         "estadoConsentimientos" => responder(|| {
             let paciente_id: f64 = arg(args, 0)?;
-            con_contexto(estado, |ctx| documentos::estado_consentimientos_dto(ctx, paciente_id))
+            con_contexto(estado, |ctx| {
+                documentos::estado_consentimientos_dto(ctx, paciente_id)
+            })
         }),
         // gestionarDocumentosSinFirma(p: PeticionGestionSinFirma) → ResultadoGestionSinFirma
         "gestionarDocumentosSinFirma" => responder(|| {
             let p: Option<PeticionGestionSinFirma> = arg_opcional(args, 0)?;
-            con_contexto(estado, |ctx| documentos::gestionar_sin_firma(ctx, p.as_ref()))
+            con_contexto(estado, |ctx| {
+                documentos::gestionar_sin_firma(ctx, p.as_ref())
+            })
         }),
         _ => return None,
     })

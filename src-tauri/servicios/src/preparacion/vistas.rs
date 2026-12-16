@@ -6,8 +6,8 @@
 
 use serde_json::{json, Value};
 use spd_dominio::etiquetas::{
-    escapar_html as esc, formatear_unidades, plantilla_doc07_resumible, renderizar_etiqueta, MedicamentoToma, Plantilla,
-    TomaEntrada,
+    escapar_html as esc, formatear_unidades, plantilla_doc07_resumible, renderizar_etiqueta,
+    MedicamentoToma, Plantilla, TomaEntrada,
 };
 use spd_dominio::etiquetas_hoja::plantilla_para_tamano;
 use spd_dominio::js::{cmp_utf16, cortar_utf16, trim_js};
@@ -41,7 +41,11 @@ fn con_marca_agua(html: &str, texto: &str) -> String {
     let css = "<style>.marca-agua{position:fixed;left:0;top:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;\
 font:bold 22mm Arial,Helvetica,sans-serif;color:rgba(200,0,0,.28);transform:rotate(-30deg);pointer-events:none;z-index:99;text-align:center}</style>";
     html.replacen("</head>", &format!("{css}</head>"), 1)
-        .replacen("</body>", &format!("<div class=\"marca-agua\">{}</div></body>", esc(texto)), 1)
+        .replacen(
+            "</body>",
+            &format!("<div class=\"marca-agua\">{}</div></body>", esc(texto)),
+            1,
+        )
 }
 
 fn iniciales(u: Option<&R>) -> String {
@@ -54,7 +58,10 @@ fn iniciales(u: Option<&R>) -> String {
 // ───────────────────────── etiqueta ─────────────────────────
 
 /// Plantilla por defecto: la del doc 07 (100×150 mm). Sin teléfono de farmacia, no se pide ese dato.
-pub fn plantilla_etiqueta_por_defecto(tiene_telefono: bool, tamano: Option<&TamanoMm>) -> Plantilla {
+pub fn plantilla_etiqueta_por_defecto(
+    tiene_telefono: bool,
+    tamano: Option<&TamanoMm>,
+) -> Plantilla {
     let mut p = match tamano {
         Some(t) => plantilla_para_tamano(t.ancho_mm, t.alto_mm),
         None => plantilla_doc07_resumible(),
@@ -89,12 +96,24 @@ pub fn tomas_para_etiqueta(c: &Cargado) -> Vec<TomaEntrada> {
         let i = match grupos.iter().position(|(g, _)| *g == k) {
             Some(i) => i,
             None => {
-                let nombre = momento(l.momento_id).map_or_else(|| format!("momento {}", l.momento_id), |m| m.nombre.clone());
-                grupos.push((k, TomaEntrada { fecha: l.fecha.clone(), momento_nombre: nombre, medicamentos: Vec::new() }));
+                let nombre = momento(l.momento_id)
+                    .map_or_else(|| format!("momento {}", l.momento_id), |m| m.nombre.clone());
+                grupos.push((
+                    k,
+                    TomaEntrada {
+                        fecha: l.fecha.clone(),
+                        momento_nombre: nombre,
+                        medicamentos: Vec::new(),
+                    },
+                ));
                 grupos.len() - 1
             }
         };
-        let desc = c.aux.envase(l.envase_id).and_then(|e| e.descripcion.clone()).filter(|d| !d.is_empty());
+        let desc = c
+            .aux
+            .envase(l.envase_id)
+            .and_then(|e| e.descripcion.clone())
+            .filter(|d| !d.is_empty());
         grupos[i].1.medicamentos.push(MedicamentoToma {
             nombre: l.nombre.clone(),
             unidades: l.unidades,
@@ -121,7 +140,9 @@ pub fn etiqueta_html(
     tamano: Option<&TamanoMm>,
 ) -> VistaImprimible {
     let f = c.aux.farmacia.as_ref();
-    let telefono = f.and_then(|f| texto_no_vacio(campo(f, "telefono"))).map(str::to_string);
+    let telefono = f
+        .and_then(|f| texto_no_vacio(campo(f, "telefono")))
+        .map(str::to_string);
     let plantilla = plantilla_etiqueta_por_defecto(telefono.is_some(), tamano);
     let datos = json!({
         "farmacia": { "nombre": o_vacio(f, "nombre"), "direccion": o_vacio(f, "direccion"), "telefono": telefono.clone().unwrap_or_default() },
@@ -164,12 +185,25 @@ pub fn etiqueta_html(
         Some(m) if !r.html.is_empty() => con_marca_agua(&r.html, m),
         _ => r.html.clone(),
     };
-    VistaImprimible { html, imprimible, problemas, faltan: r.faltan }
+    VistaImprimible {
+        html,
+        imprimible,
+        problemas,
+        faltan: r.faltan,
+    }
 }
 
 // ───────────────────────── hoja A4 ─────────────────────────
 
-const DIAS: [&str; 7] = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+const DIAS: [&str; 7] = [
+    "Lunes",
+    "Martes",
+    "Miércoles",
+    "Jueves",
+    "Viernes",
+    "Sábado",
+    "Domingo",
+];
 
 const CSS_HOJA: &str = "@page{size:210mm 297mm;margin:10mm}html,body{margin:0;padding:0}body{font-family:Arial,Helvetica,sans-serif;font-size:9pt;color:#000}\
 h1{font-size:14pt;margin:0 0 2mm}h2{font-size:10.5pt;margin:4mm 0 1.5mm}p{margin:0 0 1.5mm}\
@@ -184,13 +218,22 @@ fn persona(u: Option<&R>, en: &Value) -> String {
             "{} ({}){}",
             esc(&js_texto(campo(u, "nombre"))),
             esc(&iniciales(Some(u))),
-            if veraz(en) { format!(" el {}", esc(&formato_fecha(&js_texto(en)))) } else { String::new() }
+            if veraz(en) {
+                format!(" el {}", esc(&formato_fecha(&js_texto(en))))
+            } else {
+                String::new()
+            }
         ),
         None => PENDIENTE.to_string(),
     }
 }
 
-pub fn hoja_html(prep: &R, c: &Cargado, quien: &(Option<R>, Option<R>), alertas: &[String]) -> VistaImprimible {
+pub fn hoja_html(
+    prep: &R,
+    c: &Cargado,
+    quien: &(Option<R>, Option<R>),
+    alertas: &[String],
+) -> VistaImprimible {
     let f = c.aux.farmacia.as_ref();
     let estado = js_texto(campo(prep, "estado"));
     let mut faltan: Vec<String> = Vec::new();
@@ -318,7 +361,17 @@ pub fn hoja_html(prep: &R, c: &Cargado, quien: &(Option<R>, Option<R>), alertas:
         .res
         .aparte
         .iter()
-        .map(|a| format!("<li>{}</li>", esc(&c.aux.aparte_textos.get(&a.tratamiento_id).cloned().unwrap_or_else(|| a.nombre.clone()))))
+        .map(|a| {
+            format!(
+                "<li>{}</li>",
+                esc(&c
+                    .aux
+                    .aparte_textos
+                    .get(&a.tratamiento_id)
+                    .cloned()
+                    .unwrap_or_else(|| a.nombre.clone()))
+            )
+        })
         .collect();
     let fuera = if js_num(campo(prep, "fuera_de_estandar")) == 1.0 {
         format!(
@@ -385,16 +438,27 @@ pub fn hoja_html(prep: &R, c: &Cargado, quien: &(Option<R>, Option<R>), alertas:
         Some(m) => con_marca_agua(&html, m),
         None => html,
     };
-    VistaImprimible { html, imprimible, problemas, faltan }
+    VistaImprimible {
+        html,
+        imprimible,
+        problemas,
+        faltan,
+    }
 }
 
 // ───────────────────────── API ─────────────────────────
 
-pub fn vista_etiqueta(ctx: &dyn Contexto, id: f64, tamano: Option<&TamanoMm>) -> ResultadoSpd<VistaImprimible> {
+pub fn vista_etiqueta(
+    ctx: &dyn Contexto,
+    id: f64,
+    tamano: Option<&TamanoMm>,
+) -> ResultadoSpd<VistaImprimible> {
     if let Some(t) = tamano {
         let fuera = |x: f64| !x.is_finite() || !(20.0..=300.0).contains(&x);
         if fuera(t.ancho_mm) || fuera(t.alto_mm) {
-            return Err(invalido("El tamaño de la etiqueta debe estar entre 20 y 300 mm."));
+            return Err(invalido(
+                "El tamaño de la etiqueta debe estar entre 20 y 300 mm.",
+            ));
         }
     }
     let u = exigir_sesion(ctx)?;
@@ -402,10 +466,18 @@ pub fn vista_etiqueta(ctx: &dyn Contexto, id: f64, tamano: Option<&TamanoMm>) ->
     let prep = leer_prep(bd, id)?;
     let c = cargado_de(ctx, bd, &prep, &u)?;
     ctx.auditar(
-        DatosAuditoria::new("ver", "preparacion").con_id(js_num(campo(&prep, "id")) as i64).con_motivo("vista de la etiqueta"),
+        DatosAuditoria::new("ver", "preparacion")
+            .con_id(js_num(campo(&prep, "id")) as i64)
+            .con_motivo("vista de la etiqueta"),
     )?;
     let alertas = super::carga::alertas_sobre_cajas(bd, &ids_cajas(&c))?;
-    Ok(etiqueta_html(&prep, &c, &quien_de(bd, &prep)?, &alertas, tamano))
+    Ok(etiqueta_html(
+        &prep,
+        &c,
+        &quien_de(bd, &prep)?,
+        &alertas,
+        tamano,
+    ))
 }
 
 pub fn vista_hoja_paciente(ctx: &dyn Contexto, id: f64) -> ResultadoSpd<VistaImprimible> {

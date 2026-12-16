@@ -12,12 +12,30 @@ pub struct PlantillaEmbebida {
 
 /// Ficheros en orden alfabético (como `readdirSync(...).sort()`).
 const FICHEROS: [(&str, &str); 6] = [
-    ("autorizacion_terceros", include_str!("../../../plantillas/consentimientos/autorizacion_terceros.md")),
-    ("comunicacion_medico", include_str!("../../../plantillas/consentimientos/comunicacion_medico.md")),
-    ("consentimiento_spd", include_str!("../../../plantillas/consentimientos/consentimiento_spd.md")),
-    ("info_rgpd", include_str!("../../../plantillas/consentimientos/info_rgpd.md")),
-    ("recibi_devolucion", include_str!("../../../plantillas/consentimientos/recibi_devolucion.md")),
-    ("revocacion", include_str!("../../../plantillas/consentimientos/revocacion.md")),
+    (
+        "autorizacion_terceros",
+        include_str!("../../../plantillas/consentimientos/autorizacion_terceros.md"),
+    ),
+    (
+        "comunicacion_medico",
+        include_str!("../../../plantillas/consentimientos/comunicacion_medico.md"),
+    ),
+    (
+        "consentimiento_spd",
+        include_str!("../../../plantillas/consentimientos/consentimiento_spd.md"),
+    ),
+    (
+        "info_rgpd",
+        include_str!("../../../plantillas/consentimientos/info_rgpd.md"),
+    ),
+    (
+        "recibi_devolucion",
+        include_str!("../../../plantillas/consentimientos/recibi_devolucion.md"),
+    ),
+    (
+        "revocacion",
+        include_str!("../../../plantillas/consentimientos/revocacion.md"),
+    ),
 ];
 
 /// `/^#\s+(.+?)\s*$/m`: la primera línea que empieza por «#» y un espacio.
@@ -41,7 +59,11 @@ pub fn plantillas_documentos() -> Vec<PlantillaEmbebida> {
         .iter()
         .map(|(codigo, texto)| {
             let cuerpo = texto.replace("\r\n", "\n").replace('\r', "\n");
-            PlantillaEmbebida { codigo, titulo: titulo_de(&cuerpo), cuerpo }
+            PlantillaEmbebida {
+                codigo,
+                titulo: titulo_de(&cuerpo),
+                cuerpo,
+            }
         })
         .collect()
 }

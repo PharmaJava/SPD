@@ -8,8 +8,12 @@ use rusqlite::params;
 use serde_json::{json, Map, Value};
 use spd_dominio::auditoria::sha256_hex;
 use spd_dominio::caducidad_spd::puede_validar;
-use spd_dominio::documentos::{renderizar_documento, DocumentoRenderizado, REQUERIDOS_PARA_VALIDAR_SPD};
-use spd_dominio::documentos_gestion::{texto_gestionado_sin_firma, DatosGestionadoSinFirma, GESTIONABLES_SIN_FIRMA};
+use spd_dominio::documentos::{
+    renderizar_documento, DocumentoRenderizado, REQUERIDOS_PARA_VALIDAR_SPD,
+};
+use spd_dominio::documentos_gestion::{
+    texto_gestionado_sin_firma, DatosGestionadoSinFirma, GESTIONABLES_SIN_FIRMA,
+};
 use spd_dominio::js::{colapsar_espacios_js, longitud_js, numero_js, trim_js};
 
 use super::carga::consentimientos_de;
@@ -17,9 +21,10 @@ use super::util::*;
 use crate::bd::Bd;
 use crate::contexto::{Contexto, DatosAuditoria};
 use crate::contrato::{
-    CalidadFirmante, DocumentoFirmadoDto, DocumentoGestionado, EstadoConsentimientosDto, FaltaDetalle, FirmanteEntrada,
-    IdDto, OpcionesRegistroDocumento, OrigenDocumentoDto, PacienteGestionado, PeticionGestionSinFirma,
-    PlantillaDocumentoDto, ResultadoGestionSinFirma, VistaDocumento,
+    CalidadFirmante, DocumentoFirmadoDto, DocumentoGestionado, EstadoConsentimientosDto,
+    FaltaDetalle, FirmanteEntrada, IdDto, OpcionesRegistroDocumento, OrigenDocumentoDto,
+    PacienteGestionado, PeticionGestionSinFirma, PlantillaDocumentoDto, ResultadoGestionSinFirma,
+    VistaDocumento,
 };
 use crate::error::{ErrorSpd, ResultadoSpd};
 use crate::plantillas::plantillas_documentos;
@@ -30,7 +35,13 @@ pub fn sembrar_plantillas(ctx: &dyn Contexto) -> ResultadoSpd<()> {
     let bd = bd(ctx)?;
     let mut faltan = Vec::new();
     for p in plantillas_documentos() {
-        if una(bd, "SELECT 1 AS x FROM plantilla_documento WHERE codigo = ?", [p.codigo])?.is_none() {
+        if una(
+            bd,
+            "SELECT 1 AS x FROM plantilla_documento WHERE codigo = ?",
+            [p.codigo],
+        )?
+        .is_none()
+        {
             faltan.push(p);
         }
     }
@@ -103,7 +114,11 @@ fn validar_firmante(f: Option<&FirmanteEntrada>) -> ResultadoSpd<Firmante> {
     }
     Ok(Firmante {
         nombre: trim_js(&x.nombre).to_string(),
-        dni_nie: x.dni_nie.as_deref().filter(|d| !d.is_empty()).map(|d| trim_js(d).to_string()),
+        dni_nie: x
+            .dni_nie
+            .as_deref()
+            .filter(|d| !d.is_empty())
+            .map(|d| trim_js(d).to_string()),
         calidad: x.calidad,
         contacto_id: x.contacto_id.filter(|c| *c != 0.0),
     })
@@ -167,20 +182,32 @@ fn preparar_datos(
     let mut contacto: Option<R> = None;
     if let Some(cid) = firmante.contacto_id {
         contacto = Some(
-            una(bd, "SELECT * FROM contacto WHERE id = ? AND paciente_id = ?", params![cid, paciente_id])?
-                .ok_or_else(|| invalido("El contacto indicado no pertenece a este paciente."))?,
+            una(
+                bd,
+                "SELECT * FROM contacto WHERE id = ? AND paciente_id = ?",
+                params![cid, paciente_id],
+            )?
+            .ok_or_else(|| invalido("El contacto indicado no pertenece a este paciente."))?,
         );
     }
     let es_autorizacion = codigo == "autorizacion_terceros";
     let dni_firmante = match &firmante.dni_nie {
         Some(d) => Some(d.clone()),
-        None if firmante.calidad == CalidadFirmante::Paciente => texto_o_null_v(campo(&paciente, "dni_nie")),
-        None if !es_autorizacion => contacto.as_ref().and_then(|c| texto_o_null_v(campo(c, "dni_nie"))),
+        None if firmante.calidad == CalidadFirmante::Paciente => {
+            texto_o_null_v(campo(&paciente, "dni_nie"))
+        }
+        None if !es_autorizacion => contacto
+            .as_ref()
+            .and_then(|c| texto_o_null_v(campo(c, "dni_nie"))),
         None => None,
     };
     let direccion_paciente = if texto_o_null_v(campo(&paciente, "direccion")).is_some() {
-        let cp_mun: Vec<String> =
-            ["codigo_postal", "municipio"].iter().map(|k| campo(&paciente, k)).filter(|v| veraz(v)).map(js_texto).collect();
+        let cp_mun: Vec<String> = ["codigo_postal", "municipio"]
+            .iter()
+            .map(|k| campo(&paciente, k))
+            .filter(|v| veraz(v))
+            .map(js_texto)
+            .collect();
         let partes: Vec<String> = [js_texto(campo(&paciente, "direccion")), cp_mun.join(" ")]
             .into_iter()
             .filter(|x| !trim_js(x).is_empty())
@@ -209,7 +236,10 @@ fn preparar_datos(
         texto_o_null_v(campo(&far, "rgpd_contacto")).map_or_else(|| f("email"), Value::String),
     );
     poner("farmacia.rgpd_dpd", f("rgpd_dpd"));
-    poner("paciente.nombre_completo", Value::String(nombre_completo(&paciente)));
+    poner(
+        "paciente.nombre_completo",
+        Value::String(nombre_completo(&paciente)),
+    );
     poner("paciente.dni_nie", campo(&paciente, "dni_nie").clone());
     poner(
         "paciente.fecha_nacimiento",
@@ -222,7 +252,10 @@ fn preparar_datos(
     poner("paciente.direccion", opt_valor(direccion_paciente));
     poner("firmante.nombre", Value::String(firmante.nombre.clone()));
     poner("firmante.dni_nie", opt_valor(dni_firmante));
-    poner("firmante.calidad", Value::String(calidad_texto(firmante.calidad).into()));
+    poner(
+        "firmante.calidad",
+        Value::String(calidad_texto(firmante.calidad).into()),
+    );
     poner("fecha.hoy", Value::String(hoy.clone()));
     poner("fecha.efecto", Value::String(hoy));
     poner("documento.version", Value::String(numero_js(version)));
@@ -231,12 +264,19 @@ fn preparar_datos(
         "documento.id",
         Value::String(format!(
             "{}-{codigo}-v{}",
-            spd_dominio::js::cortar_utf16(&js_texto(campo(&paciente, "id_publico")), 8).to_uppercase(),
+            spd_dominio::js::cortar_utf16(&js_texto(campo(&paciente, "id_publico")), 8)
+                .to_uppercase(),
             numero_js(version)
         )),
     );
-    poner("tabla_envases_devueltos", Value::String(lista_envases(bd, paciente_id, "en_uso")?));
-    poner("tabla_envases_sigre", Value::String(lista_envases(bd, paciente_id, "desechado")?));
+    poner(
+        "tabla_envases_devueltos",
+        Value::String(lista_envases(bd, paciente_id, "en_uso")?),
+    );
+    poner(
+        "tabla_envases_sigre",
+        Value::String(lista_envases(bd, paciente_id, "desechado")?),
+    );
     if let (true, Some(c)) = (es_autorizacion, &contacto) {
         poner("autorizado.nombre", campo(c, "nombre").clone());
         poner("autorizado.dni_nie", campo(c, "dni_nie").clone());
@@ -256,7 +296,11 @@ pub fn listar_plantillas(ctx: &dyn Contexto) -> ResultadoSpd<Vec<PlantillaDocume
     exigir_sesion(ctx)?;
     sembrar_plantillas(ctx)?;
     let bd = bd(ctx)?;
-    let codigos = todas(bd, "SELECT DISTINCT codigo FROM plantilla_documento WHERE vigente = 1 ORDER BY codigo", [])?;
+    let codigos = todas(
+        bd,
+        "SELECT DISTINCT codigo FROM plantilla_documento WHERE vigente = 1 ORDER BY codigo",
+        [],
+    )?;
     codigos
         .iter()
         .map(|c| {
@@ -273,7 +317,10 @@ pub fn listar_plantillas(ctx: &dyn Contexto) -> ResultadoSpd<Vec<PlantillaDocume
 }
 
 fn faltan_detalle(r: &DocumentoRenderizado) -> Vec<FaltaDetalle> {
-    serde_json::to_value(&r.faltan_detalle).ok().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default()
+    serde_json::to_value(&r.faltan_detalle)
+        .ok()
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default()
 }
 
 pub fn vista_documento(
@@ -292,7 +339,11 @@ pub fn vista_documento(
     let p = preparar_datos(ctx, bd, codigo, paciente_id, f)?;
     let r = renderizar(&p);
     let mut avisos = r.avisos.clone();
-    avisos.extend(r.sin_completar.iter().map(|s| format!("Falta completar en la plantilla: {s}")));
+    avisos.extend(
+        r.sin_completar
+            .iter()
+            .map(|s| format!("Falta completar en la plantilla: {s}")),
+    );
     Ok(VistaDocumento {
         faltan_detalle: Some(faltan_detalle(&r)),
         texto: r.texto,
@@ -329,8 +380,11 @@ pub fn registrar_firmado(
                 None => por_entidad.push((ent, vec![f.etiqueta.clone()])),
             }
         }
-        let detalle =
-            por_entidad.iter().map(|(e, c)| format!("{e}: {}", c.join(", "))).collect::<Vec<_>>().join("; ");
+        let detalle = por_entidad
+            .iter()
+            .map(|(e, c)| format!("{e}: {}", c.join(", ")))
+            .collect::<Vec<_>>()
+            .join("; ");
         return Err(ErrorSpd::new(
             format!(
                 "No se puede registrar el documento: faltan datos ({}) — {detalle}. Complétalos y vuelve a imprimirlo.",
@@ -354,10 +408,18 @@ pub fn registrar_firmado(
                 params![paciente_id, codigo, version, firmante.contacto_id],
             )?
         } else {
-            todas(bd, &format!("{base} ORDER BY d.id"), params![paciente_id, codigo, version])?
+            todas(
+                bd,
+                &format!("{base} ORDER BY d.id"),
+                params![paciente_id, codigo, version],
+            )?
         }
     };
-    let motivo_sustitucion = opciones.and_then(|o| o.motivo.as_deref()).map(trim_js).unwrap_or("").to_string();
+    let motivo_sustitucion = opciones
+        .and_then(|o| o.motivo.as_deref())
+        .map(trim_js)
+        .unwrap_or("")
+        .to_string();
     if let Some(previa) = vigentes.last() {
         if opciones.and_then(|o| o.sustituir) != Some(true) {
             let que = if campo(previa, "origen").as_str() == Some("gestionado_sin_firma") {
@@ -365,7 +427,10 @@ pub fn registrar_firmado(
             } else {
                 "Ya hay una firma vigente de este documento"
             };
-            let fecha: String = js_texto(campo(previa, "firmado_en")).chars().take(10).collect();
+            let fecha: String = js_texto(campo(previa, "firmado_en"))
+                .chars()
+                .take(10)
+                .collect();
             return Err(ErrorSpd::new(
                 format!(
                     "{que} (nº {}, {}, {}). No se registra otra igual: si es una firma nueva que la sustituye (otro firmante, otra versión del texto…), indícalo y explica el motivo; la anterior quedará revocada en el historial.",
@@ -460,10 +525,19 @@ pub fn revocar(ctx: &dyn Contexto, id: f64, motivo: &str) -> ResultadoSpd<Option
     Ok(None)
 }
 
-pub fn estado_consentimientos_dto(ctx: &dyn Contexto, paciente_id: f64) -> ResultadoSpd<EstadoConsentimientosDto> {
+pub fn estado_consentimientos_dto(
+    ctx: &dyn Contexto,
+    paciente_id: f64,
+) -> ResultadoSpd<EstadoConsentimientosDto> {
     exigir_sesion(ctx)?;
     let bd = bd(ctx)?;
-    if una(bd, "SELECT 1 AS x FROM paciente WHERE id = ?", [paciente_id])?.is_none() {
+    if una(
+        bd,
+        "SELECT 1 AS x FROM paciente WHERE id = ?",
+        [paciente_id],
+    )?
+    .is_none()
+    {
         return Err(no_encontrado("El paciente no existe."));
     }
     let (estado, firmados) = consentimientos_de(bd, paciente_id)?;
@@ -543,13 +617,17 @@ pub fn gestionar_sin_firma(
         ));
     }
     if longitud_js(&motivo) > 300 {
-        return Err(invalido("El motivo es demasiado largo (máximo 300 caracteres)."));
+        return Err(invalido(
+            "El motivo es demasiado largo (máximo 300 caracteres).",
+        ));
     }
 
     let tiene_ids = entrada.paciente_ids.is_some();
     let tiene_centro = entrada.centro_id.is_some();
     if tiene_ids == tiene_centro {
-        return Err(invalido("Indica los pacientes o el centro (una de las dos cosas)."));
+        return Err(invalido(
+            "Indica los pacientes o el centro (una de las dos cosas).",
+        ));
     }
     let mut centro: Option<String> = None;
     let filas: Vec<R> = if let Some(cid) = entrada.centro_id {
@@ -581,14 +659,22 @@ pub fn gestionar_sin_firma(
         let mut f = Vec::new();
         for id in ids {
             f.push(
-                una(bd, "SELECT id, nombre, apellido1, apellido2 FROM paciente WHERE id = ?", [id])?
-                    .ok_or_else(|| no_encontrado(format!("El paciente {} no existe.", numero_js(id))))?,
+                una(
+                    bd,
+                    "SELECT id, nombre, apellido1, apellido2 FROM paciente WHERE id = ?",
+                    [id],
+                )?
+                .ok_or_else(|| {
+                    no_encontrado(format!("El paciente {} no existe.", numero_js(id)))
+                })?,
             );
         }
         f
     };
     if filas.len() > TOPE_PACIENTES_GESTION {
-        return Err(invalido(format!("Demasiados pacientes de una vez (máximo {TOPE_PACIENTES_GESTION}).")));
+        return Err(invalido(format!(
+            "Demasiados pacientes de una vez (máximo {TOPE_PACIENTES_GESTION})."
+        )));
     }
 
     struct Doc {
@@ -617,15 +703,29 @@ pub fn gestionar_sin_firma(
                 "SELECT 1 AS x FROM documento_firmado WHERE paciente_id = ? AND plantilla_id = ? AND revocado_en IS NULL",
                 params![pid, d.plantilla_id],
             )?;
-            if ya.is_some() { &mut saltados } else { &mut registrados }.push(d.codigo.clone());
+            if ya.is_some() {
+                &mut saltados
+            } else {
+                &mut registrados
+            }
+            .push(d.codigo.clone());
         }
-        pacientes.push(PacienteGestionado { id: pid, nombre: nombre_completo(f), registrados, saltados });
+        pacientes.push(PacienteGestionado {
+            id: pid,
+            nombre: nombre_completo(f),
+            registrados,
+            saltados,
+        });
     }
     let resultado = ResultadoGestionSinFirma {
         simulado: simular,
         documentos: documentos
             .iter()
-            .map(|d| DocumentoGestionado { codigo: d.codigo.clone(), titulo: d.titulo.clone(), version: d.version as i64 })
+            .map(|d| DocumentoGestionado {
+                codigo: d.codigo.clone(),
+                titulo: d.titulo.clone(),
+                version: d.version as i64,
+            })
             .collect(),
         total_pacientes: pacientes.len() as i64,
         total_registrados: pacientes.iter().map(|p| p.registrados.len() as i64).sum(),

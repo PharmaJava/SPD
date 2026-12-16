@@ -13,14 +13,15 @@ use spd_dominio::calendario_pauta::pauta_vigente_en;
 use spd_dominio::descripcion_fisica::{analizar_descripcion, resumen_descripcion};
 use spd_dominio::disposicion_blister::{construir_mapas, MapaBlister};
 use spd_dominio::documentos::{
-    estado_consentimientos, ConsentimientoFirmado, EstadoConsentimientos, OpcionesEstadoConsentimientos,
-    OrigenDocumento, PlantillaVigente, REQUERIDOS_PARA_VALIDAR_SPD,
+    estado_consentimientos, ConsentimientoFirmado, EstadoConsentimientos,
+    OpcionesEstadoConsentimientos, OrigenDocumento, PlantillaVigente, REQUERIDOS_PARA_VALIDAR_SPD,
 };
 use spd_dominio::etiquetas::formatear_unidades;
 use spd_dominio::js::{numero_js, trim_js};
 use spd_dominio::preparacion::{
     evaluar_preparacion, Aparte, Aviso, Bloqueo, CodigoAviso, CodigoBloqueo, EntradaPreparacion,
-    LineaReparto, MedicamentoPreparacion, ResultadoPreparacion, TomaPreparacion, TratamientoPreparacion,
+    LineaReparto, MedicamentoPreparacion, ResultadoPreparacion, TomaPreparacion,
+    TratamientoPreparacion,
 };
 use spd_dominio::tipos::{DosisMomento, Envase, EstadoEnvase, MomentoToma, PatronPauta, Pauta};
 use unicode_normalization::UnicodeNormalization;
@@ -28,7 +29,9 @@ use unicode_normalization::UnicodeNormalization;
 use super::util::*;
 use crate::bd::Bd;
 use crate::contexto::Contexto;
-use crate::contrato::{AlveoloDto, ContenidoAlveolo, ElementoLeyenda, EvaluacionPreparacion, PacienteDeEvaluacion};
+use crate::contrato::{
+    AlveoloDto, ContenidoAlveolo, ElementoLeyenda, EvaluacionPreparacion, PacienteDeEvaluacion,
+};
 use crate::error::ResultadoSpd;
 
 // ───────────────────────── tipos internos ─────────────────────────
@@ -147,7 +150,10 @@ pub fn descripcion_confirmada(m: Option<&R>) -> Option<String> {
     if campo(m, "descripcion_estado").as_str() != Some("confirmada") {
         return None;
     }
-    let bruto = campo(m, "descripcion_fisica").as_str().map(trim_js).unwrap_or("");
+    let bruto = campo(m, "descripcion_fisica")
+        .as_str()
+        .map(trim_js)
+        .unwrap_or("");
     if bruto.is_empty() {
         return None;
     }
@@ -155,7 +161,10 @@ pub fn descripcion_confirmada(m: Option<&R>) -> Option<String> {
     if base.is_empty() {
         base = bruto.to_string();
     }
-    let marcas = campo(m, "marcas_grabado").as_str().map(trim_js).unwrap_or("");
+    let marcas = campo(m, "marcas_grabado")
+        .as_str()
+        .map(trim_js)
+        .unwrap_or("");
     if !marcas.is_empty() && !base.contains(marcas) {
         base.push_str(&format!(" (grabado: {marcas})"));
     }
@@ -163,7 +172,9 @@ pub fn descripcion_confirmada(m: Option<&R>) -> Option<String> {
 }
 
 fn quitar_tildes(s: &str) -> String {
-    s.nfd().filter(|c| !('\u{0300}'..='\u{036f}').contains(c)).collect()
+    s.nfd()
+        .filter(|c| !('\u{0300}'..='\u{036f}').contains(c))
+        .collect()
 }
 
 /// 3-4 letras del principio activo, distinta de las ya usadas.
@@ -171,10 +182,20 @@ pub fn abreviar(principio_activo: &str, usadas: &mut HashSet<String>) -> String 
     let mayus: String = quitar_tildes(principio_activo)
         .to_uppercase()
         .chars()
-        .map(|c| if c.is_ascii_uppercase() || c == ' ' { c } else { ' ' })
+        .map(|c| {
+            if c.is_ascii_uppercase() || c == ' ' {
+                c
+            } else {
+                ' '
+            }
+        })
         .collect();
     let primera = mayus.split_whitespace().next().unwrap_or("").to_string();
-    let letras = if primera.is_empty() { "MED".to_string() } else { primera };
+    let letras = if primera.is_empty() {
+        "MED".to_string()
+    } else {
+        primera
+    };
     for n in [4usize, 3] {
         let c: String = letras.chars().take(n).collect();
         if c.len() >= 3.min(letras.len()) && !usadas.contains(&c) {
@@ -237,16 +258,26 @@ pub fn construir_leyenda(mut items: Vec<ItemLeyenda>) -> Vec<ElementoLeyenda> {
 
 // ───────────────────────── alvéolos ─────────────────────────
 
-pub fn construir_alveolos(mapas: &[MapaBlister], tomas: &[TomaPreparacion], lineas: &[LineaReparto]) -> Vec<AlveoloDto> {
+pub fn construir_alveolos(
+    mapas: &[MapaBlister],
+    tomas: &[TomaPreparacion],
+    lineas: &[LineaReparto],
+) -> Vec<AlveoloDto> {
     let mut out = Vec::new();
     for mapa in mapas {
         for c in &mapa.celdas {
             let mut contenido = Vec::new();
             if let Some(fecha) = &c.fecha {
-                for t in tomas.iter().filter(|t| &t.fecha == fecha && t.momento_id == c.momento_id) {
+                for t in tomas
+                    .iter()
+                    .filter(|t| &t.fecha == fecha && t.momento_id == c.momento_id)
+                {
                     let mut asignado = 0.0;
                     for l in lineas {
-                        if l.tratamiento_id == t.tratamiento_id && &l.fecha == fecha && l.momento_id == c.momento_id {
+                        if l.tratamiento_id == t.tratamiento_id
+                            && &l.fecha == fecha
+                            && l.momento_id == c.momento_id
+                        {
                             contenido.push(ContenidoAlveolo {
                                 tratamiento_id: t.tratamiento_id,
                                 unidades: l.unidades,
@@ -296,7 +327,10 @@ pub struct FirmadoFila {
     pub registrado_por: Option<String>,
 }
 
-pub fn consentimientos_de(bd: &Bd, paciente_id: f64) -> ResultadoSpd<(EstadoConsentimientos, Vec<FirmadoFila>)> {
+pub fn consentimientos_de(
+    bd: &Bd,
+    paciente_id: f64,
+) -> ResultadoSpd<(EstadoConsentimientos, Vec<FirmadoFila>)> {
     let filas = todas(
         bd,
         "SELECT d.id, p.codigo, p.version, d.firmado_en, d.firmante, d.revocado_en, d.origen, d.motivo_gestion, u.nombre AS registrado_por
@@ -322,10 +356,17 @@ pub fn consentimientos_de(bd: &Bd, paciente_id: f64) -> ResultadoSpd<(EstadoCons
             registrado_por: opt_texto(campo(f, "registrado_por")),
         })
         .collect();
-    let vigentes: Vec<PlantillaVigente> = todas(bd, "SELECT codigo, version FROM plantilla_documento WHERE vigente = 1", [])?
-        .iter()
-        .map(|v| PlantillaVigente { codigo: js_texto(campo(v, "codigo")), version: js_num(campo(v, "version")) })
-        .collect();
+    let vigentes: Vec<PlantillaVigente> = todas(
+        bd,
+        "SELECT codigo, version FROM plantilla_documento WHERE vigente = 1",
+        [],
+    )?
+    .iter()
+    .map(|v| PlantillaVigente {
+        codigo: js_texto(campo(v, "codigo")),
+        version: js_num(campo(v, "version")),
+    })
+    .collect();
     let lista: Vec<ConsentimientoFirmado> = firmados
         .iter()
         .map(|f| ConsentimientoFirmado {
@@ -335,19 +376,32 @@ pub fn consentimientos_de(bd: &Bd, paciente_id: f64) -> ResultadoSpd<(EstadoCons
             origen: Some(f.origen),
         })
         .collect();
-    let requeridos: Vec<String> = REQUERIDOS_PARA_VALIDAR_SPD.iter().map(|s| s.to_string()).collect();
+    let requeridos: Vec<String> = REQUERIDOS_PARA_VALIDAR_SPD
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
     let estado = estado_consentimientos(
         &lista,
         &vigentes,
         &requeridos,
-        &OpcionesEstadoConsentimientos { exigir: Some(exigir_consentimientos(bd)?) },
+        &OpcionesEstadoConsentimientos {
+            exigir: Some(exigir_consentimientos(bd)?),
+        },
     );
     Ok((estado, firmados))
 }
 
 // ───────────────────────── texto de la pauta (para «aparte») ─────────────────────────
 
-const DIAS_SEMANA: [&str; 7] = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
+const DIAS_SEMANA: [&str; 7] = [
+    "lunes",
+    "martes",
+    "miércoles",
+    "jueves",
+    "viernes",
+    "sábado",
+    "domingo",
+];
 
 fn numero_o_undefined(x: Option<f64>) -> String {
     x.map_or_else(|| "undefined".to_string(), numero_js)
@@ -357,7 +411,13 @@ pub fn texto_pauta(p: &Pauta, nombre_momento: &dyn Fn(i64) -> String) -> String 
     let dosis = p
         .dosis
         .iter()
-        .map(|d| format!("{} {}", formatear_unidades(d.unidades), nombre_momento(d.momento_id).to_lowercase()))
+        .map(|d| {
+            format!(
+                "{} {}",
+                formatear_unidades(d.unidades),
+                nombre_momento(d.momento_id).to_lowercase()
+            )
+        })
         .collect::<Vec<_>>()
         .join(" + ");
     let patron = match p.patron {
@@ -405,7 +465,8 @@ fn nombre_de(t: &R) -> String {
 }
 
 fn patron_de(v: &Value) -> ResultadoSpd<PatronPauta> {
-    serde_json::from_value(v.clone()).map_err(|_| interno(format!("Patrón de pauta desconocido: {}", js_texto(v))))
+    serde_json::from_value(v.clone())
+        .map_err(|_| interno(format!("Patrón de pauta desconocido: {}", js_texto(v))))
 }
 
 fn pauta_de_fila(bd: &Bd, v: &R) -> ResultadoSpd<Pauta> {
@@ -426,11 +487,19 @@ fn pauta_de_fila(bd: &Bd, v: &R) -> ResultadoSpd<Pauta> {
         fecha_ancla: None,
         dosis: dosis
             .iter()
-            .map(|d| DosisMomento { momento_id: js_num(campo(d, "momento_id")) as i64, unidades: js_num(campo(d, "unidades")) })
+            .map(|d| DosisMomento {
+                momento_id: js_num(campo(d, "momento_id")) as i64,
+                unidades: js_num(campo(d, "unidades")),
+            })
             .collect(),
     };
     if patron == PatronPauta::DiasSemana {
-        p.dias_semana = Some(js_texto_o_vacio(campo(v, "dias_semana")).split(',').map(|s| numero_de_texto(trim_js(s))).collect());
+        p.dias_semana = Some(
+            js_texto_o_vacio(campo(v, "dias_semana"))
+                .split(',')
+                .map(|s| numero_de_texto(trim_js(s)))
+                .collect(),
+        );
     }
     if !campo(v, "cada_n_dias").is_null() {
         p.cada_n_dias = Some(js_num(campo(v, "cada_n_dias")));
@@ -461,27 +530,42 @@ pub fn leer_momentos(bd: &Bd, solo_activos: bool) -> ResultadoSpd<Vec<MomentoTom
             id: js_num(campo(m, "id")) as i64,
             nombre: js_texto(campo(m, "nombre")),
             orden: js_num(campo(m, "orden")),
-            hora: if veraz(campo(m, "hora")) { Some(js_texto(campo(m, "hora"))) } else { None },
+            hora: if veraz(campo(m, "hora")) {
+                Some(js_texto(campo(m, "hora")))
+            } else {
+                None
+            },
         })
         .collect())
 }
 
 pub fn leer_alertas(bd: &Bd) -> ResultadoSpd<Vec<AlertaCalidad>> {
-    let si = |a: &R, k: &str| if veraz(campo(a, k)) { Some(js_texto(campo(a, k))) } else { None };
-    Ok(todas(bd, "SELECT referencia, cn, lote, fecha, descripcion FROM alerta_calidad ORDER BY id", [])?
-        .iter()
-        .map(|a| AlertaCalidad {
-            referencia: js_texto(campo(a, "referencia")),
-            cn: si(a, "cn"),
-            lote: si(a, "lote"),
-            fecha: si(a, "fecha"),
-            descripcion: si(a, "descripcion"),
-        })
-        .collect())
+    let si = |a: &R, k: &str| {
+        if veraz(campo(a, k)) {
+            Some(js_texto(campo(a, k)))
+        } else {
+            None
+        }
+    };
+    Ok(todas(
+        bd,
+        "SELECT referencia, cn, lote, fecha, descripcion FROM alerta_calidad ORDER BY id",
+        [],
+    )?
+    .iter()
+    .map(|a| AlertaCalidad {
+        referencia: js_texto(campo(a, "referencia")),
+        cn: si(a, "cn"),
+        lote: si(a, "lote"),
+        fecha: si(a, "fecha"),
+        descripcion: si(a, "descripcion"),
+    })
+    .collect())
 }
 
 fn estado_envase(v: &Value) -> ResultadoSpd<EstadoEnvase> {
-    serde_json::from_value(v.clone()).map_err(|_| interno(format!("Estado de caja desconocido: {}", js_texto(v))))
+    serde_json::from_value(v.clone())
+        .map_err(|_| interno(format!("Estado de caja desconocido: {}", js_texto(v))))
 }
 
 /// Fila de envase (con su medicamento) → `Envase` del dominio e `InfoEnvase`.
@@ -493,7 +577,11 @@ pub fn envase_de_fila(e: &R) -> ResultadoSpd<(Envase, InfoEnvase)> {
         cn: js_texto(campo(e, "cn")),
         lote: js_texto(campo(e, "lote")),
         caducidad: js_texto(campo(e, "caducidad")),
-        numero_serie: if veraz(campo(e, "numero_serie")) { Some(js_texto(campo(e, "numero_serie"))) } else { None },
+        numero_serie: if veraz(campo(e, "numero_serie")) {
+            Some(js_texto(campo(e, "numero_serie")))
+        } else {
+            None
+        },
         unidades_restantes: js_num(campo(e, "unidades_restantes")),
         estado: estado_envase(campo(e, "estado"))?,
         paciente_id: None,
@@ -527,16 +615,27 @@ pub fn cargar_evaluacion(ctx: &dyn Contexto, o: &OpcionesCarga) -> ResultadoSpd<
     let ajustes = leer_ajustes_prep(bd)?;
     let momentos = leer_momentos(bd, true)?;
     let nombre_momento = |id: i64| {
-        momentos.iter().find(|m| m.id == id).map_or_else(|| format!("momento {id}"), |m| m.nombre.clone())
+        momentos
+            .iter()
+            .find(|m| m.id == id)
+            .map_or_else(|| format!("momento {id}"), |m| m.nombre.clone())
     };
 
     // Tratamientos activos con TODAS las versiones de su pauta.
     let mut trats: Vec<InfoTrat> = Vec::new();
-    for t in todas(bd, "SELECT * FROM tratamiento WHERE paciente_id = ? AND finalizado_en IS NULL ORDER BY id", [o.paciente_id])? {
+    for t in todas(
+        bd,
+        "SELECT * FROM tratamiento WHERE paciente_id = ? AND finalizado_en IS NULL ORDER BY id",
+        [o.paciente_id],
+    )? {
         let tid = js_num(campo(&t, "id")) as i64;
         let mut versiones = Vec::new();
         let mut version_ids = Vec::new();
-        for v in todas(bd, "SELECT * FROM pauta_version WHERE tratamiento_id = ? ORDER BY version", [tid])? {
+        for v in todas(
+            bd,
+            "SELECT * FROM pauta_version WHERE tratamiento_id = ? ORDER BY version",
+            [tid],
+        )? {
             versiones.push(pauta_de_fila(bd, &v)?);
             version_ids.push(js_num(campo(&v, "id")) as i64);
         }
@@ -546,7 +645,8 @@ pub fn cargar_evaluacion(ctx: &dyn Contexto, o: &OpcionesCarga) -> ResultadoSpd<
             principio_activo: js_texto_o_vacio(campo(&t, "principio_activo")),
             emblistable: js_num(campo(&t, "emblistable")) != 0.0,
             nota: texto_no_vacio(campo(&t, "nota_farmaceutico")).map(|s| trim_js(s).to_string()),
-            motivo_no_emblistable: texto_no_vacio(campo(&t, "motivo_no_emblistable")).map(|s| trim_js(s).to_string()),
+            motivo_no_emblistable: texto_no_vacio(campo(&t, "motivo_no_emblistable"))
+                .map(|s| trim_js(s).to_string()),
             cn_preferente: opt_texto(campo(&t, "cn_preferente")),
             versiones,
             version_ids,
@@ -557,7 +657,9 @@ pub fn cargar_evaluacion(ctx: &dyn Contexto, o: &OpcionesCarga) -> ResultadoSpd<
     let mut envases_por_trat: HashMap<i64, Vec<Envase>> = HashMap::new();
     let mut envases: Vec<InfoEnvase> = Vec::new();
     let mut avisos_extra: Vec<Aviso> = Vec::new();
-    let sql = format!("{SQL_ENVASE_CON_MED} WHERE e.paciente_id = ? AND e.estado = 'en_uso' ORDER BY e.id");
+    let sql = format!(
+        "{SQL_ENVASE_CON_MED} WHERE e.paciente_id = ? AND e.estado = 'en_uso' ORDER BY e.id"
+    );
     for e in todas(bd, &sql, [o.paciente_id])? {
         let id = js_num(campo(&e, "id")) as i64;
         if o.solo_envases.as_ref().is_some_and(|s| !s.contains(&id)) {
@@ -591,7 +693,11 @@ pub fn cargar_evaluacion(ctx: &dyn Contexto, o: &OpcionesCarga) -> ResultadoSpd<
         .iter()
         .map(|t| TratamientoPreparacion {
             tratamiento_id: t.id,
-            nombre: if t.nombre.is_empty() { format!("tratamiento {}", t.id) } else { t.nombre.clone() },
+            nombre: if t.nombre.is_empty() {
+                format!("tratamiento {}", t.id)
+            } else {
+                t.nombre.clone()
+            },
             principio_activo: Some(t.principio_activo.clone()),
             emblistable: Some(t.emblistable),
             versiones: t.versiones.clone(),
@@ -652,8 +758,16 @@ pub fn cargar_evaluacion(ctx: &dyn Contexto, o: &OpcionesCarga) -> ResultadoSpd<
     }
     for t in &trats {
         if t.emblistable && t.versiones.is_empty() {
-            let nombre = if t.nombre.is_empty() { format!("Tratamiento {}", t.id) } else { t.nombre.clone() };
-            anadir_bloqueo(&mut res, CodigoBloqueo::PautaInvalida, format!("{nombre}: no tiene ninguna pauta definida."));
+            let nombre = if t.nombre.is_empty() {
+                format!("Tratamiento {}", t.id)
+            } else {
+                t.nombre.clone()
+            };
+            anadir_bloqueo(
+                &mut res,
+                CodigoBloqueo::PautaInvalida,
+                format!("{nombre}: no tiene ninguna pauta definida."),
+            );
         }
     }
     // La fecha de preparación es la de HOY o anterior.
@@ -697,14 +811,22 @@ pub fn cargar_evaluacion(ctx: &dyn Contexto, o: &OpcionesCarga) -> ResultadoSpd<
     // «Aparte»: el texto que sale en la etiqueta lo escribe el farmacéutico (nota) o sale de la pauta.
     let mut aparte_textos = HashMap::new();
     for a in &res.aparte {
-        let Some(t) = trats.iter().find(|t| t.id == a.tratamiento_id) else { continue };
-        let v = pauta_vigente_en(&t.versiones, &o.desde).map_err(interno)?.or_else(|| t.versiones.last());
+        let Some(t) = trats.iter().find(|t| t.id == a.tratamiento_id) else {
+            continue;
+        };
+        let v = pauta_vigente_en(&t.versiones, &o.desde)
+            .map_err(interno)?
+            .or_else(|| t.versiones.last());
         let mut partes = vec![t.nombre.clone()];
         if let Some(v) = v {
             partes.push(texto_pauta(v, &nombre_momento));
         }
         let ademanda = a.ademanda == Some(true);
-        let texto = format!("{}{}", if ademanda { "A DEMANDA: " } else { "" }, partes.join(": "));
+        let texto = format!(
+            "{}{}",
+            if ademanda { "A DEMANDA: " } else { "" },
+            partes.join(": ")
+        );
         let cajas: Vec<String> = envases_por_trat
             .get(&t.id)
             .map(|v| v.as_slice())
@@ -715,9 +837,19 @@ pub fn cargar_evaluacion(ctx: &dyn Contexto, o: &OpcionesCarga) -> ResultadoSpd<
             .collect();
         let piezas: Vec<String> = [
             Some(texto),
-            if cajas.is_empty() { None } else { Some(format!("({})", cajas.join("; "))) },
+            if cajas.is_empty() {
+                None
+            } else {
+                Some(format!("({})", cajas.join("; ")))
+            },
             t.nota.clone(),
-            if !ademanda { t.motivo_no_emblistable.as_ref().map(|m| format!("no emblistable: {m}")) } else { None },
+            if !ademanda {
+                t.motivo_no_emblistable
+                    .as_ref()
+                    .map(|m| format!("no emblistable: {m}"))
+            } else {
+                None
+            },
         ]
         .into_iter()
         .flatten()
@@ -730,7 +862,9 @@ pub fn cargar_evaluacion(ctx: &dyn Contexto, o: &OpcionesCarga) -> ResultadoSpd<
     let mut items = Vec::new();
     for t in &trats {
         let linea = res.lineas_reparto.iter().find(|l| l.tratamiento_id == t.id);
-        let mut descripcion = linea.and_then(|l| envases.iter().find(|e| e.id == l.envase_id)).and_then(|e| e.descripcion.clone());
+        let mut descripcion = linea
+            .and_then(|l| envases.iter().find(|e| e.id == l.envase_id))
+            .and_then(|e| e.descripcion.clone());
         if descripcion.is_none() {
             if let Some(cn) = t.cn_preferente.as_deref().filter(|c| !c.is_empty()) {
                 let m = una(bd, "SELECT descripcion_estado, descripcion_fisica, marcas_grabado FROM medicamento WHERE cn = ?", [cn])?;
@@ -740,13 +874,20 @@ pub fn cargar_evaluacion(ctx: &dyn Contexto, o: &OpcionesCarga) -> ResultadoSpd<
         items.push(ItemLeyenda {
             tratamiento_id: t.id,
             cn: t.cn_preferente.clone(),
-            nombre: if t.nombre.is_empty() { format!("Tratamiento {}", t.id) } else { t.nombre.clone() },
+            nombre: if t.nombre.is_empty() {
+                format!("Tratamiento {}", t.id)
+            } else {
+                t.nombre.clone()
+            },
             principio_activo: t.principio_activo.clone(),
             descripcion,
         });
     }
 
-    let paciente_ev = PacienteDeEvaluacion { id: js_num(campo(&paciente, "id")) as i64, nombre_completo: nombre_completo(&paciente) };
+    let paciente_ev = PacienteDeEvaluacion {
+        id: js_num(campo(&paciente, "id")) as i64,
+        nombre_completo: nombre_completo(&paciente),
+    };
     let leyenda = construir_leyenda(items);
     let alveolos = construir_alveolos(&res.mapas, &res.tomas, &res.lineas_reparto);
     Ok(Cargado {
@@ -754,7 +895,16 @@ pub fn cargar_evaluacion(ctx: &dyn Contexto, o: &OpcionesCarga) -> ResultadoSpd<
         leyenda,
         alveolos,
         paciente: paciente_ev,
-        aux: Aux { paciente, farmacia, momentos, trats, envases, aparte_textos, ajustes, entrada: Some(entrada) },
+        aux: Aux {
+            paciente,
+            farmacia,
+            momentos,
+            trats,
+            envases,
+            aparte_textos,
+            ajustes,
+            entrada: Some(entrada),
+        },
     })
 }
 
@@ -763,7 +913,10 @@ pub fn alertas_sobre_cajas(bd: &Bd, ids: &[i64]) -> ResultadoSpd<Vec<String>> {
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    let sql = format!("SELECT id, cn, lote, caducidad FROM envase WHERE id IN ({})", marcadores(ids.len()));
+    let sql = format!(
+        "SELECT id, cn, lote, caducidad FROM envase WHERE id IN ({})",
+        marcadores(ids.len())
+    );
     let cajas: Vec<Envase> = todas(bd, &sql, params_from_iter(ids.iter()))?
         .iter()
         .map(|e| Envase {
@@ -787,7 +940,11 @@ pub fn alertas_sobre_cajas(bd: &Bd, ids: &[i64]) -> ResultadoSpd<Vec<String>> {
                 "La caja {} (lote {}) tiene una alerta de calidad ({}).",
                 a.envase.id,
                 a.envase.lote,
-                a.alertas.iter().map(|x| x.referencia.clone()).collect::<Vec<_>>().join(", ")
+                a.alertas
+                    .iter()
+                    .map(|x| x.referencia.clone())
+                    .collect::<Vec<_>>()
+                    .join(", ")
             )
         })
         .collect())
@@ -795,9 +952,14 @@ pub fn alertas_sobre_cajas(bd: &Bd, ids: &[i64]) -> ResultadoSpd<Vec<String>> {
 
 /// Versión de pauta (id) que aplicaba a una línea el día `fecha`.
 pub fn version_de_linea(aux: &Aux, tratamiento_id: i64, fecha: &str) -> ResultadoSpd<Option<i64>> {
-    let Some(t) = aux.trat(tratamiento_id) else { return Ok(None) };
+    let Some(t) = aux.trat(tratamiento_id) else {
+        return Ok(None);
+    };
     let p = pauta_vigente_en(&t.versiones, fecha).map_err(interno)?;
-    Ok(p.and_then(|p| t.versiones.iter().position(|v| std::ptr::eq(v, p))).map(|i| t.version_ids[i]))
+    Ok(
+        p.and_then(|p| t.versiones.iter().position(|v| std::ptr::eq(v, p)))
+            .map(|i| t.version_ids[i]),
+    )
 }
 
 // ───────────────────────── instantánea de una preparación guardada ─────────────────────────
@@ -806,8 +968,12 @@ pub fn version_de_linea(aux: &Aux, tratamiento_id: i64, fecha: &str) -> Resultad
 /// volver a calcular el reparto: las cajas ya se descontaron.
 pub fn cargar_instantanea(ctx: &dyn Contexto, prep: &R) -> ResultadoSpd<Cargado> {
     let bd = bd(ctx)?;
-    let paciente = una(bd, "SELECT * FROM paciente WHERE id = ?", [campo(prep, "paciente_id").as_i64()])?
-        .ok_or_else(|| no_encontrado("El paciente de la preparación no existe."))?;
+    let paciente = una(
+        bd,
+        "SELECT * FROM paciente WHERE id = ?",
+        [campo(prep, "paciente_id").as_i64()],
+    )?
+    .ok_or_else(|| no_encontrado("El paciente de la preparación no existe."))?;
     let farmacia = una(bd, "SELECT * FROM farmacia WHERE id = 1", [])?;
     let ajustes = leer_ajustes_prep(bd)?;
     let prep_id = js_num(campo(prep, "id")) as i64;
@@ -830,14 +996,22 @@ pub fn cargar_instantanea(ctx: &dyn Contexto, prep: &R) -> ResultadoSpd<Cargado>
         [prep_id],
     )?;
 
-    let ids_momento: HashSet<i64> = lineas_db.iter().map(|l| js_num(campo(l, "momento_id")) as i64).collect();
+    let ids_momento: HashSet<i64> = lineas_db
+        .iter()
+        .map(|l| js_num(campo(l, "momento_id")) as i64)
+        .collect();
     let mut momentos = leer_momentos(bd, true)?;
     for m in leer_momentos(bd, false)? {
         if ids_momento.contains(&m.id) && !momentos.iter().any(|x| x.id == m.id) {
             momentos.push(m);
         }
     }
-    momentos.sort_by(|a, b| a.orden.partial_cmp(&b.orden).unwrap_or(std::cmp::Ordering::Equal).then(a.id.cmp(&b.id)));
+    momentos.sort_by(|a, b| {
+        a.orden
+            .partial_cmp(&b.orden)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(a.id.cmp(&b.id))
+    });
 
     let mut envases: Vec<InfoEnvase> = Vec::new();
     let mut trats: Vec<InfoTrat> = Vec::new();
@@ -869,14 +1043,23 @@ pub fn cargar_instantanea(ctx: &dyn Contexto, prep: &R) -> ResultadoSpd<Cargado>
             });
         }
         if !trats.iter().any(|t| t.id == tid) {
-            trats.push(nuevo_trat(tid, nombre.clone(), campo(l, "principio_activo"), true));
+            trats.push(nuevo_trat(
+                tid,
+                nombre.clone(),
+                campo(l, "principio_activo"),
+                true,
+            ));
         }
         let fecha = js_texto(campo(l, "fecha"));
         let momento_id = js_num(campo(l, "momento_id")) as i64;
         let unidades = js_num(campo(l, "unidades"));
         lineas.push(LineaReparto {
             tratamiento_id: tid,
-            nombre: if nombre.is_empty() { format!("tratamiento {tid}") } else { nombre },
+            nombre: if nombre.is_empty() {
+                format!("tratamiento {tid}")
+            } else {
+                nombre
+            },
             fecha: fecha.clone(),
             momento_id,
             envase_id: env_id,
@@ -884,10 +1067,18 @@ pub fn cargar_instantanea(ctx: &dyn Contexto, prep: &R) -> ResultadoSpd<Cargado>
             lote: js_texto_o_vacio(campo(l, "e_lote")),
             caducidad: js_texto_o_vacio(campo(l, "e_caducidad")),
         });
-        if let Some(previa) = tomas.iter_mut().find(|t| t.tratamiento_id == tid && t.fecha == fecha && t.momento_id == momento_id) {
+        if let Some(previa) = tomas
+            .iter_mut()
+            .find(|t| t.tratamiento_id == tid && t.fecha == fecha && t.momento_id == momento_id)
+        {
             previa.unidades = (a_cuartos(previa.unidades) + a_cuartos(unidades)) / 4.0;
         } else {
-            tomas.push(TomaPreparacion { tratamiento_id: tid, fecha, momento_id, unidades });
+            tomas.push(TomaPreparacion {
+                tratamiento_id: tid,
+                fecha,
+                momento_id,
+                unidades,
+            });
         }
     }
     let mut aparte_textos = HashMap::new();
@@ -898,7 +1089,11 @@ pub fn cargar_instantanea(ctx: &dyn Contexto, prep: &R) -> ResultadoSpd<Cargado>
         aparte_textos.insert(tid, js_texto(campo(a, "texto")));
         aparte.push(Aparte {
             tratamiento_id: tid,
-            nombre: if nombre.is_empty() { format!("tratamiento {tid}") } else { nombre.clone() },
+            nombre: if nombre.is_empty() {
+                format!("tratamiento {tid}")
+            } else {
+                nombre.clone()
+            },
             ademanda: None,
         });
         if !trats.iter().any(|t| t.id == tid) {
@@ -923,7 +1118,10 @@ pub fn cargar_instantanea(ctx: &dyn Contexto, prep: &R) -> ResultadoSpd<Cargado>
     // Alertas de calidad posteriores sobre las cajas usadas: se avisa (no se oculta).
     let ids: Vec<i64> = envases.iter().map(|e| e.id).collect();
     for texto in alertas_sobre_cajas(bd, &ids)? {
-        avisos.push(Aviso { codigo: CodigoAviso::RepartoAviso, texto });
+        avisos.push(Aviso {
+            codigo: CodigoAviso::RepartoAviso,
+            texto,
+        });
     }
 
     let total = lineas.iter().map(|l| a_cuartos(l.unidades)).sum::<f64>() / 4.0;
@@ -959,13 +1157,20 @@ pub fn cargar_instantanea(ctx: &dyn Contexto, prep: &R) -> ResultadoSpd<Cargado>
             ItemLeyenda {
                 tratamiento_id: t.id,
                 cn: env.map(|e| e.cn.clone()),
-                nombre: if t.nombre.is_empty() { format!("Tratamiento {}", t.id) } else { t.nombre.clone() },
+                nombre: if t.nombre.is_empty() {
+                    format!("Tratamiento {}", t.id)
+                } else {
+                    t.nombre.clone()
+                },
                 principio_activo: t.principio_activo.clone(),
                 descripcion: env.and_then(|e| e.descripcion.clone()),
             }
         })
         .collect();
-    let paciente_ev = PacienteDeEvaluacion { id: js_num(campo(&paciente, "id")) as i64, nombre_completo: nombre_completo(&paciente) };
+    let paciente_ev = PacienteDeEvaluacion {
+        id: js_num(campo(&paciente, "id")) as i64,
+        nombre_completo: nombre_completo(&paciente),
+    };
     let leyenda = construir_leyenda(items);
     let alveolos = construir_alveolos(&res.mapas, &res.tomas, &res.lineas_reparto);
     Ok(Cargado {
@@ -973,7 +1178,16 @@ pub fn cargar_instantanea(ctx: &dyn Contexto, prep: &R) -> ResultadoSpd<Cargado>
         leyenda,
         alveolos,
         paciente: paciente_ev,
-        aux: Aux { paciente, farmacia, momentos, trats, envases, aparte_textos, ajustes, entrada: None },
+        aux: Aux {
+            paciente,
+            farmacia,
+            momentos,
+            trats,
+            envases,
+            aparte_textos,
+            ajustes,
+            entrada: None,
+        },
     })
 }
 

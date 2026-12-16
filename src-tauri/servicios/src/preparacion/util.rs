@@ -28,7 +28,7 @@ pub fn campo<'a>(r: &'a R, k: &str) -> &'a Value {
 /// Lee todas las filas de `sql` como mapas (`db.all`). Un BLOB se lee como `null` (aquí no se usan).
 pub fn todas<P: Params>(bd: &Bd, sql: &str, p: P) -> ResultadoSpd<Vec<R>> {
     let mut st = bd.prepare(sql)?;
-    let nombres: Vec<String> = st.column_names().into_iter().map(|s| s.to_string()).collect();
+    let nombres: Vec<String> = st.column_names().map(|s| s.to_string()).collect();
     let mut filas = st.query(p)?;
     let mut out = Vec::new();
     while let Some(f) = filas.next()? {
@@ -307,12 +307,11 @@ pub fn leer_ajustes_prep(bd: &Bd) -> ResultadoSpd<AjustesPrep> {
             _ => 14.0,
         },
     };
-    let ext = como_bool(ajuste(&filas, "validez_extendida_permitida").as_deref()).unwrap_or_else(
-        || {
+    let ext =
+        como_bool(ajuste(&filas, "validez_extendida_permitida").as_deref()).unwrap_or_else(|| {
             far.as_ref()
                 .is_some_and(|f| js_num(campo(f, "validez_extendida_permitida")) == 1.0)
-        },
-    );
+        });
     let mut disp = spd_dominio::disposicion_blister::OpcionesDisposicionParcial::default();
     match ajuste(&filas, "inicioDia").as_deref() {
         Some("convencional") => disp.inicio_dia = Some(InicioDia::Convencional),
@@ -351,7 +350,9 @@ pub fn exigir_consentimientos(bd: &Bd) -> ResultadoSpd<bool> {
     Ok(match v {
         None => true,
         Some(f) => !matches!(
-            trim_js(&js_texto(campo(&f, "valor"))).to_lowercase().as_str(),
+            trim_js(&js_texto(campo(&f, "valor")))
+                .to_lowercase()
+                .as_str(),
             "0" | "false" | "no"
         ),
     })
@@ -368,9 +369,7 @@ pub fn nombre_completo(p: &R) -> String {
 
 /// `textoONull`: texto recortado, o `None` si no es texto o queda vacío.
 pub fn texto_o_null(v: Option<&str>) -> Option<String> {
-    v.map(trim_js)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
+    v.map(trim_js).filter(|s| !s.is_empty()).map(str::to_string)
 }
 
 /// `textoONull` de un valor de la base.

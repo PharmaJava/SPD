@@ -3,17 +3,19 @@
 //! Los datos clínicos se insertan con SQL directo (como en el TS): no dependen de los demás servicios.
 
 mod p_ciclo;
-mod p_vistas;
-mod p_documentos;
 mod p_consentimientos;
 mod p_correcciones;
+mod p_documentos;
+mod p_vistas;
 
 use chrono::{DateTime, Utc};
 use rusqlite::params;
 use serde_json::Value;
 
 use crate::contexto_pruebas::{crear_contexto_pruebas, ContextoPruebas, FECHA_PRUEBAS};
-use crate::contrato::{CrearPreparacionParams, EvaluarPreparacionParams, PreparacionDto, RolUsuario};
+use crate::contrato::{
+    CrearPreparacionParams, EvaluarPreparacionParams, PreparacionDto, RolUsuario,
+};
 use crate::error::{ErrorSpd, ResultadoSpd};
 
 use super::ciclo;
@@ -64,7 +66,15 @@ pub fn uid(t: &ContextoPruebas, rol: RolUsuario) -> i64 {
     t.id_de(rol)
 }
 
-pub fn pauta(t: &ContextoPruebas, tratamiento_id: i64, dosis: &[(i64, f64)], version: i64, desde: &str, patron: &str, dias_semana: Option<&str>) -> i64 {
+pub fn pauta(
+    t: &ContextoPruebas,
+    tratamiento_id: i64,
+    dosis: &[(i64, f64)],
+    version: i64,
+    desde: &str,
+    patron: &str,
+    dias_semana: Option<&str>,
+) -> i64 {
     let id = t
         .bd
         .run(
@@ -74,7 +84,11 @@ pub fn pauta(t: &ContextoPruebas, tratamiento_id: i64, dosis: &[(i64, f64)], ver
         .unwrap()
         .ultimo_id;
     for (m, u) in dosis {
-        t.bd.run("INSERT INTO pauta_dosis(pauta_version_id, momento_id, unidades) VALUES (?,?,?)", params![id, m, u]).unwrap();
+        t.bd.run(
+            "INSERT INTO pauta_dosis(pauta_version_id, momento_id, unidades) VALUES (?,?,?)",
+            params![id, m, u],
+        )
+        .unwrap();
     }
     id
 }
@@ -83,7 +97,14 @@ pub fn pauta_simple(t: &ContextoPruebas, tratamiento_id: i64, dosis: &[(i64, f64
     pauta(t, tratamiento_id, dosis, 1, "2026-01-01", "diario", None)
 }
 
-pub fn envase(t: &ContextoPruebas, cn: &str, tratamiento_id: Option<i64>, lote: &str, caducidad: &str, unidades: f64) -> i64 {
+pub fn envase(
+    t: &ContextoPruebas,
+    cn: &str,
+    tratamiento_id: Option<i64>,
+    lote: &str,
+    caducidad: &str,
+    unidades: f64,
+) -> i64 {
     t.bd
         .run(
             "INSERT INTO envase(paciente_id, tratamiento_id, cn, lote, caducidad, origen_lectura, unidades_inicio, unidades_restantes, recibido_por) VALUES (1,?,?,?,?, 'manual', ?, ?, ?)",
@@ -96,9 +117,12 @@ pub fn envase(t: &ContextoPruebas, cn: &str, tratamiento_id: Option<i64>, lote: 
 pub fn firmar(t: &ContextoPruebas) {
     ok(documentos::sembrar_plantillas(t));
     for codigo in ["consentimiento_spd", "info_rgpd"] {
-        let pid: i64 = t
-            .bd
-            .query_row("SELECT id FROM plantilla_documento WHERE codigo = ? AND vigente = 1", [codigo], |r| r.get(0))
+        let pid: i64 =
+            t.bd.query_row(
+                "SELECT id FROM plantilla_documento WHERE codigo = ? AND vigente = 1",
+                [codigo],
+                |r| r.get(0),
+            )
             .unwrap();
         t.bd.run(
             "INSERT INTO documento_firmado(id_publico, paciente_id, plantilla_id, firmante, firmante_calidad, firmado_en, texto_impreso, hash_texto, registrado_por)
@@ -139,7 +163,9 @@ pub fn usar(t: &ContextoPruebas, rol: RolUsuario) {
 }
 
 pub fn mover_reloj(t: &ContextoPruebas, iso: &str) {
-    *t.reloj.borrow_mut() = DateTime::parse_from_rfc3339(iso).unwrap().with_timezone(&Utc);
+    *t.reloj.borrow_mut() = DateTime::parse_from_rfc3339(iso)
+        .unwrap()
+        .with_timezone(&Utc);
 }
 
 pub fn prep(t: &ContextoPruebas) -> PreparacionDto {
@@ -161,11 +187,17 @@ pub fn validada(t: &ContextoPruebas) -> PreparacionDto {
 }
 
 pub fn restantes(t: &ContextoPruebas, id: i64) -> (f64, String) {
-    t.bd.query_row("SELECT unidades_restantes, estado FROM envase WHERE id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?))).unwrap()
+    t.bd.query_row(
+        "SELECT unidades_restantes, estado FROM envase WHERE id = ?",
+        [id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )
+    .unwrap()
 }
 
 pub fn cuenta(t: &ContextoPruebas, tabla: &str) -> i64 {
-    t.bd.query_row(&format!("SELECT count(*) FROM {tabla}"), [], |r| r.get(0)).unwrap()
+    t.bd.query_row(&format!("SELECT count(*) FROM {tabla}"), [], |r| r.get(0))
+        .unwrap()
 }
 
 /// La evaluación como JSON (lo que recibe la interfaz).
@@ -174,9 +206,19 @@ pub fn json<T: serde::Serialize>(x: &T) -> Value {
 }
 
 pub fn codigos(v: &Value, campo: &str) -> Vec<String> {
-    v[campo].as_array().unwrap().iter().map(|b| b["codigo"].as_str().unwrap().to_string()).collect()
+    v[campo]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["codigo"].as_str().unwrap().to_string())
+        .collect()
 }
 
 pub fn textos(v: &Value, campo: &str) -> Vec<String> {
-    v[campo].as_array().unwrap().iter().map(|b| b["texto"].as_str().unwrap().to_string()).collect()
+    v[campo]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["texto"].as_str().unwrap().to_string())
+        .collect()
 }
