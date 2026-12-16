@@ -19,6 +19,7 @@ use spd_dominio::clave_recuperacion::{clave_desde_texto, texto_recuperacion, uri
 use zeroize::Zeroizing;
 
 use crate::bd::Bd;
+use crate::copias::ContenidoCopia;
 use crate::error::*;
 use crate::estado_local::*;
 use crate::fs_atomico::{escribir_atomico, ruta_temporal, sincronizar_carpeta};
@@ -30,6 +31,32 @@ pub const NOMBRE_BD: &str = "spd.db";
 pub const NOMBRE_BD_NUEVA: &str = "spd.db.nuevo";
 /// Envoltura de la clave nueva durante una rotación.
 pub const NOMBRE_LLAVE_NUEVA: &str = "spd.llave.nueva";
+/// Base de una copia abierta para restaurarla (fase 1).
+pub const NOMBRE_BD_RESTAURAR: &str = "spd.db.restaurar";
+
+/// Copia abierta y comprobada, lista para sustituir a los datos actuales (`prepararRestauracion` del TS). Al soltarla sin
+/// aplicar se cierra y se borra.
+pub struct Restauracion {
+    ruta: PathBuf,
+    bd: Option<Bd>,
+    /// La copia tenía otra clave de datos (anterior a un cambio de contraseña): se recifrará con la actual.
+    pub clave_distinta: bool,
+}
+
+impl Restauracion {
+    pub fn bd(&self) -> ResultadoSpd<&Bd> {
+        self.bd.as_ref().ok_or_else(ErrorSpd::bloqueado)
+    }
+}
+
+impl Drop for Restauracion {
+    fn drop(&mut self) {
+        if let Some(bd) = self.bd.take() {
+            let _ = bd.cerrar();
+            borrar_bd(&self.ruta);
+        }
+    }
+}
 
 /// Sello de auditoría de la base abierta (lo pone quien conoce la auditoría). `None` = la base aún no tiene auditoría.
 pub type FuncionSello = Box<dyn Fn(&Bd) -> ResultadoSpd<Option<Sello>> + Send + Sync>;
@@ -247,6 +274,7 @@ impl Almacen {
         if self.existe() {
             borrar_bd(&self.ruta(NOMBRE_BD_NUEVA));
         }
+        borrar_bd(&self.ruta(NOMBRE_BD_RESTAURAR));
     }
 
     fn desenvolver(&self, llave: &Llave, cred: Credencial) -> ResultadoSpd<ClaveDatos> {
@@ -592,6 +620,169 @@ impl Almacen {
             return Ok(());
         }
         self.actualizar_estado(false)
+    }
+
+    // ───────────────────────────── copias y restauración ─────────────────────────────
+
+    /// Lo que lleva una copia: `spd.db` tal cual (cifrado) y las envolturas de su clave. Abierto o no; nunca a mitad de
+    /// una transacción (la base en disco es la última confirmada).
+    pub fn instantanea(&self) -> ResultadoSpd<ContenidoCopia> {
+        if self.bd.as_ref().is_some_and(|b| b.en_transaccion()) {
+            return Err(ErrorSpd::new(
+                "No se puede copiar a mitad de una operación.",
+                COD_ERROR_INTERNO,
+            ));
+        }
+        let bd = fs::read(self.ruta_bd())?;
+        Ok(ContenidoCopia {
+            llave: leer_opcional(&self.ruta_llave())?,
+            llave_nueva: leer_opcional(&self.ruta(NOMBRE_LLAVE_NUEVA))?,
+            bd,
+        })
+    }
+
+    /// Fase 1 de restaurar: abre la copia en un fichero aparte con la contraseña de entonces (o el sistema, o la clave de
+    /// recuperación de entonces escrita en `contrasena_copia`), migrándola si es anterior. No toca los datos actuales.
+    pub fn preparar_restauracion(
+        &self,
+        copia: &ContenidoCopia,
+        contrasena_copia: &str,
+    ) -> ResultadoSpd<Restauracion> {
+        let actual = self.clave.as_ref().ok_or_else(ErrorSpd::bloqueado)?;
+        let tmp = self.ruta(NOMBRE_BD_RESTAURAR);
+        borrar_bd(&tmp);
+        escribir_atomico(&tmp, &copia.bd)?;
+        let r = self
+            .abrir_copia(&tmp, copia, contrasena_copia)
+            .and_then(|(bd, k)| {
+                // SQLCipher sólo autentica las páginas que lee: antes de usar la copia se leen TODAS.
+                let mal: Option<String> = bd
+                    .query_row("PRAGMA cipher_integrity_check", [], |f| f.get(0))
+                    .ok();
+                let integra: String = bd
+                    .query_row("PRAGMA integrity_check", [], |f| f.get(0))
+                    .unwrap_or_default();
+                if mal.is_some() || integra != "ok" {
+                    return Err(ErrorSpd::new(
+                        "La copia está dañada o ha sido modificada: no se puede restaurar.",
+                        COD_FICHERO,
+                    ));
+                }
+                Ok((bd, k))
+            });
+        match r {
+            Ok((bd, clave)) => Ok(Restauracion {
+                clave_distinta: !mismo(&clave, actual),
+                ruta: tmp,
+                bd: Some(bd),
+            }),
+            Err(e) => {
+                borrar_bd(&tmp);
+                Err(e)
+            }
+        }
+    }
+
+    fn abrir_copia(
+        &self,
+        tmp: &Path,
+        copia: &ContenidoCopia,
+        contrasena_copia: &str,
+    ) -> ResultadoSpd<(Bd, ClaveDatos)> {
+        let llaves: Vec<Llave> = [&copia.llave, &copia.llave_nueva]
+            .into_iter()
+            .filter_map(|b| b.as_ref().and_then(|b| Llave::leer(b).ok()))
+            .collect();
+        let mut error_envoltura: Option<ErrorSpd> = None;
+        let mut error_base: Option<ErrorSpd> = None;
+        for l in &llaves {
+            let k = match l {
+                Llave::Sistema { .. } => abrir_con_protector(l, self.protector()),
+                Llave::Contrasena { .. } => abrir_con_contrasena(l, contrasena_copia),
+            };
+            match k {
+                Ok(k) => match Bd::abrir(tmp, &k) {
+                    Ok(bd) => return Ok((bd, k)),
+                    Err(e) if e.codigo == COD_FICHERO => {
+                        error_base.get_or_insert(e);
+                    }
+                    Err(e) => return Err(e),
+                },
+                Err(e) => {
+                    error_envoltura.get_or_insert(e);
+                }
+            }
+        }
+        if let Some(e) = error_base {
+            return Err(e);
+        }
+        let e = error_envoltura.unwrap_or_else(|| {
+            ErrorSpd::new(
+                "La copia no trae su fichero de claves: hace falta su clave de recuperación.",
+                COD_CONTRASENA,
+            )
+        });
+        if e.codigo == COD_PROTECTOR && contrasena_copia.is_empty() {
+            let motivo = self.motivo_sistema_no_disponible();
+            return Err(ErrorSpd::new(
+                format!(
+                    "Esta copia se hizo sin contraseña de arranque y {}. Hace falta su clave de recuperación.",
+                    if motivo.is_empty() {
+                        "no se puede abrir con el almacén de claves de Windows".to_string()
+                    } else {
+                        motivo
+                    }
+                ),
+                "COPIA_SISTEMA_AJENA",
+            ));
+        }
+        if ![COD_CONTRASENA, COD_CLAVE_SISTEMA, COD_PROTECTOR].contains(&e.codigo.as_str()) {
+            return Err(e);
+        }
+        // Si no es la contraseña, se prueba como clave de recuperación (la de entonces).
+        let Ok(bytes) = clave_desde_texto(contrasena_copia).map(Zeroizing::new) else {
+            return Err(e);
+        };
+        let k = clave_desde_bytes(&bytes)?;
+        match Bd::abrir(tmp, &k) {
+            Ok(bd) => Ok((bd, k)),
+            Err(e2) if e2.codigo == COD_FICHERO => Err(e), // clave que no abre: «contraseña incorrecta»
+            Err(e2) => Err(e2),
+        }
+    }
+
+    /// Fase 2: sustituye la base actual por la de la copia, recifrada con la clave de datos ACTUAL (así la contraseña y la
+    /// clave de recuperación de hoy siguen valiendo). Si algo falla antes del renombrado, los datos actuales siguen.
+    pub fn aplicar_restauracion(&mut self, mut r: Restauracion) -> ResultadoSpd<()> {
+        let actual = clave_desde_bytes(&self.clave.as_ref().ok_or_else(ErrorSpd::bloqueado)?[..])?;
+        let bd = r.bd.take().ok_or_else(ErrorSpd::bloqueado)?;
+        if r.clave_distinta {
+            bd.rekey(&actual)?;
+        }
+        bd.cerrar()?;
+        if let Some(vieja) = self.bd.take() {
+            let _ = vieja.cerrar();
+        }
+        let renombrado = fs::rename(&r.ruta, self.ruta_bd());
+        sincronizar_carpeta(&self.ruta_bd());
+        let bd = Bd::abrir(&self.ruta_bd(), &actual);
+        match (renombrado, bd) {
+            (Ok(()), Ok(bd)) => {
+                self.instalar(bd, actual);
+                Ok(())
+            }
+            (renombrado, bd) => {
+                // Se vuelve a dejar abierta la base que haya en su sitio (la actual si no se llegó a renombrar).
+                if let Ok(bd) = bd {
+                    self.instalar(bd, actual);
+                } else if let Ok(bd) = Bd::abrir(&self.ruta_bd(), &actual) {
+                    self.instalar(bd, actual);
+                }
+                Err(renombrado.err().map(ErrorSpd::from).unwrap_or_else(|| {
+                    ErrorSpd::new("No se pudo abrir la base restaurada.", COD_FICHERO)
+                }))
+            }
+        }
     }
 
     // ───────────────────────────── bloquear ─────────────────────────────

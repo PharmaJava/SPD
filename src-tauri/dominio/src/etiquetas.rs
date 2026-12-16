@@ -25,6 +25,10 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
+use crate::js::{
+    es_espacio_js, max_js, min_js, numero_js, rango_slice_js, round_js, texto_js, trim_js,
+    CLASE_ESPACIO_JS,
+};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -299,77 +303,6 @@ pub const TAM_PT_MAXIMO: f64 = 200.0;
 
 // ───────────────────────── semántica de JavaScript ─────────────────────────
 
-/// `Math.round` de JavaScript: redondea .5 hacia +∞ (Rust `round` lo aleja de cero).
-pub(crate) fn round_js(x: f64) -> f64 {
-    let f = x.floor();
-    if x - f >= 0.5 {
-        f + 1.0
-    } else {
-        f
-    }
-}
-
-/// `Math.max(a, b)` de JavaScript: NaN si cualquiera es NaN (Rust `f64::max` ignora el NaN).
-pub(crate) fn max_js(a: f64, b: f64) -> f64 {
-    if a.is_nan() || b.is_nan() {
-        f64::NAN
-    } else {
-        a.max(b)
-    }
-}
-
-/// `Math.min(a, b)` de JavaScript.
-pub(crate) fn min_js(a: f64, b: f64) -> f64 {
-    if a.is_nan() || b.is_nan() {
-        f64::NAN
-    } else {
-        a.min(b)
-    }
-}
-
-/// `String(n)` de JavaScript para un número.
-pub(crate) fn numero_js(x: f64) -> String {
-    if x.is_nan() {
-        return "NaN".to_string();
-    }
-    if x.is_infinite() {
-        return if x > 0.0 { "Infinity" } else { "-Infinity" }.to_string();
-    }
-    if x == 0.0 {
-        return "0".to_string();
-    }
-    let a = x.abs();
-    if (1e-6..1e21).contains(&a) {
-        return format!("{x}");
-    }
-    // Notación exponencial: «1.5e-7», «1e+21».
-    let e = format!("{x:e}");
-    match e.find('e') {
-        Some(i) if !e[i + 1..].starts_with('-') => format!("{}e+{}", &e[..i], &e[i + 1..]),
-        _ => e,
-    }
-}
-
-/// `String(v)` de JavaScript para un valor cualquiera (`None` = `undefined`).
-pub(crate) fn texto_js(v: Option<&Value>) -> String {
-    match v {
-        None => "undefined".to_string(),
-        Some(Value::Null) => "null".to_string(),
-        Some(Value::Bool(b)) => b.to_string(),
-        Some(Value::Number(n)) => numero_js(n.as_f64().unwrap_or(f64::NAN)),
-        Some(Value::String(s)) => s.clone(),
-        Some(Value::Array(a)) => a
-            .iter()
-            .map(|x| match x {
-                Value::Null => String::new(),
-                otro => texto_js(Some(otro)),
-            })
-            .collect::<Vec<_>>()
-            .join(","),
-        Some(Value::Object(_)) => "[object Object]".to_string(),
-    }
-}
-
 /// Número finito de un valor (`typeof v === 'number' && Number.isFinite(v)`).
 pub(crate) fn numero_de(v: Option<&Value>) -> Option<f64> {
     match v {
@@ -389,26 +322,6 @@ pub(crate) fn como_objeto(v: Option<&Value>) -> Option<&Map<String, Value>> {
         Some(Value::Object(m)) => Some(m),
         _ => None,
     }
-}
-
-/// Espacio en blanco de JavaScript (`\s` y `String.prototype.trim`).
-pub(crate) fn es_espacio_js(c: char) -> bool {
-    matches!(
-        c,
-        '\t' | '\n' | '\u{0B}' | '\u{0C}' | '\r' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'
-            ..='\u{200A}'
-                | '\u{2028}'
-                | '\u{2029}'
-                | '\u{202F}'
-                | '\u{205F}'
-                | '\u{3000}'
-                | '\u{FEFF}'
-    )
-}
-
-/// `String.prototype.trim` de JavaScript.
-pub(crate) fn trim_js(t: &str) -> &str {
-    t.trim_matches(es_espacio_js)
 }
 
 // ───────────────────────── utilidades ─────────────────────────
@@ -446,12 +359,9 @@ pub fn escapar_html(t: &str) -> String {
         .replace('\'', "&#39;")
 }
 
-/// `\s` de JavaScript dentro de una clase de expresión regular.
-const ESPACIO_RE: &str = r"[\t\n\x0B\x0C\r \u{A0}\u{1680}\u{2000}-\u{200A}\u{2028}\u{2029}\u{202F}\u{205F}\u{3000}\u{FEFF}]";
-
 static RE_VAR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(
-        r"\{{\{{{ESPACIO_RE}*([^{{}}]*?){ESPACIO_RE}*\}}\}}"
+        r"\{{\{{{CLASE_ESPACIO_JS}*([^{{}}]*?){CLASE_ESPACIO_JS}*\}}\}}"
     ))
     .expect("regex var")
 });
@@ -637,6 +547,30 @@ pub fn ajustar_texto(
 /// Una fila por medicamento y toma. Los lotes múltiples de un mismo
 /// medicamento (misma toma o distinta) son entradas distintas y se listan
 /// TODOS; no se fusionan ni se omite ninguno.
+/// Unidades que lleva la etiqueta: suma de las filas de la tabla de tomas (las unidades no válidas cuentan 0).
+/// Es lo que se compara con las `unidadesEsperadas` de la pauta. Única copia de esta cuenta.
+pub fn unidades_en_tomas(tomas: &[TomaEntrada]) -> f64 {
+    filas_tabla_tomas(tomas)
+        .iter()
+        .map(|f| {
+            if unidades_validas(f.unidades) {
+                f.unidades
+            } else {
+                0.0
+            }
+        })
+        .fold(0.0, |s, u| s + u)
+}
+
+/// `unidades_en_tomas` a partir de los `datos` JSON de una etiqueta (campo `tomas`). `None` si las tomas no
+/// tienen el formato esperado.
+pub fn unidades_en_datos(datos: &Value) -> Option<f64> {
+    match datos.get("tomas") {
+        Some(Value::Array(a)) => tomas_de_valor(a).ok().map(|t| unidades_en_tomas(&t)),
+        _ => Some(0.0),
+    }
+}
+
 pub fn filas_tabla_tomas(tomas: &[TomaEntrada]) -> Vec<FilaTomas> {
     let mut filas = Vec::new();
     for t in tomas {
@@ -1496,32 +1430,6 @@ pub fn plantilla_doc07_resumible() -> Plantilla {
 
 // ───────────────────────── plancha ─────────────────────────
 
-/// `Array.prototype.slice(inicio)`/`slice(inicio, fin)` de JavaScript sobre una longitud (índices truncados,
-/// negativos desde el final). Devuelve el rango resultante.
-pub(crate) fn rango_slice_js(
-    largo: usize,
-    inicio: f64,
-    fin: Option<f64>,
-) -> std::ops::Range<usize> {
-    let n = largo as f64;
-    let norm = |v: f64| -> usize {
-        let v = if v.is_nan() { 0.0 } else { v.trunc() };
-        let r = if v < 0.0 {
-            max_js(n + v, 0.0)
-        } else {
-            min_js(v, n)
-        };
-        r as usize
-    };
-    let a = norm(inicio);
-    let b = fin.map(norm).unwrap_or(largo);
-    if b <= a {
-        a..a
-    } else {
-        a..b
-    }
-}
-
 /// Huecos libres de la PRIMERA hoja, por filas, respetando primera_libre
 /// (1-based). Con `todas = true` devuelve los de una hoja completa.
 /// fila y columna son 1-based; coordenadas en mm redondeadas a 0.01.
@@ -1773,16 +1681,7 @@ fn render_fragmento(def: &Plantilla, datos: &Value) -> Result<Fragmento, String>
             }
             Some(esp) => {
                 let tomas = tomas_datos.clone()?;
-                let reales: f64 = filas_tabla_tomas(&tomas)
-                    .iter()
-                    .map(|f| {
-                        if unidades_validas(f.unidades) {
-                            f.unidades
-                        } else {
-                            0.0
-                        }
-                    })
-                    .fold(0.0, |s, u| s + u);
+                let reales = unidades_en_tomas(&tomas);
                 if (reales - esp).abs() > 1e-6 {
                     bloqueado = true;
                     problemas.push(format!(
@@ -1798,6 +1697,16 @@ fn render_fragmento(def: &Plantilla, datos: &Value) -> Result<Fragmento, String>
                 }
             }
         }
+    } else if hay_bloque_tomas {
+        // Añadido en la migración (seguridad del paciente, regla 1: ante la duda, bloquea). En el TS, sin
+        // `unidadesEsperadas` la etiqueta se daba por imprimible sin comprobar que llevara todas las tomas: una
+        // etiqueta a la que le faltaban unidades podía imprimirse. Ahora, si hay bloque de tomas y no llega lo
+        // que espera la pauta, no se puede comprobar y la etiqueta NO es imprimible.
+        bloqueado = true;
+        problemas.push(
+            "no se sabe cuántas unidades espera la pauta: no se puede comprobar que la etiqueta lleve todas las tomas"
+                .into(),
+        );
     }
     for f in &faltan {
         problemas.push(format!("falta el dato «{f}»"));

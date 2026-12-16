@@ -3,16 +3,21 @@
 
 pub mod almacen;
 pub mod bd;
+pub mod clinica;
 pub mod contexto;
 #[cfg(any(test, feature = "pruebas"))]
 pub mod contexto_pruebas;
 pub mod contrasena;
 pub mod contrato;
+pub mod copias;
 pub mod error;
 pub mod estado_local;
 pub mod fs_atomico;
 pub mod llave;
+pub mod plantillas;
+pub mod preparacion;
 pub mod protector;
+pub mod sistema;
 
 #[cfg(test)]
 mod pruebas;
