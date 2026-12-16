@@ -13,6 +13,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
+use crate::js::ultimo_dia_mes_js;
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 
@@ -72,74 +73,7 @@ pub struct OpcionesGS1 {
     pub hoy: Option<NaiveDate>,
 }
 
-// ── Utilidades que reproducen la semántica de JS (las usan también los demás módulos de envases) ──────────
-
-/// Espacio en blanco según JS (`\s` y `String.prototype.trim`): WhiteSpace + LineTerminator.
-pub(crate) fn es_espacio_js(c: char) -> bool {
-    matches!(
-        c,
-        '\t' | '\n' | '\u{0B}' | '\u{0C}' | '\r' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'
-            ..='\u{200A}'
-                | '\u{2028}'
-                | '\u{2029}'
-                | '\u{202F}'
-                | '\u{205F}'
-                | '\u{3000}'
-                | '\u{FEFF}'
-    )
-}
-
-/// `String.prototype.trim` de JS (no es igual que `str::trim`: JS quita U+FEFF y no U+0085).
-pub(crate) fn trim_js(s: &str) -> &str {
-    s.trim_matches(es_espacio_js)
-}
-
-/// Último día del mes como `new Date(Date.UTC(anio, mes, 0)).getUTCDate()`. Ojo: `Date.UTC` lee los años
-/// 0‥99 como 1900‥1999 (rareza de JS que se reproduce tal cual).
-pub(crate) fn ultimo_dia_mes_js(anio: i64, mes: u32) -> u32 {
-    let a = if (0..=99).contains(&anio) {
-        anio + 1900
-    } else {
-        anio
-    };
-    let bisiesto = (a.rem_euclid(4) == 0 && a.rem_euclid(100) != 0) || a.rem_euclid(400) == 0;
-    match mes {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        _ => {
-            if bisiesto {
-                29
-            } else {
-                28
-            }
-        }
-    }
-}
-
-/// `String(x)` / `${x}` de un número de JS.
-pub(crate) fn numero_js(x: f64) -> String {
-    if x.is_nan() {
-        return "NaN".to_string();
-    }
-    if x.is_infinite() {
-        return if x > 0.0 { "Infinity" } else { "-Infinity" }.to_string();
-    }
-    if x == 0.0 {
-        return "0".to_string(); // también -0
-    }
-    let abs = x.abs();
-    if !(1e-6..1e21).contains(&abs) {
-        let e = format!("{x:e}");
-        if let Some((m, exp)) = e.split_once('e') {
-            if exp.starts_with('-') {
-                return format!("{m}e{exp}");
-            }
-            return format!("{m}e+{exp}");
-        }
-        return e;
-    }
-    format!("{x}")
-}
+// ── Utilidades ──────────
 
 fn solo_digitos_ascii(s: &str) -> bool {
     !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())

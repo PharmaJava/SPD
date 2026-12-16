@@ -21,7 +21,8 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::gs1::{normalizar_cn, trim_js};
+use crate::gs1::normalizar_cn;
+use crate::js::trim_js;
 use crate::tipos::{Envase, EstadoEnvase};
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]

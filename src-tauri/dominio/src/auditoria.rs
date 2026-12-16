@@ -22,6 +22,7 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashMap};
 
+use crate::js::{cmp_utf16, dias_del_mes, numero_js};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
@@ -115,43 +116,6 @@ pub struct Diferencia {
 
 // ── Utilidades que reproducen JavaScript ─────────────────────────────────
 
-/// Comparación de cadenas como `<` y `Array.prototype.sort()` de JS: por unidades UTF-16, no por puntos de código.
-pub(crate) fn cmp_utf16(a: &str, b: &str) -> Ordering {
-    a.encode_utf16().cmp(b.encode_utf16())
-}
-
-/// `Number.prototype.toString()` / `JSON.stringify(numero)` de JS para un número finito.
-pub(crate) fn numero_js(x: f64) -> String {
-    if x == 0.0 {
-        return "0".to_string(); // también -0
-    }
-    if x < 0.0 {
-        return format!("-{}", numero_js(-x));
-    }
-    // `{:e}` de Rust da los dígitos MÁS CORTOS que reconstruyen el f64, igual que JS.
-    let e = format!("{x:e}");
-    let (mant, exp) = e.split_once('e').unwrap_or((e.as_str(), "0"));
-    let exp: i32 = exp.parse().unwrap_or(0);
-    let digitos: String = mant.chars().filter(|c| c.is_ascii_digit()).collect();
-    let k = digitos.len() as i32;
-    let n = exp + 1;
-    if k <= n && n <= 21 {
-        format!("{digitos}{}", "0".repeat((n - k) as usize))
-    } else if 0 < n && n <= 21 {
-        format!("{}.{}", &digitos[..n as usize], &digitos[n as usize..])
-    } else if -6 < n && n <= 0 {
-        format!("0.{}{digitos}", "0".repeat((-n) as usize))
-    } else {
-        let signo = if n - 1 < 0 { '-' } else { '+' };
-        let exp_abs = (n - 1).abs();
-        if k == 1 {
-            format!("{digitos}e{signo}{exp_abs}")
-        } else {
-            format!("{}.{}e{signo}{exp_abs}", &digitos[..1], &digitos[1..])
-        }
-    }
-}
-
 /// `JSON.stringify(cadena)` de JS.
 pub(crate) fn cadena_json(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
@@ -179,20 +143,6 @@ fn numero_de(n: &serde_json::Number) -> f64 {
 }
 
 const RE_MOMENTO_LONGITUD: usize = 24; // AAAA-MM-DDThh:mm:ss.mmmZ
-
-fn dias_del_mes(anio: i64, mes: u32) -> u32 {
-    match mes {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        _ => {
-            if (anio % 4 == 0 && anio % 100 != 0) || anio % 400 == 0 {
-                29
-            } else {
-                28
-            }
-        }
-    }
-}
 
 /// Formato ISO con milisegundos Y fecha real (rechaza «2026-13-01» y «2026-02-31»).
 /// Equivale a `/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/` + ida y vuelta por `Date`.

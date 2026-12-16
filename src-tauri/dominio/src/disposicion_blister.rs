@@ -24,7 +24,7 @@
 //! es el mismo; sólo cambia el texto, por la regla 7 de CLAUDE.md). A diferencia de calendario-pauta,
 //! los años 0000-0099 SÍ son válidos (el parseo ISO no los desplaza).
 
-use crate::calendario_pauta::partes_fecha;
+use crate::js::{iso_fecha_js, partes_fecha_ascii};
 use crate::tipos::MomentoToma;
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
@@ -129,19 +129,19 @@ fn epoca() -> NaiveDate {
 
 /// `esFecha` del TS. Mes o día fuera de rango → no es fecha (el TS lanzaba el texto inglés de V8).
 fn es_fecha(s: &str) -> Result<bool, String> {
-    let Some((a, m, d)) = partes_fecha(s) else {
+    let Some((a, m, d)) = partes_fecha_ascii(s) else {
         return Ok(false);
     };
     if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
         return Ok(false);
     }
-    Ok(NaiveDate::from_ymd_opt(a, m, d).is_some())
+    Ok(NaiveDate::from_ymd_opt(a as i32, m, d).is_some())
 }
 
 /// Número de día de una fecha ya validada con `es_fecha`.
 fn a_dia(s: &str) -> i64 {
-    let (a, m, d) = partes_fecha(s).expect("fecha ya validada");
-    let f = NaiveDate::from_ymd_opt(a, m, d).expect("fecha ya validada");
+    let (a, m, d) = partes_fecha_ascii(s).expect("fecha ya validada");
+    let f = NaiveDate::from_ymd_opt(a as i32, m, d).expect("fecha ya validada");
     (f - epoca()).num_days()
 }
 
@@ -150,12 +150,8 @@ fn de_dia(n: i64) -> Result<String, String> {
         return Err("El periodo se sale del año 9999.".to_string());
     }
     let f = epoca() + chrono::Duration::days(n);
-    let (a, m, d) = (f.year(), f.month(), f.day());
-    Ok(if a < 0 {
-        format!("-{:06}-{m:02}-{d:02}", -a)
-    } else {
-        format!("{a:04}-{m:02}-{d:02}")
-    })
+    // Con n <= MAX_DIA el año nunca pasa de 9999.
+    Ok(iso_fecha_js(i64::from(f.year()), f.month(), f.day()))
 }
 
 /// 1 = lunes … 7 = domingo, de una fecha ya validada.

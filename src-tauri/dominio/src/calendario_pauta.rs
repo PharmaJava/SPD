@@ -18,6 +18,7 @@
 //!   - Las reglas de periodicidad (`modulo`) se calculan en `f64`, como en JS, para que un `cadaNDias`
 //!     enorme dé exactamente el mismo resultado.
 
+use crate::js::{iso_fecha_js, numero_js, partes_fecha_ascii, round_js};
 use crate::tipos::{PatronPauta, Pauta, TomaDia};
 use chrono::{Datelike, NaiveDate};
 
@@ -36,36 +37,14 @@ fn epoca() -> NaiveDate {
     NaiveDate::from_ymd_opt(1970, 1, 1).expect("1970-01-01 existe")
 }
 
-/// Lee `AAAA-MM-DD` con dígitos ASCII (el `\d` de JS sin bandera `u`). Devuelve (año, mes, día) sin validar.
-pub(crate) fn partes_fecha(fecha: &str) -> Option<(i32, u32, u32)> {
-    let b = fecha.as_bytes();
-    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
-        return None;
-    }
-    let digitos = |r: std::ops::Range<usize>| -> Option<u32> {
-        let mut v = 0u32;
-        for &c in &b[r] {
-            if !c.is_ascii_digit() {
-                return None;
-            }
-            v = v * 10 + u32::from(c - b'0');
-        }
-        Some(v)
-    };
-    let a = digitos(0..4)?;
-    let m = digitos(5..7)?;
-    let d = digitos(8..10)?;
-    Some((a as i32, m, d))
-}
-
 /// Número de día (desde 1970-01-01 UTC) o None si la fecha no es válida.
 fn numero_dia(fecha: &str) -> Option<i64> {
-    let (a, m, d) = partes_fecha(fecha)?;
+    let (a, m, d) = partes_fecha_ascii(fecha)?;
     // Date.UTC(0..99, …) es 1900..1999: la comprobación de vuelta del TS lo rechaza.
     if a < 100 {
         return None;
     }
-    let f = NaiveDate::from_ymd_opt(a, m, d)?;
+    let f = NaiveDate::from_ymd_opt(a as i32, m, d)?;
     Some((f - epoca()).num_days())
 }
 
@@ -76,14 +55,7 @@ fn exigir_dia(fecha: &str, que: &str) -> Result<i64, String> {
 /// Como `Date.prototype.toISOString().slice(0, 10)` para un número de día.
 fn iso_de_dia(n: i64) -> String {
     let f = epoca() + chrono::Duration::days(n);
-    let (a, m, d) = (f.year(), f.month(), f.day());
-    if a < 0 {
-        format!("-{:06}-{m:02}-{d:02}", -a)
-    } else if a > 9999 {
-        format!("+{a:06}-{m:02}-{d:02}")
-    } else {
-        format!("{a:04}-{m:02}-{d:02}")
-    }
+    iso_fecha_js(i64::from(f.year()), f.month(), f.day())
 }
 
 fn dia_iso(n: i64) -> Result<String, String> {
@@ -114,29 +86,6 @@ fn es_entero(x: f64) -> bool {
 
 fn es_entero_positivo(x: Option<f64>) -> bool {
     matches!(x, Some(v) if es_entero(v) && v >= 1.0)
-}
-
-/// `String(numero)` de JS para los números que acaban en un mensaje.
-fn num_js(x: f64) -> String {
-    if x.is_nan() {
-        return "NaN".to_string();
-    }
-    if x.is_infinite() {
-        return if x > 0.0 { "Infinity" } else { "-Infinity" }.to_string();
-    }
-    if x == 0.0 {
-        return "0".to_string();
-    }
-    let abs = x.abs();
-    if (1e-6..1e21).contains(&abs) {
-        format!("{x}")
-    } else {
-        let s = format!("{x:e}");
-        match s.split_once('e') {
-            Some((m, e)) if !e.starts_with('-') => format!("{m}e+{e}"),
-            _ => s,
-        }
-    }
 }
 
 fn ancla_de(pauta: &Pauta) -> Result<i64, String> {
@@ -332,8 +281,8 @@ pub fn validar_pauta(pauta: &Pauta) -> Vec<String> {
                 e.push(format!(
                     "unidades inválidas en el momento {}: {} por toma supera el máximo razonable ({}); ¿es un error al teclear?",
                     x.momento_id,
-                    num_js(x.unidades),
-                    num_js(MAX_UNIDADES_POR_TOMA)
+                    numero_js(x.unidades),
+                    numero_js(MAX_UNIDADES_POR_TOMA)
                 ));
             }
         }
@@ -366,21 +315,11 @@ pub fn avisos_pauta(pauta: &Pauta, nombre_principio_activo: Option<&str>) -> Vec
     a
 }
 
-/// `Math.round` de JS (los medios redondean hacia +∞).
-fn redondeo_js(x: f64) -> f64 {
-    let f = x.floor();
-    if x - f >= 0.5 {
-        f + 1.0
-    } else {
-        f
-    }
-}
-
 /// Suma de unidades del periodo (en cuartos, sin error de coma flotante).
 pub fn unidades_totales(pauta: &Pauta, desde: &str, hasta: &str) -> Result<f64, String> {
     let mut cuartos = 0.0;
     for t in tomas_del_periodo(pauta, desde, hasta)? {
-        cuartos += redondeo_js(t.unidades * 4.0);
+        cuartos += round_js(t.unidades * 4.0);
     }
     Ok(cuartos / 4.0)
 }
@@ -511,7 +450,7 @@ pub fn comprobar_continuidad_pauta(
             "La secuencia se rompe: la última toma de la versión anterior es el {} y la primera de la nueva el {} ({hueco} día(s)), pero la pauta exige al menos {} días entre tomas. Ajusta la fecha de inicio o la fecha ancla.",
             dia_iso(ultima)?,
             dia_iso(primera)?,
-            num_js(minimo)
+            numero_js(minimo)
         ));
     }
     let ultima_es_ciclo = pauta_ultima.is_some_and(|p| p.patron == PatronPauta::Ciclo);
@@ -524,7 +463,7 @@ pub fn comprobar_continuidad_pauta(
                     "El ciclo no respeta su descanso: entre la última toma anterior ({}) y la primera de la nueva ({}) hay {libres} día(s) libres y el descanso es de {}.",
                     dia_iso(ultima)?,
                     dia_iso(primera)?,
-                    num_js(ciclo_off)
+                    numero_js(ciclo_off)
                 ));
             }
             if libres == 0 {
@@ -549,7 +488,7 @@ pub fn comprobar_continuidad_pauta(
                 if (corrida as f64) > ciclo_on {
                     e.push(format!(
                         "El ciclo no respeta sus días de toma: con el cambio habría {corrida} días seguidos de toma y el ciclo permite {}.",
-                        num_js(ciclo_on)
+                        numero_js(ciclo_on)
                     ));
                 }
             }

@@ -169,8 +169,45 @@ Pendiente para la capa de sistema: el hash del PIN (en el TS, scrypt) no está p
 | Un argumento con tipo JSON equivocado da ARGUMENTOS en vez del mensaje propio del servicio TS | La interfaz está tipada y no debería mandarlo nunca |
 | Las pruebas leen `metodos.ts` y `api.ts` y exigen las mismas listas de métodos, en el mismo orden | El contrato no puede desincronizarse sin que falle una prueba |
 
+### preparacion y utilidades JS (`js.rs`)
+
+| Decisión | Motivo |
+|---|---|
+| Una sola copia de las utilidades que imitan JS en `dominio/src/js.rs` | Cada módulo se había hecho la suya; comparadas sobre 600.000 números y todo Unicode coincidían, salvo el signo de −0 en `Math.round`/`max`/`min` y NaN/Infinity en `numero_js` de auditoría, ya corregidos |
+| **Pruebas añadidas**: una alergia sin confirmar bloquea la validación; una descripción física sin confirmar no se da por buena | Mutar esas dos reglas no hacía fallar ninguna prueba, ni en TS ni en Rust |
+| Entradas imposibles (rol o disposición desconocidos, tipos equivocados) se rechazan al deserializar | Las ramas ENTRADA_INVALIDA del TS no se alcanzan; el efecto (rechazo) es el mismo |
+
+Pendientes de seguridad heredados del TS (copiados tal cual; para revisar):
+- ~~Se puede imprimir una etiqueta a la que le faltan unidades~~ → **corregido** (ver abajo).
+- Un consentimiento `{completo: true}` sin más campos cuenta como válido.
+- Si no llegan los medicamentos, la descripción física no se comprueba.
+- El bloqueo CAJA_CADUCA_EN_PERIODO no se alcanza nunca (el reparto ya evita esas cajas): es una segunda barrera.
+
+### Corrección: etiqueta a la que le faltan unidades
+
+| Decisión | Motivo |
+|---|---|
+| Si la plantilla tiene bloque de tomas y no llegan las `unidadesEsperadas` de la pauta, la etiqueta **no es imprimible** («no se puede comprobar que la etiqueta lleve todas las tomas») | En el TS, sin ese dato se daba por imprimible sin comprobar nada: una etiqueta con tomas ausentes podía imprimirse. Regla 1: ante la duda, bloquea. El servicio de producción ya lo pasaba; ahora olvidarlo bloquea en vez de dejar pasar |
+| Una sola cuenta de las unidades de la etiqueta: `etiquetas::unidades_en_tomas` (y `unidades_en_datos`) | La usan la comprobación y las pruebas; no hay dos copias |
+| Pruebas: la `todo` del TS («la etiqueta debería rechazarse si lleva menos unidades que la pauta») ya pasa; la prueba `BRECHA` que fijaba lo contrario exige ahora el bloqueo; la «retrocompatible» exige que sin lo esperado no sea imprimible | Comprobado con mutaciones: sin la regla nueva falla 1 prueba; sin la comparación con la pauta fallan 7 |
+| El servicio `vistaEtiqueta` (en Rust) debe pasar siempre `unidadesEsperadas`, como hacía el TS | Si no lo pasa, ahora la etiqueta sale no imprimible y se ve enseguida |
+
 ## Pendiente (no se resuelve en el dominio)
 
 - **Borrar la última entrada de la auditoría no se detecta** (limitación que ya tenía el TS y que fija una de sus
   pruebas): la cadena no ancla su último hash fuera de sí misma. Se resolverá en `spd-servicios` guardando el
   último hash fuera de la base (junto al estado local) y comprobándolo al abrir.
+
+## Servicios de sistema (26 métodos, integrados)
+
+- PIN con Argon2id (`argon2id$19$m$t$p$sal$hash`, NFKC) en vez de scrypt: misma familia de derivación que la llave; la política (5 fallos → 30 s, limitador que sobrevive al bloqueo, comparación en tiempo constante) es la del TS.
+- `verificarAuditoria` compara también con el sello firmado de `spd.estado`: así se detecta borrar o sustituir la última entrada, que en el TS pasaba sin aviso.
+- Copias: un solo fichero `spd-AAAAMMDD-HHMMSS.datos` (cabecera `SPDCOPIA` + llaves de entonces + base cifrada) y su ficha `.json` sin datos de pacientes; se abre con la contraseña o la clave de recuperación de entonces y se recifra con la actual al restaurar.
+- Antes de restaurar se pasan `PRAGMA cipher_integrity_check` e `integrity_check`: SQLCipher sólo autentica las páginas que lee.
+- Carpeta de copias por defecto `ruta_datos/copias`; `desbloquearConCopia` ya no tiene `.bak` que usar.
+
+Pendiente de revisar (copiado del TS o efecto del port):
+- Sin PIN y sin «pedir usuario al arrancar» entra el usuario predeterminado sin credencial.
+- En modo sin contraseña basta ser titular para restaurar; la confirmación la pide sólo la interfaz.
+- `guardarAjustes` con `lector: null` se acepta (el TS lo rechazaba) y el lector guardado pierde claves desconocidas.
+- Faltan por traducir `endurecimiento.test.ts`, `correcciones-funcionales.test.ts` y unas 9 pruebas de `sistema.test.ts`.

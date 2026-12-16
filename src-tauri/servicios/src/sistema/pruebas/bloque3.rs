@@ -1,0 +1,461 @@
+//! Bloque 3: farmacia, ajustes y momentos (sistema.test.ts).
+
+use super::bloque2::nuevo;
+use super::*;
+use serde_json::json;
+use spd_dominio::etiquetas_hoja::config_impresion_por_defecto;
+
+/// `entrarComo`: crea un usuario con ese rol y entra con él.
+pub fn entrar_como(e: &mut Entorno, rol: RolUsuario) {
+    if rol == RolUsuario::Titular {
+        return;
+    }
+    let u = e
+        .s()
+        .crear_usuario(&nuevo(
+            &format!("Pruebas {}", rol.como_str()),
+            "PR",
+            rol,
+            "9999",
+        ))
+        .unwrap()
+        .usuario;
+    e.s().iniciar_sesion(u.id as f64, Some("9999")).unwrap();
+}
+
+/// Ajustes parciales desde JSON (como los manda la interfaz).
+pub fn aj(v: serde_json::Value) -> AjustesParciales {
+    serde_json::from_value(v).unwrap()
+}
+
+fn ultima_de(e: &mut Entorno, entidad: &str) -> EntradaAuditoriaDto {
+    e.s()
+        .listar_auditoria(&FiltroAuditoria {
+            entidad: Some(entidad.into()),
+            ..Default::default()
+        })
+        .unwrap()
+        .remove(0)
+}
+
+#[test]
+fn farmacia_ida_y_vuelta_solo_titular_con_validacion_y_auditoria() {
+    let mut e = con_primer_uso();
+    let mut nueva = primer_uso().farmacia;
+    nueva.nif = Some("B12345678".into());
+    nueva.telefono = Some("945 000 000".into());
+    nueva.email = Some("info@luz.example".into());
+    let g = e.s().guardar_farmacia(&nueva).unwrap();
+    assert_eq!(g.nif.as_deref(), Some("B12345678"));
+    assert_eq!(g.direccion, None);
+    assert_eq!(
+        e.s().obtener_farmacia().unwrap().email.as_deref(),
+        Some("info@luz.example")
+    );
+    let mut mala = nueva.clone();
+    mala.nombre = " ".into();
+    mal(e.s().guardar_farmacia(&mala), "FARMACIA_INVALIDA");
+    let mut mala = nueva.clone();
+    mala.email = Some("no-es-un-correo".into());
+    mal(e.s().guardar_farmacia(&mala), "FARMACIA_INVALIDA");
+    let r = ultima_de(&mut e, "farmacia").resumen;
+    assert!(
+        r.starts_with("modificar farmacia #1: ") && r.contains("nif: null → B12345678"),
+        "{r}"
+    );
+    entrar_como(&mut e, RolUsuario::Tecnico);
+    mal(e.s().guardar_farmacia(&nueva), "SIN_PERMISO");
+}
+
+#[test]
+fn ajustes_por_defecto() {
+    let mut e = con_primer_uso();
+    let a = e.s().leer_ajustes().unwrap();
+    assert_eq!(
+        serde_json::to_value(&a).unwrap(),
+        json!({
+            "diasValidezSpd": 14, "validezExtendidaPermitida": false, "exigirConsentimientos": true,
+            "conservacionAniosTrasBaja": 2, "bloqueoMinutos": 5, "inicioDia": "convencional", "rotar180": false,
+            "sentidoTomas": "izquierda_derecha", "posicionInicial": "izquierda", "lector": {"modo": "teclado", "separadorGs": ""},
+            "impresoraEtiquetas": null, "impresoraDocumentos": null,
+            "impresionEtiquetas": serde_json::to_value(config_impresion_por_defecto()).unwrap(),
+            "carpetaCopias": null, "pedirPin": true, "pedirUsuarioAlArrancar": true, "usuarioPredeterminadoId": null,
+        })
+    );
+}
+
+#[test]
+fn exigir_consentimientos_solo_titular_con_motivo_y_auditado() {
+    let mut e = con_primer_uso();
+    assert!(e.s().leer_ajustes().unwrap().exigir_consentimientos);
+    // `'no'` como booleano no llega: lo rechaza la lectura del argumento (ARGUMENTOS).
+    assert!(
+        serde_json::from_value::<AjustesParciales>(json!({"exigirConsentimientos": "no"})).is_err()
+    );
+    mal(
+        e.s()
+            .guardar_ajustes(&aj(json!({"exigirConsentimientos": false}))),
+        "MOTIVO_OBLIGATORIO",
+    );
+    mal(
+        e.s()
+            .guardar_ajustes(&aj(json!({"exigirConsentimientos": false, "motivo": "no"}))),
+        "MOTIVO_OBLIGATORIO",
+    );
+    assert!(
+        e.s().leer_ajustes().unwrap().exigir_consentimientos,
+        "sin motivo no cambia"
+    );
+    let a = e
+        .s()
+        .guardar_ajustes(&aj(json!({"exigirConsentimientos": false, "motivo": "Los consentimientos los gestiona la residencia"})))
+        .unwrap();
+    assert!(!a.exigir_consentimientos);
+    let l = ultima_de(&mut e, "ajustes");
+    assert_eq!(
+        l.motivo.as_deref(),
+        Some("Los consentimientos los gestiona la residencia")
+    );
+    assert!(l.resumen.contains("exigirConsentimientos: true → false"));
+    mal(
+        e.s()
+            .guardar_ajustes(&aj(json!({"exigirConsentimientos": true}))),
+        "MOTIVO_OBLIGATORIO",
+    );
+    assert!(
+        !e.s()
+            .guardar_ajustes(&aj(json!({"bloqueoMinutos": 7})))
+            .unwrap()
+            .exigir_consentimientos
+    );
+    assert!(
+        e.s()
+            .guardar_ajustes(&aj(
+                json!({"exigirConsentimientos": true, "motivo": "Volvemos a exigirlos"})
+            ))
+            .unwrap()
+            .exigir_consentimientos
+    );
+    entrar_como(&mut e, RolUsuario::Farmaceutico);
+    mal(
+        e.s().guardar_ajustes(&aj(
+            json!({"exigirConsentimientos": false, "motivo": "Lo hago yo mismo"}),
+        )),
+        "SIN_PERMISO",
+    );
+    assert!(e.s().leer_ajustes().unwrap().exigir_consentimientos);
+    e.reabrir();
+    e.s().desbloqueo(PASS).unwrap();
+    assert!(e.s().leer_ajustes().unwrap().exigir_consentimientos);
+}
+
+#[test]
+fn ajustes_rangos_y_tipos() {
+    let mut e = con_primer_uso();
+    for v in [
+        json!({"diasValidezSpd": 0}),
+        json!({"diasValidezSpd": 31}),
+        json!({"diasValidezSpd": 7.5}),
+        json!({"bloqueoMinutos": -1}),
+        json!({"bloqueoMinutos": 241}),
+        json!({"conservacionAniosTrasBaja": 0}),
+        json!({"conservacionAniosTrasBaja": 51}),
+        json!({"lector": {"modo": "usb", "separadorGs": ""}}),
+        json!({"lector": {"modo": "serie", "separadorGs": "", "baudios": 5}}),
+        json!({"lector": {"modo": "serie", "separadorGs": "demasiado-largo"}}),
+    ] {
+        mal(e.s().guardar_ajustes(&aj(v.clone())), "AJUSTE_INVALIDO");
+    }
+    // Tipos y valores de enumeración equivocados no llegan: los rechaza la lectura del argumento.
+    for v in [
+        json!({"diasValidezSpd": "14"}),
+        json!({"inicioDia": "otro"}),
+        json!({"sentidoTomas": "arriba"}),
+        json!({"posicionInicial": "centro"}),
+        json!({"rotar180": "si"}),
+    ] {
+        assert!(serde_json::from_value::<AjustesParciales>(v).is_err());
+    }
+    let antes = e.s().leer_ajustes().unwrap();
+    let carpeta = e.ruta.display().to_string();
+    let ok1 = e
+        .s()
+        .guardar_ajustes(&aj(json!({
+            "diasValidezSpd": 7, "bloqueoMinutos": 10, "conservacionAniosTrasBaja": 5, "inicioDia": "cronologico", "rotar180": true,
+            "sentidoTomas": "derecha_izquierda", "posicionInicial": "derecha",
+            "lector": {"modo": "serie", "separadorGs": "|", "puerto": "COM3", "baudios": 9600},
+            "impresoraEtiquetas": "Zebra ZD", "carpetaCopias": carpeta,
+        })))
+        .unwrap();
+    assert_eq!(ok1.dias_validez_spd, 7.0);
+    assert!(ok1.rotar180);
+    assert_eq!(
+        serde_json::to_value(&ok1.lector).unwrap(),
+        json!({"modo": "serie", "separadorGs": "|", "puerto": "COM3", "baudios": 9600})
+    );
+    assert_ne!(ok1, antes);
+    let parcial = e
+        .s()
+        .guardar_ajustes(&aj(json!({"bloqueoMinutos": 15})))
+        .unwrap();
+    assert_eq!(parcial.bloqueo_minutos, 15.0);
+    assert_eq!(parcial.impresora_etiquetas.as_deref(), Some("Zebra ZD"));
+    assert_eq!(parcial.dias_validez_spd, 7.0);
+    assert_eq!(
+        e.s()
+            .guardar_ajustes(&aj(json!({"impresoraEtiquetas": null})))
+            .unwrap()
+            .impresora_etiquetas,
+        None
+    );
+    assert_eq!(
+        e.s()
+            .guardar_ajustes(&aj(json!({"carpetaCopias": ""})))
+            .unwrap()
+            .carpeta_copias,
+        None
+    );
+    assert_eq!(
+        e.s()
+            .guardar_ajustes(&aj(json!({"bloqueoMinutos": 0})))
+            .unwrap()
+            .bloqueo_minutos,
+        0.0
+    );
+    assert_eq!(
+        e.s()
+            .guardar_ajustes(&aj(json!({"bloqueoMinutos": 240})))
+            .unwrap()
+            .bloqueo_minutos,
+        240.0
+    );
+}
+
+#[test]
+fn ajustes_persisten_tras_cerrar_y_reabrir() {
+    let mut e = con_primer_uso();
+    e.s()
+        .guardar_ajustes(&aj(json!({"diasValidezSpd": 10, "bloqueoMinutos": 20, "lector": {"modo": "serie", "separadorGs": "#"}})))
+        .unwrap();
+    e.reabrir();
+    e.s().desbloqueo(PASS).unwrap();
+    let a = e.s().leer_ajustes().unwrap();
+    assert_eq!((a.dias_validez_spd, a.bloqueo_minutos), (10.0, 20.0));
+    assert_eq!(
+        serde_json::to_value(&a.lector).unwrap(),
+        json!({"modo": "serie", "separadorGs": "#"})
+    );
+}
+
+#[test]
+fn validez_extendida_solo_titular_con_motivo_y_mas_de_14_exige_activarla() {
+    let mut e = con_primer_uso();
+    mal(
+        e.s().guardar_ajustes(&aj(json!({"diasValidezSpd": 21}))),
+        "VALIDEZ_NO_PERMITIDA",
+    );
+    mal(
+        e.s()
+            .guardar_ajustes(&aj(json!({"validezExtendidaPermitida": true}))),
+        "MOTIVO_OBLIGATORIO",
+    );
+    mal(
+        e.s().guardar_ajustes(&aj(
+            json!({"validezExtendidaPermitida": true, "motivo": "sí"}),
+        )),
+        "MOTIVO_OBLIGATORIO",
+    );
+    assert!(!e.s().leer_ajustes().unwrap().validez_extendida_permitida);
+    let a = e
+        .s()
+        .guardar_ajustes(&aj(json!({"validezExtendidaPermitida": true, "diasValidezSpd": 21, "motivo": "Residencia con dos entregas al mes"})))
+        .unwrap();
+    assert!(a.validez_extendida_permitida);
+    assert_eq!(a.dias_validez_spd, 21.0);
+    let fila: (i64, i64) = e
+        .s()
+        .bd()
+        .unwrap()
+        .query_row(
+            "SELECT dias_validez_spd, validez_extendida_permitida FROM farmacia WHERE id = 1",
+            [],
+            |f| Ok((f.get(0)?, f.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(fila, (21, 1));
+    let l = ultima_de(&mut e, "ajustes");
+    assert_eq!(
+        l.motivo.as_deref(),
+        Some("Residencia con dos entregas al mes")
+    );
+    assert!(l
+        .resumen
+        .contains("validezExtendidaPermitida: false → true"));
+    mal(
+        e.s()
+            .guardar_ajustes(&aj(json!({"validezExtendidaPermitida": false}))),
+        "VALIDEZ_NO_PERMITIDA",
+    );
+    e.s()
+        .guardar_ajustes(&aj(
+            json!({"validezExtendidaPermitida": false, "diasValidezSpd": 14}),
+        ))
+        .unwrap();
+}
+
+#[test]
+fn validez_extendida_farmaceutico_y_tecnico_no_el_farmaceutico_si_otros_ajustes() {
+    let mut e = con_primer_uso();
+    entrar_como(&mut e, RolUsuario::Farmaceutico);
+    mal(
+        e.s().guardar_ajustes(&aj(
+            json!({"validezExtendidaPermitida": true, "motivo": "porque sí, lo digo yo"}),
+        )),
+        "SIN_PERMISO",
+    );
+    assert_eq!(
+        e.s()
+            .guardar_ajustes(&aj(json!({"bloqueoMinutos": 8})))
+            .unwrap()
+            .bloqueo_minutos,
+        8.0
+    );
+    e.s().iniciar_sesion(1.0, Some(PIN)).unwrap();
+    entrar_como(&mut e, RolUsuario::Tecnico);
+    mal(
+        e.s().guardar_ajustes(&aj(json!({"bloqueoMinutos": 9}))),
+        "SIN_PERMISO",
+    );
+    assert_eq!(e.s().leer_ajustes().unwrap().bloqueo_minutos, 8.0);
+    e.s().cerrar_sesion().unwrap();
+    mal(
+        e.s().guardar_ajustes(&aj(json!({"bloqueoMinutos": 9}))),
+        "SIN_SESION",
+    );
+}
+
+#[test]
+fn guardar_ajustes_sin_cambios_no_ensucia_la_auditoria() {
+    let mut e = con_primer_uso();
+    let n = e.s().verificar_auditoria().unwrap().entradas;
+    e.s()
+        .guardar_ajustes(&aj(json!({"bloqueoMinutos": 5})))
+        .unwrap();
+    assert_eq!(e.s().verificar_auditoria().unwrap().entradas, n);
+}
+
+fn momento(id: Option<i64>, nombre: &str, hora: Option<&str>, orden: f64) -> MomentoEntrada {
+    MomentoEntrada {
+        id: id.map(|i| i as f64),
+        nombre: nombre.into(),
+        hora: hora.map(str::to_string),
+        orden,
+        activo: None,
+    }
+}
+
+#[test]
+fn momentos_editar_anadir_y_reordenar_los_que_faltan_y_no_se_usan_se_borran() {
+    let mut e = con_primer_uso();
+    let m = e.s().listar_momentos().unwrap();
+    let r = e
+        .s()
+        .guardar_momentos(&[
+            momento(Some(m[0].id), "Desayuno", Some("07:30"), 2.0),
+            momento(Some(m[1].id), "Comida", Some("14:00"), 3.0),
+            momento(None, "Media mañana", Some("11:00"), 1.0),
+        ])
+        .unwrap();
+    let v: Vec<(String, Option<String>, i64, bool)> = r
+        .iter()
+        .map(|x| (x.nombre.clone(), x.hora.clone(), x.orden, x.activo))
+        .collect();
+    assert_eq!(
+        v,
+        vec![
+            ("Media mañana".into(), Some("11:00".into()), 1, true),
+            ("Desayuno".into(), Some("07:30".into()), 2, true),
+            ("Comida".into(), Some("14:00".into()), 3, true),
+        ]
+    );
+    assert!(!r.iter().any(|x| x.nombre == "Cena"));
+}
+
+#[test]
+fn momentos_uno_usado_por_una_pauta_no_se_borra_se_desactiva() {
+    let mut e = con_primer_uso();
+    let m = e.s().listar_momentos().unwrap();
+    let cena = m.iter().find(|x| x.nombre == "Cena").unwrap().id;
+    {
+        let s = e.s();
+        let bd = s.bd().unwrap();
+        bd.exec(
+            "INSERT INTO paciente(id_publico,nombre,apellido1) VALUES ('uuid-1','Pac','Iente')",
+        )
+        .unwrap();
+        bd.exec("INSERT INTO tratamiento(paciente_id,principio_activo) VALUES (1,'metformina')")
+            .unwrap();
+        bd.exec("INSERT INTO pauta_version(tratamiento_id,version,vigente_desde,patron,origen,creado_por) VALUES (1,1,'2026-11-01','diario','receta',1)").unwrap();
+        bd.run(
+            "INSERT INTO pauta_dosis(pauta_version_id,momento_id,unidades) VALUES (1,?,1)",
+            [cena],
+        )
+        .unwrap();
+    }
+    let lista: Vec<MomentoEntrada> = m
+        .iter()
+        .filter(|x| x.nombre != "Cena" && x.nombre != "Acostarse")
+        .map(|x| momento(Some(x.id), &x.nombre, x.hora.as_deref(), x.orden as f64))
+        .collect();
+    let r = e.s().guardar_momentos(&lista).unwrap();
+    assert!(!r.iter().find(|x| x.id == cena).unwrap().activo);
+    assert!(!r.iter().any(|x| x.nombre == "Acostarse"));
+    let n: i64 = e
+        .s()
+        .bd()
+        .unwrap()
+        .query_row(
+            "SELECT count(*) FROM pauta_dosis WHERE momento_id = ?",
+            [cena],
+            |f| f.get(0),
+        )
+        .unwrap();
+    assert_eq!(n, 1);
+}
+
+#[test]
+fn momentos_validaciones() {
+    let mut e = con_primer_uso();
+    let n = e.s().listar_momentos().unwrap().len();
+    mal(e.s().guardar_momentos(&[]), "MOMENTOS_INVALIDOS");
+    let mut unico = momento(None, "Único", None, 1.0);
+    unico.activo = Some(false);
+    mal(e.s().guardar_momentos(&[unico]), "MOMENTOS_INVALIDOS");
+    mal(
+        e.s().guardar_momentos(&[
+            momento(None, "A", None, 1.0),
+            momento(None, " a ", None, 2.0),
+        ]),
+        "MOMENTOS_INVALIDOS",
+    );
+    mal(
+        e.s()
+            .guardar_momentos(&[momento(None, "A", Some("8:00"), 1.0)]),
+        "MOMENTOS_INVALIDOS",
+    );
+    mal(
+        e.s().guardar_momentos(&[momento(None, "A", None, 1.5)]),
+        "MOMENTOS_INVALIDOS",
+    );
+    mal(
+        e.s()
+            .guardar_momentos(&[momento(Some(999), "A", None, 1.0)]),
+        "MOMENTOS_INVALIDOS",
+    );
+    assert_eq!(e.s().listar_momentos().unwrap().len(), n);
+    entrar_como(&mut e, RolUsuario::Tecnico);
+    mal(
+        e.s().guardar_momentos(&[momento(None, "A", None, 1.0)]),
+        "SIN_PERMISO",
+    );
+}
