@@ -3,14 +3,15 @@
 
 mod clinica_base;
 mod clinica_base_clinico;
+mod correcciones;
 mod origen_paciente;
 
 use chrono::{DateTime, Utc};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use super::{envases, medicamentos, panel, tratamientos};
 use super::pacientes::{self, EstadoListado};
+use super::{envases, medicamentos, panel, tratamientos};
 use crate::bd::Bd;
 use crate::contexto::{Contexto, DatosAuditoria};
 use crate::contexto_pruebas::{crear_contexto_pruebas, ContextoPruebas, FECHA_PRUEBAS};
@@ -106,7 +107,8 @@ fn de<T: DeserializeOwned>(args: &[Value], i: usize) -> ResultadoSpd<Option<T>> 
 }
 
 fn req<T: DeserializeOwned>(args: &[Value], i: usize) -> ResultadoSpd<T> {
-    de(args, i)?.ok_or_else(|| ErrorSpd::new(format!("Falta el argumento {}.", i + 1), COD_ARGUMENTOS))
+    de(args, i)?
+        .ok_or_else(|| ErrorSpd::new(format!("Falta el argumento {}.", i + 1), COD_ARGUMENTOS))
 }
 
 fn salida<T: serde::Serialize>(r: ResultadoSpd<T>) -> ResultadoSpd<Value> {
@@ -130,12 +132,20 @@ impl Api<'_> {
             }
             "obtenerPaciente" => salida(pacientes::obtener_paciente(ctx, req(a, 0)?)),
             "guardarPaciente" => {
-                let estado = a.first().and_then(|v| v.get("estado")).and_then(Value::as_str);
+                let estado = a
+                    .first()
+                    .and_then(|v| v.get("estado"))
+                    .and_then(Value::as_str);
                 salida(pacientes::guardar_paciente(ctx, &req(a, 0)?, estado))
             }
             "darDeBajaPaciente" => {
                 let m: Option<String> = de(a, 1)?;
-                salida(pacientes::dar_de_baja_paciente(ctx, req(a, 0)?, m.as_deref(), req(a, 2)?))
+                salida(pacientes::dar_de_baja_paciente(
+                    ctx,
+                    req(a, 0)?,
+                    m.as_deref(),
+                    req(a, 2)?,
+                ))
             }
             "listarCentros" => salida(pacientes::listar_centros(ctx)),
             "guardarCentro" => salida(pacientes::guardar_centro(ctx, &req(a, 0)?)),
@@ -155,44 +165,75 @@ impl Api<'_> {
             }
             "guardarMedicamento" => {
                 let c: Option<bool> = de(a, 1)?;
-                salida(medicamentos::guardar_medicamento(ctx, &req(a, 0)?, c.unwrap_or(false)))
+                salida(medicamentos::guardar_medicamento(
+                    ctx,
+                    &req(a, 0)?,
+                    c.unwrap_or(false),
+                ))
             }
             "analizarFichaTecnica" => {
                 let t: String = req(a, 0)?;
                 let n: Option<String> = de(a, 1)?;
                 let f: Option<String> = de(a, 2)?;
-                salida(medicamentos::analizar_ficha_tecnica(ctx, &t, n.as_deref(), f.as_deref()))
+                salida(medicamentos::analizar_ficha_tecnica(
+                    ctx,
+                    &t,
+                    n.as_deref(),
+                    f.as_deref(),
+                ))
             }
             "fichasIncompletas" => salida(medicamentos::fichas_incompletas(ctx)),
             "listarTratamientos" => {
                 let f: Option<bool> = de(a, 1)?;
-                salida(tratamientos::listar_tratamientos(ctx, req(a, 0)?, f.unwrap_or(false)))
+                salida(tratamientos::listar_tratamientos(
+                    ctx,
+                    req(a, 0)?,
+                    f.unwrap_or(false),
+                ))
             }
             "guardarTratamiento" => salida(tratamientos::guardar_tratamiento(ctx, &req(a, 0)?)),
             "guardarPauta" => salida(tratamientos::guardar_pauta(ctx, req(a, 0)?, &req(a, 1)?)),
             "finalizarTratamiento" => {
                 let m: Option<String> = de(a, 1)?;
-                salida(tratamientos::finalizar_tratamiento(ctx, req(a, 0)?, m.as_deref()))
+                salida(tratamientos::finalizar_tratamiento(
+                    ctx,
+                    req(a, 0)?,
+                    m.as_deref(),
+                ))
             }
             "listarEnvases" => {
                 let c: Option<bool> = de(a, 1)?;
                 salida(envases::listar_envases(ctx, req(a, 0)?, c.unwrap_or(false)))
             }
             "comprobarEntradaEnvase" => {
-                let fin = a.first().and_then(|v| v.get("finPrevistoPeriodo")).and_then(Value::as_str);
+                let fin = a
+                    .first()
+                    .and_then(|v| v.get("finPrevistoPeriodo"))
+                    .and_then(Value::as_str);
                 salida(envases::comprobar_entrada_envase(ctx, &req(a, 0)?, fin))
             }
             "registrarEnvase" => {
-                let fin = a.first().and_then(|v| v.get("finPrevistoPeriodo")).and_then(Value::as_str);
+                let fin = a
+                    .first()
+                    .and_then(|v| v.get("finPrevistoPeriodo"))
+                    .and_then(Value::as_str);
                 salida(envases::registrar_envase(ctx, &req(a, 0)?, fin))
             }
             "cerrarEnvase" => {
                 let m: Option<String> = de(a, 2)?;
-                salida(envases::cerrar_envase(ctx, req(a, 0)?, req(a, 1)?, m.as_deref()))
+                salida(envases::cerrar_envase(
+                    ctx,
+                    req(a, 0)?,
+                    req(a, 1)?,
+                    m.as_deref(),
+                ))
             }
             "importarAlertaCalidad" => salida(envases::importar_alerta_calidad(ctx, &req(a, 0)?)),
             "panelHoy" => salida(panel::panel_hoy(ctx)),
-            otro => Err(ErrorSpd::new(format!("método no portado: {otro}"), "NO_IMPLEMENTADO")),
+            otro => Err(ErrorSpd::new(
+                format!("método no portado: {otro}"),
+                "NO_IMPLEMENTADO",
+            )),
         }
     }
 }

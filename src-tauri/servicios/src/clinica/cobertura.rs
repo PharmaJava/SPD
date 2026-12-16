@@ -7,7 +7,9 @@
 use std::collections::HashMap;
 
 use rusqlite::ToSql;
-use spd_dominio::calendario_pauta::{pauta_vigente_en, tomas_del_periodo_versiones, MAX_DIAS_PERIODO};
+use spd_dominio::calendario_pauta::{
+    pauta_vigente_en, tomas_del_periodo_versiones, MAX_DIAS_PERIODO,
+};
 use spd_dominio::consumo_envases::dias_de_cobertura;
 use spd_dominio::tipos::{Envase, EstadoEnvase, PatronPauta, Pauta};
 
@@ -34,7 +36,11 @@ pub fn estado_envase(s: &str) -> Option<EstadoEnvase> {
 
 /// Días completos cubiertos; `None` si no se puede calcular (sin pauta vigente o «si precisa»). `Err` = lo que lanzaría
 /// el dominio (el llamador lo trata como «no se sabe»).
-pub fn dias_cobertura(versiones: &[Pauta], envases: &[Envase], hoy: &str) -> Result<Option<i64>, String> {
+pub fn dias_cobertura(
+    versiones: &[Pauta],
+    envases: &[Envase],
+    hoy: &str,
+) -> Result<Option<i64>, String> {
     let Some(vigente) = pauta_vigente_en(versiones, hoy)? else {
         return Ok(None);
     };
@@ -49,7 +55,10 @@ pub fn dias_cobertura(versiones: &[Pauta], envases: &[Envase], hoy: &str) -> Res
         return Ok(Some(0));
     }
     let hay_cambio_futuro = versiones.iter().any(|v| v.vigente_desde.as_str() > hoy);
-    if vigente.patron == PatronPauta::Diario && vigente.vigente_hasta.is_none() && !hay_cambio_futuro {
+    if vigente.patron == PatronPauta::Diario
+        && vigente.vigente_hasta.is_none()
+        && !hay_cambio_futuro
+    {
         let por_dia: f64 = vigente.dosis.iter().map(|d| d.unidades).sum();
         return Ok(Some(dias_de_cobertura(envases, por_dia, hoy)?.dias));
     }
@@ -76,7 +85,11 @@ pub fn dias_cobertura(versiones: &[Pauta], envases: &[Envase], hoy: &str) -> Res
     cajas.sort_by(|a, b| {
         a.caducidad
             .cmp(&b.caducidad)
-            .then(a.cuartos.partial_cmp(&b.cuartos).unwrap_or(std::cmp::Ordering::Equal))
+            .then(
+                a.cuartos
+                    .partial_cmp(&b.cuartos)
+                    .unwrap_or(std::cmp::Ordering::Equal),
+            )
             .then(a.id.cmp(&b.id))
     });
     for d in 0..MAX_DIAS_PERIODO {
@@ -158,7 +171,13 @@ pub fn cobertura_de_tratamientos(
             .map(|v| v.iter().map(pauta_a_dominio).collect())
             .unwrap_or_default();
         let dias = dias_cobertura(&versiones, cajas, hoy).unwrap_or(None);
-        salida.insert(id, CoberturaTratamiento { dias, cajas: cajas.len() });
+        salida.insert(
+            id,
+            CoberturaTratamiento {
+                dias,
+                cajas: cajas.len(),
+            },
+        );
     }
     Ok(salida)
 }

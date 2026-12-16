@@ -6,20 +6,25 @@ use std::collections::{HashMap, HashSet};
 use rusqlite::{params, Row};
 use serde::Serialize;
 use serde_json::{json, Map, Value};
-use spd_dominio::js::{longitud_js, trim_js};
 use spd_dominio::calendario_pauta::{
     avisos_pauta, comprobar_continuidad_pauta, pauta_vigente_en, validar_pauta,
 };
 use spd_dominio::gs1::normalizar_cn;
+use spd_dominio::js::{longitud_js, trim_js};
 use spd_dominio::tipos::Pauta;
 
 use super::cobertura::cobertura_de_tratamientos;
 use super::comun::*;
 use super::medicamentos::leer_medicamento;
-use super::pautas::{cargar_momentos, cargar_pautas, dias_semana_texto, origen_str, pauta_a_dominio, patron_str, texto_pauta};
+use super::pautas::{
+    cargar_momentos, cargar_pautas, dias_semana_texto, origen_str, patron_str, pauta_a_dominio,
+    texto_pauta,
+};
 use crate::bd::Bd;
 use crate::contexto::{Contexto, DatosAuditoria};
-use crate::contrato::{OrigenPauta, PatronPauta, PautaDto, SpdAptitud, TratamientoDto, TratamientoEntrada};
+use crate::contrato::{
+    OrigenPauta, PatronPauta, PautaDto, SpdAptitud, TratamientoDto, TratamientoEntrada,
+};
 use crate::error::ResultadoSpd;
 
 /// Blíster preparado/validado/entregado que lleva el tratamiento.
@@ -34,7 +39,12 @@ pub struct BlisterAfectado {
 
 /// Blísteres preparados/validados/entregados que llevan el tratamiento (en blíster o «aparte») y llegan a `desde` o
 /// después.
-fn blisteres_afectados(bd: &Bd, paciente_id: i64, tratamiento_id: i64, desde: &str) -> ResultadoSpd<Vec<BlisterAfectado>> {
+fn blisteres_afectados(
+    bd: &Bd,
+    paciente_id: i64,
+    tratamiento_id: i64,
+    desde: &str,
+) -> ResultadoSpd<Vec<BlisterAfectado>> {
     todas(
         bd,
         "SELECT id_publico, estado, fecha_inicio, fecha_fin FROM preparacion p
@@ -130,7 +140,10 @@ fn construir(bd: &Bd, hoy: &str, filas: Vec<FilaTrat>) -> ResultadoSpd<Vec<Trata
                 .collect();
             futuras.sort();
             match futuras.first() {
-                Some(fu) => format!("Sin pauta vigente (la siguiente empieza el {})", formato_fecha(fu)),
+                Some(fu) => format!(
+                    "Sin pauta vigente (la siguiente empieza el {})",
+                    formato_fecha(fu)
+                ),
                 None => "Sin pauta vigente".to_string(),
             }
         };
@@ -174,8 +187,13 @@ fn construir(bd: &Bd, hoy: &str, filas: Vec<FilaTrat>) -> ResultadoSpd<Vec<Trata
 }
 
 fn leer_tratamiento(ctx: &dyn Contexto, bd: &Bd, id: f64) -> ResultadoSpd<TratamientoDto> {
-    let f = una(bd, "SELECT * FROM tratamiento WHERE id = ?", [id], fila_trat)?
-        .ok_or_else(|| no_encontrado("Tratamiento no encontrado."))?;
+    let f = una(
+        bd,
+        "SELECT * FROM tratamiento WHERE id = ?",
+        [id],
+        fila_trat,
+    )?
+    .ok_or_else(|| no_encontrado("Tratamiento no encontrado."))?;
     construir(bd, &hoy_iso(ctx), vec![f])?
         .pop()
         .ok_or_else(|| no_encontrado("Tratamiento no encontrado."))
@@ -185,11 +203,20 @@ fn exigir_paciente_activable(bd: &Bd, id: f64) -> ResultadoSpd<(i64, String)> {
     if !id.is_finite() || id.fract() != 0.0 {
         return Err(invalido("Paciente no válido."));
     }
-    una(bd, "SELECT id, estado FROM paciente WHERE id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?)))?
-        .ok_or_else(|| no_encontrado("Paciente no encontrado."))
+    una(
+        bd,
+        "SELECT id, estado FROM paciente WHERE id = ?",
+        [id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?
+    .ok_or_else(|| no_encontrado("Paciente no encontrado."))
 }
 
-pub fn listar_tratamientos(ctx: &dyn Contexto, paciente_id: f64, incluir_finalizados: bool) -> ResultadoSpd<Vec<TratamientoDto>> {
+pub fn listar_tratamientos(
+    ctx: &dyn Contexto,
+    paciente_id: f64,
+    incluir_finalizados: bool,
+) -> ResultadoSpd<Vec<TratamientoDto>> {
     exigir_sesion(ctx)?;
     let bd = bd(ctx)?;
     let (pid, _) = exigir_paciente_activable(bd, paciente_id)?;
@@ -198,7 +225,11 @@ pub fn listar_tratamientos(ctx: &dyn Contexto, paciente_id: f64, incluir_finaliz
         &format!(
             "SELECT * FROM tratamiento WHERE paciente_id = ? {}
         ORDER BY (finalizado_en IS NOT NULL), id",
-            if incluir_finalizados { "" } else { "AND finalizado_en IS NULL" }
+            if incluir_finalizados {
+                ""
+            } else {
+                "AND finalizado_en IS NULL"
+            }
         ),
         [pid],
         fila_trat,
@@ -216,7 +247,10 @@ fn tratamiento_para_auditoria(t: &TratamientoDto) -> Value {
     v
 }
 
-pub fn guardar_tratamiento(ctx: &dyn Contexto, t: &TratamientoEntrada) -> ResultadoSpd<TratamientoDto> {
+pub fn guardar_tratamiento(
+    ctx: &dyn Contexto,
+    t: &TratamientoEntrada,
+) -> ResultadoSpd<TratamientoDto> {
     exigir_sesion(ctx)?;
     let bd = bd(ctx)?;
     let dto = bd.transaccion(|bd| -> ResultadoSpd<TratamientoDto> {
@@ -296,7 +330,12 @@ struct VersionPrevia {
 }
 
 /// `{ tratamientoId, version, ...pauta, id: idVersion }` con el orden de claves de JS.
-fn pauta_para_auditoria(tratamiento_id: f64, version: f64, pauta: &PautaDto, id_version: i64) -> Value {
+fn pauta_para_auditoria(
+    tratamiento_id: f64,
+    version: f64,
+    pauta: &PautaDto,
+    id_version: i64,
+) -> Value {
     let mut o = Map::new();
     o.insert("tratamientoId".into(), json!(tratamiento_id));
     o.insert("version".into(), json!(version));
@@ -309,7 +348,11 @@ fn pauta_para_auditoria(tratamiento_id: f64, version: f64, pauta: &PautaDto, id_
     Value::Object(o)
 }
 
-pub fn guardar_pauta(ctx: &dyn Contexto, tratamiento_id: f64, pauta_entrada: &PautaDto) -> ResultadoSpd<TratamientoDto> {
+pub fn guardar_pauta(
+    ctx: &dyn Contexto,
+    tratamiento_id: f64,
+    pauta_entrada: &PautaDto,
+) -> ResultadoSpd<TratamientoDto> {
     let u = exigir_sesion(ctx)?;
     let bd = bd(ctx)?;
     let dto = bd.transaccion(|bd| -> ResultadoSpd<TratamientoDto> {
@@ -505,7 +548,11 @@ pub fn guardar_pauta(ctx: &dyn Contexto, tratamiento_id: f64, pauta_entrada: &Pa
     Ok(dto)
 }
 
-pub fn finalizar_tratamiento(ctx: &dyn Contexto, id: f64, motivo: Option<&str>) -> ResultadoSpd<TratamientoDto> {
+pub fn finalizar_tratamiento(
+    ctx: &dyn Contexto,
+    id: f64,
+    motivo: Option<&str>,
+) -> ResultadoSpd<TratamientoDto> {
     exigir_sesion(ctx)?;
     let bd = bd(ctx)?;
     let dto = bd.transaccion(|bd| -> ResultadoSpd<TratamientoDto> {
@@ -544,4 +591,3 @@ pub fn finalizar_tratamiento(ctx: &dyn Contexto, id: f64, motivo: Option<&str>) 
     ctx.persistir();
     Ok(dto)
 }
-

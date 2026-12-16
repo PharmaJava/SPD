@@ -13,12 +13,12 @@ use spd_dominio::alertas_calidad::{
     LineaPreparacionRef, PreparacionRef, TrazabilidadAlerta,
 };
 use spd_dominio::aptitud_spd::normalizar;
-use spd_dominio::js::trim_js;
 use spd_dominio::entrada_envase::{
     validar_entrada_envase, Aviso, ContextoEntrada, EntradaEnvase, EnvaseExistente,
     OrigenLectura as OrigenDominio, DIAS_AVISO_CADUCIDAD_POR_DEFECTO,
 };
 use spd_dominio::gs1::{normalizar_cn, parsear_gs1, OpcionesGS1};
+use spd_dominio::js::trim_js;
 use spd_dominio::tipos::{Envase, EstadoEnvase as EstadoDominio};
 
 use super::cobertura::estado_envase;
@@ -49,16 +49,23 @@ fn envase_dto(r: &Row<'_>, hoy: &str) -> rusqlite::Result<EnvaseDto> {
     let estado: String = r.get("estado")?;
     Ok(EnvaseDto {
         caducada: caducidad.as_str() < hoy,
-        caduca_pronto: caducidad.as_str() >= hoy && dias.is_some_and(|d| d as f64 <= DIAS_AVISO_CADUCIDAD_POR_DEFECTO),
+        caduca_pronto: caducidad.as_str() >= hoy
+            && dias.is_some_and(|d| d as f64 <= DIAS_AVISO_CADUCIDAD_POR_DEFECTO),
         id: r.get("id")?,
         paciente_id: r.get("paciente_id")?,
         tratamiento_id: r.get("tratamiento_id")?,
         cn: r.get("cn")?,
-        medicamento_nombre: r.get::<_, Option<String>>("medicamento_nombre")?.unwrap_or_default(),
+        medicamento_nombre: r
+            .get::<_, Option<String>>("medicamento_nombre")?
+            .unwrap_or_default(),
         lote: r.get("lote")?,
         caducidad,
         numero_serie: r.get("numero_serie")?,
-        origen_lectura: if origen == "datamatrix" { OrigenLectura::Datamatrix } else { OrigenLectura::Manual },
+        origen_lectura: if origen == "datamatrix" {
+            OrigenLectura::Datamatrix
+        } else {
+            OrigenLectura::Manual
+        },
         unidades_inicio: r.get("unidades_inicio")?,
         unidades_restantes: r.get("unidades_restantes")?,
         estado: estado_contrato(&estado),
@@ -69,13 +76,26 @@ fn envase_dto(r: &Row<'_>, hoy: &str) -> rusqlite::Result<EnvaseDto> {
 const SQL_ENVASE: &str = "SELECT e.*, m.nombre AS medicamento_nombre FROM envase e LEFT JOIN medicamento m ON m.cn = e.cn";
 
 fn leer_envase(bd: &Bd, id: f64, hoy: &str) -> ResultadoSpd<Option<EnvaseDto>> {
-    una(bd, &format!("{SQL_ENVASE} WHERE e.id = ?"), [id], |r| envase_dto(r, hoy))
+    una(bd, &format!("{SQL_ENVASE} WHERE e.id = ?"), [id], |r| {
+        envase_dto(r, hoy)
+    })
 }
 
-pub fn listar_envases(ctx: &dyn Contexto, paciente_id: f64, incluir_cerrados: bool) -> ResultadoSpd<Vec<EnvaseDto>> {
+pub fn listar_envases(
+    ctx: &dyn Contexto,
+    paciente_id: f64,
+    incluir_cerrados: bool,
+) -> ResultadoSpd<Vec<EnvaseDto>> {
     exigir_sesion(ctx)?;
     let bd = bd(ctx)?;
-    if una(bd, "SELECT 1 FROM paciente WHERE id = ?", [paciente_id], |r| r.get::<_, i64>(0))?.is_none() {
+    if una(
+        bd,
+        "SELECT 1 FROM paciente WHERE id = ?",
+        [paciente_id],
+        |r| r.get::<_, i64>(0),
+    )?
+    .is_none()
+    {
         return Err(no_encontrado("Paciente no encontrado."));
     }
     let hoy = hoy_iso(ctx);
@@ -83,7 +103,11 @@ pub fn listar_envases(ctx: &dyn Contexto, paciente_id: f64, incluir_cerrados: bo
         bd,
         &format!(
             "{SQL_ENVASE} WHERE e.paciente_id = ? {} ORDER BY e.caducidad, e.id",
-            if incluir_cerrados { "" } else { "AND e.estado = 'en_uso'" }
+            if incluir_cerrados {
+                ""
+            } else {
+                "AND e.estado = 'en_uso'"
+            }
         ),
         [paciente_id],
         |r| envase_dto(r, &hoy),
@@ -104,7 +128,8 @@ fn clave_principio(s: &str) -> String {
             continue;
         }
         let resto = &n[i..];
-        let tras_num = resto.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == ',');
+        let tras_num =
+            resto.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == ',');
         let tras_esp = tras_num.trim_start_matches(spd_dominio::js::es_espacio_js);
         if UNIDADES.iter().any(|u| tras_esp.starts_with(u)) {
             corte = Some(i);
@@ -136,7 +161,10 @@ fn coincide_principio(tratamiento_pa: &str, nombres_med: &[String], nombre_med: 
 }
 
 fn aviso(codigo: &str, texto: impl Into<String>) -> Aviso {
-    Aviso { codigo: codigo.to_string(), texto: texto.into() }
+    Aviso {
+        codigo: codigo.to_string(),
+        texto: texto.into(),
+    }
 }
 
 struct Asociacion {
@@ -146,10 +174,20 @@ struct Asociacion {
 }
 
 fn medicamento_basico(bd: &Bd, cn: &str) -> ResultadoSpd<Option<(String, Option<String>)>> {
-    una(bd, "SELECT nombre, principios_activos FROM medicamento WHERE cn = ?", [cn], |r| Ok((r.get(0)?, r.get(1)?)))
+    una(
+        bd,
+        "SELECT nombre, principios_activos FROM medicamento WHERE cn = ?",
+        [cn],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )
 }
 
-fn resolver_tratamiento(bd: &Bd, paciente_id: f64, cn: Option<&str>, pedido: Option<f64>) -> ResultadoSpd<Asociacion> {
+fn resolver_tratamiento(
+    bd: &Bd,
+    paciente_id: f64,
+    cn: Option<&str>,
+    pedido: Option<f64>,
+) -> ResultadoSpd<Asociacion> {
     if let Some(tid) = pedido {
         let t = una(
             bd,
@@ -169,14 +207,18 @@ fn resolver_tratamiento(bd: &Bd, paciente_id: f64, cn: Option<&str>, pedido: Opt
             return Err(invalido("El tratamiento indicado no existe."));
         };
         if pid as f64 != paciente_id {
-            return Err(invalido("El tratamiento indicado pertenece a otro paciente."));
+            return Err(invalido(
+                "El tratamiento indicado pertenece a otro paciente.",
+            ));
         }
         if fin.as_deref().is_some_and(|f| !f.is_empty()) {
             return Err(invalido("El tratamiento indicado está finalizado."));
         }
         if let Some(cn) = cn {
             if let Some((nombre, pas)) = medicamento_basico(bd, cn)? {
-                if cn_pref.as_deref() != Some(cn) && !coincide_principio(&pa, &nombres_principios(pas.as_deref()), &nombre) {
+                if cn_pref.as_deref() != Some(cn)
+                    && !coincide_principio(&pa, &nombres_principios(pas.as_deref()), &nombre)
+                {
                     return Ok(Asociacion {
                         tratamiento_id: None,
                         info: vec![],
@@ -190,12 +232,19 @@ fn resolver_tratamiento(bd: &Bd, paciente_id: f64, cn: Option<&str>, pedido: Opt
         }
         return Ok(Asociacion {
             tratamiento_id: Some(id),
-            info: vec![aviso("TRATAMIENTO_ASOCIADO", format!("Asociada al tratamiento de {pa}."))],
+            info: vec![aviso(
+                "TRATAMIENTO_ASOCIADO",
+                format!("Asociada al tratamiento de {pa}."),
+            )],
             bloqueos: vec![],
         });
     }
     let Some(cn) = cn else {
-        return Ok(Asociacion { tratamiento_id: None, info: vec![], bloqueos: vec![] });
+        return Ok(Asociacion {
+            tratamiento_id: None,
+            info: vec![],
+            bloqueos: vec![],
+        });
     };
     let med = medicamento_basico(bd, cn)?;
     let candidatos: Vec<(i64, String)> = todas(
@@ -264,30 +313,61 @@ fn normalizado_contrato(n: &spd_dominio::entrada_envase::EnvaseNormalizado) -> E
 }
 
 /// `fin_previsto_periodo`: el `finPrevistoPeriodo` que puede traer el objeto (no está en el contrato; el TS lo lee).
-fn evaluar_entrada(ctx: &dyn Contexto, bd: &Bd, e: &EntradaEnvaseParams, fin_previsto_periodo: Option<&str>) -> ResultadoSpd<Evaluacion> {
-    let pac = una(bd, "SELECT id, estado FROM paciente WHERE id = ?", [e.paciente_id], |r| {
-        Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
-    })?;
+fn evaluar_entrada(
+    ctx: &dyn Contexto,
+    bd: &Bd,
+    e: &EntradaEnvaseParams,
+    fin_previsto_periodo: Option<&str>,
+) -> ResultadoSpd<Evaluacion> {
+    let pac = una(
+        bd,
+        "SELECT id, estado FROM paciente WHERE id = ?",
+        [e.paciente_id],
+        |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)),
+    )?;
     let Some((pid, estado_pac)) = pac else {
         return Err(no_encontrado("Paciente no encontrado."));
     };
     if estado_pac == "baja" || estado_pac == "fallecido" {
-        return Err(invalido(format!("El paciente está en estado «{estado_pac}»: no se pueden registrar cajas.")));
+        return Err(invalido(format!(
+            "El paciente está en estado «{estado_pac}»: no se pueden registrar cajas."
+        )));
     }
     let hoy = hoy_iso(ctx);
 
-    let lectura = e.lectura_datamatrix.clone().filter(|l| !trim_js(l).is_empty());
-    let parsed = lectura.as_deref().map(|l| parsear_gs1(l, &OpcionesGS1 { separadores: None, hoy: fecha_iso(&hoy) }));
+    let lectura = e
+        .lectura_datamatrix
+        .clone()
+        .filter(|l| !trim_js(l).is_empty());
+    let parsed = lectura.as_deref().map(|l| {
+        parsear_gs1(
+            l,
+            &OpcionesGS1 {
+                separadores: None,
+                hoy: fecha_iso(&hoy),
+            },
+        )
+    });
     let gs1_bueno = parsed.as_ref().filter(|p| p.gtin.is_some() && !p.ambiguo);
     let cn_codigo = gs1_bueno.and_then(|p| p.cn.clone());
-    let cn_teclado = if trim_js(&e.cn).is_empty() { None } else { normalizar_cn(&e.cn) };
+    let cn_teclado = if trim_js(&e.cn).is_empty() {
+        None
+    } else {
+        normalizar_cn(&e.cn)
+    };
     let cn_candidato = cn_codigo.clone().or_else(|| cn_teclado.clone());
 
-    let asociacion = resolver_tratamiento(bd, e.paciente_id, cn_candidato.as_deref(), e.tratamiento_id)?;
+    let asociacion =
+        resolver_tratamiento(bd, e.paciente_id, cn_candidato.as_deref(), e.tratamiento_id)?;
     let cn_ultimo = match asociacion.tratamiento_id {
-        Some(t) => una(bd, "SELECT cn FROM envase WHERE tratamiento_id = ? ORDER BY id DESC LIMIT 1", [t], |r| r.get::<_, Option<String>>(0))?
-            .flatten()
-            .filter(|c| !c.is_empty()),
+        Some(t) => una(
+            bd,
+            "SELECT cn FROM envase WHERE tratamiento_id = ? ORDER BY id DESC LIMIT 1",
+            [t],
+            |r| r.get::<_, Option<String>>(0),
+        )?
+        .flatten()
+        .filter(|c| !c.is_empty()),
         None => None,
     };
     let mut cns: Vec<String> = Vec::new();
@@ -301,7 +381,10 @@ fn evaluar_entrada(ctx: &dyn Contexto, bd: &Bd, e: &EntradaEnvaseParams, fin_pre
     } else {
         todas(
             bd,
-            &format!("SELECT cn, numero_serie, lote, estado FROM envase WHERE cn IN ({})", marcadores(cns.len())),
+            &format!(
+                "SELECT cn, numero_serie, lote, estado FROM envase WHERE cn IN ({})",
+                marcadores(cns.len())
+            ),
             params_from_iter(cns.iter()),
             |r| {
                 Ok(EnvaseExistente {
@@ -318,29 +401,39 @@ fn evaluar_entrada(ctx: &dyn Contexto, bd: &Bd, e: &EntradaEnvaseParams, fin_pre
     } else {
         todas(
             bd,
-            &format!("SELECT cn FROM medicamento WHERE cn IN ({})", marcadores(cns.len())),
+            &format!(
+                "SELECT cn FROM medicamento WHERE cn IN ({})",
+                marcadores(cns.len())
+            ),
             params_from_iter(cns.iter()),
             |r| r.get(0),
         )?
         .into_iter()
         .collect()
     };
-    let alertas = todas(bd, "SELECT referencia, cn, lote FROM alerta_calidad", [], |r| {
-        Ok(AlertaCalidad {
-            referencia: r.get(0)?,
-            cn: r.get::<_, Option<String>>(1)?.filter(|s| !s.is_empty()),
-            lote: r.get::<_, Option<String>>(2)?.filter(|s| !s.is_empty()),
-            fecha: None,
-            descripcion: None,
-        })
-    })?;
+    let alertas = todas(
+        bd,
+        "SELECT referencia, cn, lote FROM alerta_calidad",
+        [],
+        |r| {
+            Ok(AlertaCalidad {
+                referencia: r.get(0)?,
+                cn: r.get::<_, Option<String>>(1)?.filter(|s| !s.is_empty()),
+                lote: r.get::<_, Option<String>>(2)?.filter(|s| !s.is_empty()),
+                fecha: None,
+                descripcion: None,
+            })
+        },
+    )?;
     let contexto = ContextoEntrada {
         envases_existentes: existentes,
         cn_conocidos: conocidos,
         cn_ultimo_de_la_linea: cn_ultimo,
         alertas_calidad: alertas,
         dias_aviso_caducidad: None,
-        fin_previsto_periodo: fin_previsto_periodo.filter(|f| es_fecha_iso(f)).map(str::to_string),
+        fin_previsto_periodo: fin_previsto_periodo
+            .filter(|f| es_fecha_iso(f))
+            .map(str::to_string),
     };
 
     // Unidades: si faltan, las del medicamento (nunca se inventan: sin dato, bloquea).
@@ -351,7 +444,11 @@ fn evaluar_entrada(ctx: &dyn Contexto, bd: &Bd, e: &EntradaEnvaseParams, fin_pre
         None => None,
     };
     if unidades.is_none() {
-        if let Some(u) = med_candidato.as_ref().and_then(|m| m.unidades_envase).filter(|u| *u != 0.0 && !u.is_nan()) {
+        if let Some(u) = med_candidato
+            .as_ref()
+            .and_then(|m| m.unidades_envase)
+            .filter(|u| *u != 0.0 && !u.is_nan())
+        {
             unidades = Some(u);
             info.push(aviso(
                 "UNIDADES_POR_DEFECTO",
@@ -379,12 +476,23 @@ fn evaluar_entrada(ctx: &dyn Contexto, bd: &Bd, e: &EntradaEnvaseParams, fin_pre
     bloqueos.extend(asociacion.bloqueos.clone());
     // Una caja se registra con unidades ENTERAS: las fracciones sólo salen al consumir comprimidos partidos.
     if let Some(u) = unidades {
-        if u.is_finite() && u > 0.0 && u.fract() != 0.0 && !bloqueos.iter().any(|b| b.codigo == "UNIDADES_NO_MULTIPLO") {
-            bloqueos.push(aviso("UNIDADES_NO_ENTERAS", "Una caja se registra con un número ENTERO de unidades (28, 30, 56…)."));
+        if u.is_finite()
+            && u > 0.0
+            && u.fract() != 0.0
+            && !bloqueos.iter().any(|b| b.codigo == "UNIDADES_NO_MULTIPLO")
+        {
+            bloqueos.push(aviso(
+                "UNIDADES_NO_ENTERAS",
+                "Una caja se registra con un número ENTERO de unidades (28, 30, 56…).",
+            ));
         }
     }
     let mut atencion: Vec<Aviso> = r.atencion.clone();
-    let cn_final = r.envase_normalizado.as_ref().map(|n| n.cn.clone()).or(cn_candidato.clone());
+    let cn_final = r
+        .envase_normalizado
+        .as_ref()
+        .map(|n| n.cn.clone())
+        .or(cn_candidato.clone());
     let med = match &cn_final {
         Some(c) => leer_medicamento(bd, c)?,
         None => None,
@@ -446,11 +554,20 @@ fn evaluar_entrada(ctx: &dyn Contexto, bd: &Bd, e: &EntradaEnvaseParams, fin_pre
         match m.spd_aptitud {
             Some(SpdAptitud::NoApto) => atencion.push(aviso(
                 "MEDICAMENTO_NO_APTO_SPD",
-                format!("{} figura como NO APTO para SPD: {}.", m.nombre, m.spd_motivo.as_deref().unwrap_or("sin motivo")),
+                format!(
+                    "{} figura como NO APTO para SPD: {}.",
+                    m.nombre,
+                    m.spd_motivo.as_deref().unwrap_or("sin motivo")
+                ),
             )),
             Some(SpdAptitud::Precaucion) => info.push(aviso(
                 "MEDICAMENTO_PRECAUCION_SPD",
-                trim_js(&format!("{}: precaución para SPD. {}", m.nombre, m.spd_motivo.as_deref().unwrap_or(""))).to_string(),
+                trim_js(&format!(
+                    "{}: precaución para SPD. {}",
+                    m.nombre,
+                    m.spd_motivo.as_deref().unwrap_or("")
+                ))
+                .to_string(),
             )),
             _ => {}
         }
@@ -463,7 +580,11 @@ fn evaluar_entrada(ctx: &dyn Contexto, bd: &Bd, e: &EntradaEnvaseParams, fin_pre
         bloqueos,
         atencion,
         info: info_total,
-        normalizado: if ok { r.envase_normalizado.as_ref().map(normalizado_contrato) } else { None },
+        normalizado: if ok {
+            r.envase_normalizado.as_ref().map(normalizado_contrato)
+        } else {
+            None
+        },
         medicamento_nombre: med.as_ref().map(|m| m.nombre.clone()),
         envase_id: None,
     };
@@ -476,13 +597,21 @@ fn evaluar_entrada(ctx: &dyn Contexto, bd: &Bd, e: &EntradaEnvaseParams, fin_pre
     })
 }
 
-pub fn comprobar_entrada_envase(ctx: &dyn Contexto, e: &EntradaEnvaseParams, fin_previsto_periodo: Option<&str>) -> ResultadoSpd<ResultadoEntradaEnvase> {
+pub fn comprobar_entrada_envase(
+    ctx: &dyn Contexto,
+    e: &EntradaEnvaseParams,
+    fin_previsto_periodo: Option<&str>,
+) -> ResultadoSpd<ResultadoEntradaEnvase> {
     exigir_sesion(ctx)?;
     let bd = bd(ctx)?;
     Ok(evaluar_entrada(ctx, bd, e, fin_previsto_periodo)?.resultado)
 }
 
-pub fn registrar_envase(ctx: &dyn Contexto, e: &EntradaEnvaseParams, fin_previsto_periodo: Option<&str>) -> ResultadoSpd<ResultadoEntradaEnvase> {
+pub fn registrar_envase(
+    ctx: &dyn Contexto,
+    e: &EntradaEnvaseParams,
+    fin_previsto_periodo: Option<&str>,
+) -> ResultadoSpd<ResultadoEntradaEnvase> {
     let u = exigir_sesion(ctx)?;
     let bd = bd(ctx)?;
     let res = bd.transaccion(|bd| -> ResultadoSpd<ResultadoEntradaEnvase> {
@@ -546,11 +675,17 @@ pub fn registrar_envase(ctx: &dyn Contexto, e: &EntradaEnvaseParams, fin_previst
     Ok(res)
 }
 
-pub fn cerrar_envase(ctx: &dyn Contexto, id: f64, estado: EstadoCierreEnvase, motivo: Option<&str>) -> ResultadoSpd<EnvaseDto> {
+pub fn cerrar_envase(
+    ctx: &dyn Contexto,
+    id: f64,
+    estado: EstadoCierreEnvase,
+    motivo: Option<&str>,
+) -> ResultadoSpd<EnvaseDto> {
     exigir_sesion(ctx)?;
     let bd = bd(ctx)?;
     let dto = bd.transaccion(|bd| -> ResultadoSpd<EnvaseDto> {
-        let antes = leer_envase(bd, id, &hoy_iso(ctx))?.ok_or_else(|| no_encontrado("Envase no encontrado."))?;
+        let antes = leer_envase(bd, id, &hoy_iso(ctx))?
+            .ok_or_else(|| no_encontrado("Envase no encontrado."))?;
         let e = match estado {
             EstadoCierreEnvase::Devuelto => "devuelto",
             EstadoCierreEnvase::Retirado => "retirado",
@@ -558,7 +693,10 @@ pub fn cerrar_envase(ctx: &dyn Contexto, id: f64, estado: EstadoCierreEnvase, mo
         };
         let m = texto_obligatorio(motivo, "el motivo", 500)?;
         if antes.estado != EstadoEnvase::EnUso {
-            let actual = serde_json::to_value(antes.estado).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
+            let actual = serde_json::to_value(antes.estado)
+                .ok()
+                .and_then(|v| v.as_str().map(str::to_string))
+                .unwrap_or_default();
             return Err(invalido(format!("El envase ya está cerrado ({actual}).")));
         }
         bd.run(
@@ -613,9 +751,18 @@ pub fn trazabilidad_de(bd: &Bd, alerta: &AlertaCalidad) -> ResultadoSpd<Trazabil
     let lineas = por_trozos(&ids_envase, |t| {
         todas(
             bd,
-            &format!("SELECT preparacion_id, envase_id FROM preparacion_linea WHERE envase_id IN ({})", marcadores(t.len())),
+            &format!(
+                "SELECT preparacion_id, envase_id FROM preparacion_linea WHERE envase_id IN ({})",
+                marcadores(t.len())
+            ),
             params_from_iter(t.iter()),
-            |r| Ok(LineaPreparacionRef { preparacion_id: r.get(0)?, envase_id: r.get(1)?, extra: Map::new() }),
+            |r| {
+                Ok(LineaPreparacionRef {
+                    preparacion_id: r.get(0)?,
+                    envase_id: r.get(1)?,
+                    extra: Map::new(),
+                })
+            },
         )
     })?;
     let mut ids_prep: Vec<i64> = Vec::new();
@@ -636,21 +783,36 @@ pub fn trazabilidad_de(bd: &Bd, alerta: &AlertaCalidad) -> ResultadoSpd<Trazabil
         )?);
         entregas.extend(todas(
             bd,
-            &format!("SELECT preparacion_id, entregado_en FROM entrega WHERE preparacion_id IN ({ph})"),
+            &format!(
+                "SELECT preparacion_id, entregado_en FROM entrega WHERE preparacion_id IN ({ph})"
+            ),
             params_from_iter(t.iter()),
-            |p| Ok(EntregaRef { preparacion_id: p.get(0)?, entregado_en: p.get(1)? }),
+            |p| {
+                Ok(EntregaRef {
+                    preparacion_id: p.get(0)?,
+                    entregado_en: p.get(1)?,
+                })
+            },
         )?);
     }
     trazabilidad_inversa(
         std::slice::from_ref(alerta),
-        &ContextoTrazabilidad { envases, lineas_preparacion: lineas, preparaciones, entregas },
+        &ContextoTrazabilidad {
+            envases,
+            lineas_preparacion: lineas,
+            preparaciones,
+            entregas,
+        },
     )
     .into_iter()
     .next()
     .ok_or_else(|| interno("trazabilidad"))
 }
 
-pub fn importar_alerta_calidad(ctx: &dyn Contexto, a: &AlertaCalidadEntrada) -> ResultadoSpd<TrazabilidadAlerta> {
+pub fn importar_alerta_calidad(
+    ctx: &dyn Contexto,
+    a: &AlertaCalidadEntrada,
+) -> ResultadoSpd<TrazabilidadAlerta> {
     exigir_sesion(ctx)?;
     let bd = bd(ctx)?;
     let res = bd.transaccion(|bd| -> ResultadoSpd<TrazabilidadAlerta> {

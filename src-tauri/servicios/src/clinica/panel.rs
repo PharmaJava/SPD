@@ -40,7 +40,13 @@ fn rango(g: GravedadTarea) -> u8 {
 }
 
 fn ajuste(bd: &Bd, clave: &str) -> ResultadoSpd<Option<String>> {
-    Ok(una(bd, "SELECT valor FROM ajuste WHERE clave = ?", [clave], |r| r.get::<_, Option<String>>(0))?.flatten())
+    Ok(una(
+        bd,
+        "SELECT valor FROM ajuste WHERE clave = ?",
+        [clave],
+        |r| r.get::<_, Option<String>>(0),
+    )?
+    .flatten())
 }
 
 /// `estadoCopiasDesdeAjustes` de panel.ts (lee `ultima_copia`, `carpeta_copias` y `total_copias` de `ajuste`).
@@ -55,7 +61,11 @@ pub fn estado_copias_desde_ajustes(bd: &Bd, hoy: &str) -> ResultadoSpd<EstadoCop
     let total = ajuste(bd, "total_copias")?
         .map(|t| {
             let t = spd_dominio::js::trim_js(&t);
-            if t.is_empty() { 0.0 } else { t.parse::<f64>().unwrap_or(0.0) }
+            if t.is_empty() {
+                0.0
+            } else {
+                t.parse::<f64>().unwrap_or(0.0)
+            }
         })
         .unwrap_or(0.0);
     Ok(EstadoCopias {
@@ -69,7 +79,12 @@ pub fn estado_copias_desde_ajustes(bd: &Bd, hoy: &str) -> ResultadoSpd<EstadoCop
 /// `/^\d{4}-\d{2}-\d{2}/` sobre los 10 primeros caracteres.
 fn fecha_con_forma(s: &str) -> bool {
     let b = s.as_bytes();
-    b.len() == 10 && b[4] == b'-' && b[7] == b'-' && b.iter().enumerate().all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
+    b.len() == 10
+        && b[4] == b'-'
+        && b[7] == b'-'
+        && b.iter()
+            .enumerate()
+            .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
 }
 
 /// `exigirConsentimientos` de `preparacion/util.ts`: si falta el ajuste, se exige.
@@ -77,7 +92,10 @@ fn fecha_con_forma(s: &str) -> bool {
 fn exigir_consentimientos(bd: &Bd) -> ResultadoSpd<bool> {
     Ok(match ajuste(bd, "exigir_consentimientos")? {
         None => true,
-        Some(v) => !matches!(spd_dominio::js::trim_js(&v).to_lowercase().as_str(), "0" | "false" | "no"),
+        Some(v) => !matches!(
+            spd_dominio::js::trim_js(&v).to_lowercase().as_str(),
+            "0" | "false" | "no"
+        ),
     })
 }
 
@@ -98,11 +116,28 @@ struct Caja {
 }
 
 fn desc_caja(c: &Caja) -> String {
-    format!("{} (lote {}, {})", c.med.as_deref().unwrap_or(&c.cn), c.lote, formato_fecha(&c.caducidad))
+    format!(
+        "{} (lote {}, {})",
+        c.med.as_deref().unwrap_or(&c.cn),
+        c.lote,
+        formato_fecha(&c.caducidad)
+    )
 }
 
-fn tarea(tipo: &str, gravedad: GravedadTarea, paciente: Option<i64>, accion: &str, texto: String) -> TareaHoy {
-    TareaHoy { tipo: tipo.to_string(), gravedad, texto, paciente_id: paciente, accion: Some(accion.to_string()) }
+fn tarea(
+    tipo: &str,
+    gravedad: GravedadTarea,
+    paciente: Option<i64>,
+    accion: &str,
+    texto: String,
+) -> TareaHoy {
+    TareaHoy {
+        tipo: tipo.to_string(),
+        gravedad,
+        texto,
+        paciente_id: paciente,
+        accion: Some(accion.to_string()),
+    }
 }
 
 /// Agrupa en orden de primera aparición (como un `Map` de JS).
@@ -118,16 +153,21 @@ pub fn panel_hoy(ctx: &dyn Contexto) -> ResultadoSpd<PanelHoy> {
     let bd = bd(ctx)?;
     let hoy = hoy_iso(ctx);
     let mut tareas: Vec<TareaHoy> = Vec::new();
-    let pacientes = todas(bd, "SELECT id, nombre, apellido1, apellido2, estado, proxima_revision FROM paciente", [], |r| {
-        Ok((
-            r.get::<_, i64>(0)?,
-            r.get::<_, String>(1)?,
-            r.get::<_, String>(2)?,
-            r.get::<_, Option<String>>(3)?,
-            r.get::<_, String>(4)?,
-            r.get::<_, Option<String>>(5)?,
-        ))
-    })?;
+    let pacientes = todas(
+        bd,
+        "SELECT id, nombre, apellido1, apellido2, estado, proxima_revision FROM paciente",
+        [],
+        |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, Option<String>>(3)?,
+                r.get::<_, String>(4)?,
+                r.get::<_, Option<String>>(5)?,
+            ))
+        },
+    )?;
     let mut nombres: HashMap<i64, String> = HashMap::new();
     for p in &pacientes {
         let partes: Vec<&str> = [Some(p.1.as_str()), Some(p.2.as_str()), p.3.as_deref()]
@@ -137,7 +177,12 @@ pub fn panel_hoy(ctx: &dyn Contexto) -> ResultadoSpd<PanelHoy> {
             .collect();
         nombres.insert(p.0, partes.join(" "));
     }
-    let nombre = |id: i64| nombres.get(&id).cloned().unwrap_or_else(|| "undefined".into());
+    let nombre = |id: i64| {
+        nombres
+            .get(&id)
+            .cloned()
+            .unwrap_or_else(|| "undefined".into())
+    };
     let en_servicio: Vec<_> = pacientes.iter().filter(|p| p.4 == "activo").collect();
 
     // 1. Pacientes sin consentimiento del servicio vigente.
@@ -187,7 +232,9 @@ pub fn panel_hoy(ctx: &dyn Contexto) -> ResultadoSpd<PanelHoy> {
     let (mut orden_prox, mut proximas) = (Vec::new(), HashMap::new());
     let mut cajas_que_caducan = 0i64;
     for c in &cajas {
-        let Some(dias) = dias_entre(&hoy, &c.caducidad) else { continue };
+        let Some(dias) = dias_entre(&hoy, &c.caducidad) else {
+            continue;
+        };
         if dias < 0 {
             agrupar(&mut orden_cad, &mut caducadas, c);
             cajas_que_caducan += 1;
@@ -196,26 +243,58 @@ pub fn panel_hoy(ctx: &dyn Contexto) -> ResultadoSpd<PanelHoy> {
             cajas_que_caducan += 1;
         }
     }
-    let lista = |l: &[&Caja]| l.iter().map(|c| desc_caja(c)).collect::<Vec<_>>().join("; ");
+    let lista = |l: &[&Caja]| {
+        l.iter()
+            .map(|c| desc_caja(c))
+            .collect::<Vec<_>>()
+            .join("; ")
+    };
     for pid in &orden_cad {
         let l = &caducadas[pid];
-        tareas.push(tarea("caja_caducada", GravedadTarea::Bloqueo, Some(*pid), "abrirPaciente",
-            format!("{}: {} en custodia — {}. Apártala{}.", nombre(*pid), plural(l.len(), "caja caducada", "cajas caducadas"), lista(l), if l.len() == 1 { "" } else { "s" })));
+        tareas.push(tarea(
+            "caja_caducada",
+            GravedadTarea::Bloqueo,
+            Some(*pid),
+            "abrirPaciente",
+            format!(
+                "{}: {} en custodia — {}. Apártala{}.",
+                nombre(*pid),
+                plural(l.len(), "caja caducada", "cajas caducadas"),
+                lista(l),
+                if l.len() == 1 { "" } else { "s" }
+            ),
+        ));
     }
     for pid in &orden_prox {
         let l = &proximas[pid];
-        tareas.push(tarea("caja_caduca", GravedadTarea::Atencion, Some(*pid), "abrirPaciente",
-            format!("{}: {} en {} días o menos — {}.", nombre(*pid), plural(l.len(), "caja caduca", "cajas caducan"), num_js(DIAS_AVISO_CADUCIDAD_POR_DEFECTO), lista(l))));
+        tareas.push(tarea(
+            "caja_caduca",
+            GravedadTarea::Atencion,
+            Some(*pid),
+            "abrirPaciente",
+            format!(
+                "{}: {} en {} días o menos — {}.",
+                nombre(*pid),
+                plural(l.len(), "caja caduca", "cajas caducan"),
+                num_js(DIAS_AVISO_CADUCIDAD_POR_DEFECTO),
+                lista(l)
+            ),
+        ));
     }
-    let alertas = todas(bd, "SELECT referencia, cn, lote, fecha, descripcion FROM alerta_calidad ORDER BY id", [], |r| {
-        Ok(AlertaCalidad {
-            referencia: r.get(0)?,
-            cn: r.get::<_, Option<String>>(1)?.filter(|s| !s.is_empty()),
-            lote: r.get::<_, Option<String>>(2)?.filter(|s| !s.is_empty()),
-            fecha: r.get::<_, Option<String>>(3)?.filter(|s| !s.is_empty()),
-            descripcion: None,
-        })
-    })?;
+    let alertas = todas(
+        bd,
+        "SELECT referencia, cn, lote, fecha, descripcion FROM alerta_calidad ORDER BY id",
+        [],
+        |r| {
+            Ok(AlertaCalidad {
+                referencia: r.get(0)?,
+                cn: r.get::<_, Option<String>>(1)?.filter(|s| !s.is_empty()),
+                lote: r.get::<_, Option<String>>(2)?.filter(|s| !s.is_empty()),
+                fecha: r.get::<_, Option<String>>(3)?.filter(|s| !s.is_empty()),
+                descripcion: None,
+            })
+        },
+    )?;
     if !alertas.is_empty() && !cajas.is_empty() {
         let dominio: Vec<Envase> = cajas
             .iter()
@@ -236,11 +315,16 @@ pub fn panel_hoy(ctx: &dyn Contexto) -> ResultadoSpd<PanelHoy> {
         let mut orden: Vec<i64> = Vec::new();
         let mut por_paciente: HashMap<i64, Vec<(&Caja, Vec<String>)>> = HashMap::new();
         for af in envases_afectados(&dominio, &alertas).afectados {
-            let Some(c) = por_id.get(&af.envase.id) else { continue };
+            let Some(c) = por_id.get(&af.envase.id) else {
+                continue;
+            };
             if !por_paciente.contains_key(&c.paciente_id) {
                 orden.push(c.paciente_id);
             }
-            por_paciente.entry(c.paciente_id).or_default().push((c, af.alertas.iter().map(|x| x.referencia.clone()).collect()));
+            por_paciente
+                .entry(c.paciente_id)
+                .or_default()
+                .push((c, af.alertas.iter().map(|x| x.referencia.clone()).collect()));
         }
         for pid in orden {
             let l = &por_paciente[&pid];
@@ -285,16 +369,34 @@ pub fn panel_hoy(ctx: &dyn Contexto) -> ResultadoSpd<PanelHoy> {
     for (id_publico, pid, estado, inicio, fin) in &preps {
         let (tipo, frase) = match estado.as_str() {
             "borrador" => ("preparacion_borrador", "está en borrador sin terminar"),
-            "preparado" => ("preparacion_preparada", "está preparada y pendiente de validar"),
+            "preparado" => (
+                "preparacion_preparada",
+                "está preparada y pendiente de validar",
+            ),
             _ => ("preparacion_validada", "está validada y sin entregar"),
         };
-        tareas.push(tarea(tipo, GravedadTarea::Atencion, Some(*pid), "verPreparacion",
-            format!("{}: la preparación {} ({} – {}) {frase}.", nombres.get(pid).cloned().unwrap_or_else(|| "Paciente".into()),
-                id_publico.chars().take(8).collect::<String>(), formato_fecha(inicio), formato_fecha(fin))));
+        tareas.push(tarea(
+            tipo,
+            GravedadTarea::Atencion,
+            Some(*pid),
+            "verPreparacion",
+            format!(
+                "{}: la preparación {} ({} – {}) {frase}.",
+                nombres
+                    .get(pid)
+                    .cloned()
+                    .unwrap_or_else(|| "Paciente".into()),
+                id_publico.chars().take(8).collect::<String>(),
+                formato_fecha(inicio),
+                formato_fecha(fin)
+            ),
+        ));
     }
 
     // 5. Fichas de medicamento sin confirmar que están en uso.
-    let fichas = todas(bd, SQL_FICHAS_INCOMPLETAS, [], |r| Ok((r.get::<_, String>("cn")?, r.get::<_, String>("nombre")?)))?;
+    let fichas = todas(bd, SQL_FICHAS_INCOMPLETAS, [], |r| {
+        Ok((r.get::<_, String>("cn")?, r.get::<_, String>("nombre")?))
+    })?;
     for (cn, n) in &fichas {
         tareas.push(TareaHoy {
             tipo: "ficha_incompleta".into(),
@@ -307,13 +409,25 @@ pub fn panel_hoy(ctx: &dyn Contexto) -> ResultadoSpd<PanelHoy> {
 
     // 6. Revisiones vencidas.
     for p in &en_servicio {
-        if let Some(r) = p.5.as_deref().filter(|r| !r.is_empty() && *r <= hoy.as_str()) {
-            tareas.push(tarea("revision_vencida", GravedadTarea::Info, Some(p.0), "abrirPaciente",
+        if let Some(r) =
+            p.5.as_deref()
+                .filter(|r| !r.is_empty() && *r <= hoy.as_str())
+        {
+            tareas.push(tarea(
+                "revision_vencida",
+                GravedadTarea::Info,
+                Some(p.0),
+                "abrirPaciente",
                 if r == hoy {
                     format!("{}: la revisión del tratamiento toca hoy.", nombre(p.0))
                 } else {
-                    format!("{}: la revisión del tratamiento venció el {}.", nombre(p.0), formato_fecha(r))
-                }));
+                    format!(
+                        "{}: la revisión del tratamiento venció el {}.",
+                        nombre(p.0),
+                        formato_fecha(r)
+                    )
+                },
+            ));
         }
     }
 
@@ -323,13 +437,21 @@ pub fn panel_hoy(ctx: &dyn Contexto) -> ResultadoSpd<PanelHoy> {
         tareas.push(TareaHoy {
             tipo: "copia_atrasada".into(),
             gravedad: GravedadTarea::Atencion,
-            texto: format!("La última copia de seguridad es del {}: hace más de {DIAS_COPIA_ATRASADA} días.", formato_fecha(copias.ultima.as_deref().unwrap_or(""))),
+            texto: format!(
+                "La última copia de seguridad es del {}: hace más de {DIAS_COPIA_ATRASADA} días.",
+                formato_fecha(copias.ultima.as_deref().unwrap_or(""))
+            ),
             paciente_id: None,
             accion: Some("crearCopia".into()),
         });
     }
 
-    let idx = |t: &str| ORDEN_TIPO.iter().position(|x| *x == t).map_or(-1, |i| i as i64);
+    let idx = |t: &str| {
+        ORDEN_TIPO
+            .iter()
+            .position(|x| *x == t)
+            .map_or(-1, |i| i as i64)
+    };
     tareas.sort_by(|a, b| {
         rango(a.gravedad)
             .cmp(&rango(b.gravedad))

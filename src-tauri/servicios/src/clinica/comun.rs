@@ -3,8 +3,8 @@
 
 use chrono::{DateTime, Datelike, Duration, NaiveDate, SecondsFormat, Utc, Weekday};
 use rusqlite::{Params, Row};
-use spd_dominio::js::{es_espacio_js, longitud_js, trim_js};
 use spd_dominio::caducidad_spd::{puede_validar, Rol};
+use spd_dominio::js::{es_espacio_js, longitud_js, trim_js};
 
 use crate::bd::Bd;
 use crate::contexto::Contexto;
@@ -81,8 +81,12 @@ fn ultimo_domingo(anio: i32, mes: u32) -> NaiveDate {
 /// marzo a las 01:00 UTC hasta el último domingo de octubre a las 01:00 UTC). Sin tablas de zonas horarias.
 pub fn dia_madrid(t: DateTime<Utc>) -> String {
     let anio = t.year();
-    let inicio = ultimo_domingo(anio, 3).and_hms_opt(1, 0, 0).map(|x| x.and_utc());
-    let fin = ultimo_domingo(anio, 10).and_hms_opt(1, 0, 0).map(|x| x.and_utc());
+    let inicio = ultimo_domingo(anio, 3)
+        .and_hms_opt(1, 0, 0)
+        .map(|x| x.and_utc());
+    let fin = ultimo_domingo(anio, 10)
+        .and_hms_opt(1, 0, 0)
+        .map(|x| x.and_utc());
     let verano = matches!((inicio, fin), (Some(i), Some(f)) if t >= i && t < f);
     let local = t + Duration::hours(if verano { 2 } else { 1 });
     local.format("%Y-%m-%d").to_string()
@@ -152,7 +156,8 @@ pub fn sumar_meses(fecha: &str, meses: i32) -> ResultadoSpd<String> {
     let total = d.year() * 12 + d.month0() as i32 + meses;
     let anio = total.div_euclid(12);
     let mes = total.rem_euclid(12) as u32 + 1;
-    let primero = NaiveDate::from_ymd_opt(anio, mes, 1).ok_or_else(|| interno("Invalid time value"))?;
+    let primero =
+        NaiveDate::from_ymd_opt(anio, mes, 1).ok_or_else(|| interno("Invalid time value"))?;
     let ultimo = ultimo_dia_mes(primero);
     Ok(formatear(
         NaiveDate::from_ymd_opt(anio, mes, d.day().min(ultimo))
@@ -284,5 +289,6 @@ pub fn col_bool(r: &Row<'_>, col: &str) -> rusqlite::Result<bool> {
 
 /// `!!v` de una columna numérica.
 pub fn col_verdad(r: &Row<'_>, col: &str) -> rusqlite::Result<bool> {
-    Ok(r.get::<_, Option<f64>>(col)?.is_some_and(|x| x != 0.0 && !x.is_nan()))
+    Ok(r.get::<_, Option<f64>>(col)?
+        .is_some_and(|x| x != 0.0 && !x.is_nan()))
 }

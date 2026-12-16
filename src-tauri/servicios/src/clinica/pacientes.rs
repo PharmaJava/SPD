@@ -105,7 +105,12 @@ pub fn paciente_dto(r: &Row<'_>) -> rusqlite::Result<PacienteDto> {
 }
 
 pub fn leer_paciente(bd: &Bd, id: f64) -> ResultadoSpd<Option<PacienteDto>> {
-    una(bd, "SELECT * FROM paciente WHERE id = ?", [id], paciente_dto)
+    una(
+        bd,
+        "SELECT * FROM paciente WHERE id = ?",
+        [id],
+        paciente_dto,
+    )
 }
 
 pub(crate) fn exigir_paciente(bd: &Bd, id: f64) -> ResultadoSpd<PacienteDto> {
@@ -287,8 +292,13 @@ fn auditar_listado(
     f: &FiltroPacientes,
     resultados: usize,
 ) -> ResultadoSpd<()> {
-    let Some(sesion) = ctx.sesion() else { return Ok(()) };
-    let busqueda = f.texto.as_deref().is_some_and(|t| !spd_dominio::js::trim_js(t).is_empty());
+    let Some(sesion) = ctx.sesion() else {
+        return Ok(());
+    };
+    let busqueda = f
+        .texto
+        .as_deref()
+        .is_some_and(|t| !spd_dominio::js::trim_js(t).is_empty());
     let ahora = ctx.ahora().timestamp_millis();
     {
         let mut vistos = estado_listado
@@ -424,7 +434,8 @@ pub fn listar_pacientes(
             if tokens.is_empty() {
                 return true;
             }
-            let nc = nombre_completo(&[Some(&r.nombre), Some(&r.apellido1), r.apellido2.as_deref()]);
+            let nc =
+                nombre_completo(&[Some(&r.nombre), Some(&r.apellido1), r.apellido2.as_deref()]);
             let pajar = normalizar(Some(&nombre_completo(&[
                 Some(&r.nombre),
                 Some(&r.apellido1),
@@ -434,12 +445,12 @@ pub fn listar_pacientes(
                 r.cip_autonomico.as_deref(),
                 r.cip_sns.as_deref(),
             ])));
-            let pajar_dni = quitar(
-                &normalizar(Some(r.dni_nie.as_deref().unwrap_or(""))),
-                |c| c == '.' || c == '-' || es_espacio_js(c),
-            );
+            let pajar_dni = quitar(&normalizar(Some(r.dni_nie.as_deref().unwrap_or(""))), |c| {
+                c == '.' || c == '-' || es_espacio_js(c)
+            });
             tokens.iter().enumerate().all(|(i, t)| {
-                pajar.contains(t.as_str()) || (!pajar_dni.is_empty() && pajar_dni.contains(tokens_dni[i].as_str()))
+                pajar.contains(t.as_str())
+                    || (!pajar_dni.is_empty() && pajar_dni.contains(tokens_dni[i].as_str()))
             })
         })
         .collect();
@@ -494,15 +505,23 @@ pub fn listar_pacientes(
             };
             Ok(PacienteResumen {
                 id: r.id,
-                nombre_completo: nombre_completo(&[Some(&r.nombre), Some(&r.apellido1), r.apellido2.as_deref()]),
+                nombre_completo: nombre_completo(&[
+                    Some(&r.nombre),
+                    Some(&r.apellido1),
+                    r.apellido2.as_deref(),
+                ]),
                 estado: estado_paciente_desde(&r.estado),
                 centro: r.centro_nombre.clone(),
                 habitacion: r.habitacion.clone(),
-                origen: if r.centro_id.is_none() { OrigenPaciente::Individual } else { OrigenPaciente::Centro },
+                origen: if r.centro_id.is_none() {
+                    OrigenPaciente::Individual
+                } else {
+                    OrigenPaciente::Centro
+                },
                 centro_id: r.centro_id,
-                centro_tipo: r
-                    .centro_id
-                    .map(|_| tipo_centro_desde(r.centro_tipo.as_deref()).unwrap_or(TipoCentro::Otro)),
+                centro_tipo: r.centro_id.map(|_| {
+                    tipo_centro_desde(r.centro_tipo.as_deref()).unwrap_or(TipoCentro::Otro)
+                }),
                 alergias: alergias.get(&r.id).cloned().unwrap_or_default(),
                 consentimiento_spd: con_consentimiento.contains(&r.id),
                 consentimiento_gestionado: Some(
@@ -539,20 +558,26 @@ fn validar_paciente(
     let fecha_nacimiento = texto(p.fecha_nacimiento.as_deref(), "fecha de nacimiento", 10)?;
     if let Some(f) = &fecha_nacimiento {
         if !es_fecha_iso(f) {
-            return Err(invalido("La fecha de nacimiento no es válida (AAAA-MM-DD)."));
+            return Err(invalido(
+                "La fecha de nacimiento no es válida (AAAA-MM-DD).",
+            ));
         }
         if f.as_str() > hoy {
             return Err(invalido("La fecha de nacimiento no puede ser futura."));
         }
         if f.as_str() < NACIMIENTO_MINIMO {
-            return Err(invalido("La fecha de nacimiento no es verosímil (anterior a 1900): comprueba el año."));
+            return Err(invalido(
+                "La fecha de nacimiento no es verosímil (anterior a 1900): comprueba el año.",
+            ));
         }
     }
     let sexo = p.sexo.map(sexo_str);
     let proxima_revision = texto(p.proxima_revision.as_deref(), "próxima revisión", 10)?;
     if let Some(r) = &proxima_revision {
         if !es_fecha_iso(r) {
-            return Err(invalido("La fecha de próxima revisión no es válida (AAAA-MM-DD)."));
+            return Err(invalido(
+                "La fecha de próxima revisión no es válida (AAAA-MM-DD).",
+            ));
         }
     }
     let email = texto(p.email.as_deref(), "correo electrónico", 200)?;
@@ -563,13 +588,17 @@ fn validar_paciente(
     }
     let mut centro_id = None;
     if let Some(cid) = p.centro_id {
-        let c = una(bd, "SELECT activo FROM centro WHERE id = ?", [cid], |r| col_bool(r, "activo"))?;
+        let c = una(bd, "SELECT activo FROM centro WHERE id = ?", [cid], |r| {
+            col_bool(r, "activo")
+        })?;
         let Some(activo) = c else {
             return Err(invalido("El centro indicado no existe."));
         };
         // Un centro dado de baja no admite pacientes nuevos; quien ya estaba en él puede seguir.
         if !activo && Some(cid) != centro_actual.map(|x| x as f64) {
-            return Err(invalido("Ese centro está dado de baja: reactívalo o elige otro."));
+            return Err(invalido(
+                "Ese centro está dado de baja: reactívalo o elige otro.",
+            ));
         }
         centro_id = Some(cid as i64);
     }
@@ -607,11 +636,19 @@ fn validar_paciente(
 /// UUID v4 aleatorio (`crypto.randomUUID()`).
 pub fn uuid_v4() -> ResultadoSpd<String> {
     let mut b = [0u8; 16];
-    getrandom::getrandom(&mut b).map_err(|e| interno(format!("No hay aleatoriedad del sistema: {e}")))?;
+    getrandom::getrandom(&mut b)
+        .map_err(|e| interno(format!("No hay aleatoriedad del sistema: {e}")))?;
     b[6] = (b[6] & 0x0f) | 0x40;
     b[8] = (b[8] & 0x3f) | 0x80;
     let h = hex::encode(b);
-    Ok(format!("{}-{}-{}-{}-{}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32]))
+    Ok(format!(
+        "{}-{}-{}-{}-{}",
+        &h[0..8],
+        &h[8..12],
+        &h[12..16],
+        &h[16..20],
+        &h[20..32]
+    ))
 }
 
 fn con_avisos(mut p: PacienteDto, avisos: Vec<String>) -> PacienteDto {
@@ -756,7 +793,12 @@ pub fn dar_de_baja_paciente(
         }
         bd.run(
             "UPDATE paciente SET estado = ?, motivo_estado = ?, baja_en = ? WHERE id = ?",
-            params![e, m, if e == "pausado" { None } else { Some(&hoy) }, antes.id],
+            params![
+                e,
+                m,
+                if e == "pausado" { None } else { Some(&hoy) },
+                antes.id
+            ],
         )?;
         let despues = exigir_paciente(bd, id)?;
         ctx.auditar(
@@ -793,14 +835,22 @@ fn leer_centro(bd: &Bd, id: i64) -> ResultadoSpd<Option<CentroDto>> {
 
 pub fn listar_centros(ctx: &dyn Contexto) -> ResultadoSpd<Vec<CentroDto>> {
     exigir_sesion(ctx)?;
-    todas(bd(ctx)?, "SELECT * FROM centro ORDER BY nombre COLLATE NOCASE, id", [], centro_dto)
+    todas(
+        bd(ctx)?,
+        "SELECT * FROM centro ORDER BY nombre COLLATE NOCASE, id",
+        [],
+        centro_dto,
+    )
 }
 
 fn centro_igual(bd: &Bd, nombre: &str, excluir_id: Option<i64>) -> ResultadoSpd<Option<CentroDto>> {
     let centros = todas(bd, "SELECT * FROM centro", [], centro_dto)?;
     let basicos: Vec<CentroBasico> = centros
         .iter()
-        .map(|c| CentroBasico { id: c.id, nombre: c.nombre.clone() })
+        .map(|c| CentroBasico {
+            id: c.id,
+            nombre: c.nombre.clone(),
+        })
         .collect();
     let encontrado = buscar_centro_igual(&basicos, nombre, excluir_id).map(|c| c.id);
     Ok(encontrado.and_then(|id| centros.into_iter().find(|c| c.id == id)))
@@ -866,7 +916,10 @@ pub fn guardar_centro(ctx: &dyn Contexto, c: &CentroEntrada) -> ResultadoSpd<Cen
 }
 
 /// Para el alta de paciente: reutiliza el centro que ya existe con ese nombre o lo crea (auditado).
-pub fn obtener_o_crear_centro(ctx: &dyn Contexto, c: &CentroNombreTipo) -> ResultadoSpd<CentroObtenido> {
+pub fn obtener_o_crear_centro(
+    ctx: &dyn Contexto,
+    c: &CentroNombreTipo,
+) -> ResultadoSpd<CentroObtenido> {
     exigir_sesion(ctx)?;
     let bd = bd(ctx)?;
     let res = bd.transaccion(|bd| -> ResultadoSpd<CentroObtenido> {
@@ -877,7 +930,10 @@ pub fn obtener_o_crear_centro(ctx: &dyn Contexto, c: &CentroNombreTipo) -> Resul
         }
         // Si existe se reutiliza TAL CUAL: el tipo ya registrado manda.
         if let Some(existente) = centro_igual(bd, &nombre, None)? {
-            return Ok(CentroObtenido { centro: existente, creado: false });
+            return Ok(CentroObtenido {
+                centro: existente,
+                creado: false,
+            });
         }
         let id = bd
             .run(
@@ -886,8 +942,15 @@ pub fn obtener_o_crear_centro(ctx: &dyn Contexto, c: &CentroNombreTipo) -> Resul
             )?
             .ultimo_id;
         let centro = leer_centro(bd, id)?.ok_or_else(|| no_encontrado("Centro no encontrado."))?;
-        ctx.auditar(DatosAuditoria::new("crear", "centro").con_id(id).con_despues(a_json(&centro)))?;
-        Ok(CentroObtenido { centro, creado: true })
+        ctx.auditar(
+            DatosAuditoria::new("crear", "centro")
+                .con_id(id)
+                .con_despues(a_json(&centro)),
+        )?;
+        Ok(CentroObtenido {
+            centro,
+            creado: true,
+        })
     })?;
     if res.creado {
         ctx.persistir();
@@ -899,10 +962,15 @@ pub fn obtener_o_crear_centro(ctx: &dyn Contexto, c: &CentroNombreTipo) -> Resul
 pub fn resumen_origen(ctx: &dyn Contexto) -> ResultadoSpd<ResumenOrigen> {
     exigir_sesion(ctx)?;
     let bd = bd(ctx)?;
-    let centros: Vec<CentroConTipo> = todas(bd, "SELECT * FROM centro WHERE activo = 1", [], centro_dto)?
-        .into_iter()
-        .map(|c| CentroConTipo { id: c.id, nombre: c.nombre, tipo: c.tipo })
-        .collect();
+    let centros: Vec<CentroConTipo> =
+        todas(bd, "SELECT * FROM centro WHERE activo = 1", [], centro_dto)?
+            .into_iter()
+            .map(|c| CentroConTipo {
+                id: c.id,
+                nombre: c.nombre,
+                tipo: c.tipo,
+            })
+            .collect();
     let filas = todas(
         bd,
         "SELECT p.centro_id, c.nombre AS centro_nombre, c.tipo AS centro_tipo FROM paciente p LEFT JOIN centro c ON c.id = p.centro_id WHERE p.estado = 'activo'",
@@ -1075,7 +1143,10 @@ fn numero_inicial(v: &str) -> Option<f64> {
     let resto = &t[ent.len()..];
     let mut num = ent.clone();
     if let Some(sep) = resto.chars().next().filter(|c| *c == '.' || *c == ',') {
-        let dec: String = resto[sep.len_utf8()..].chars().take_while(char::is_ascii_digit).collect();
+        let dec: String = resto[sep.len_utf8()..]
+            .chars()
+            .take_while(char::is_ascii_digit)
+            .collect();
         if !dec.is_empty() {
             num.push('.');
             num.push_str(&dec);
@@ -1093,12 +1164,16 @@ fn valor_salud_plausible(tipo: &str, valor: Option<String>) -> ResultadoSpd<Opti
             return Err(invalido("El peso tiene que ser un número (kg)."));
         };
         if !(1.0..=400.0).contains(&n) {
-            return Err(invalido(format!("El peso ({v}) no es verosímil: debe estar entre 1 y 400 kg.")));
+            return Err(invalido(format!(
+                "El peso ({v}) no es verosímil: debe estar entre 1 y 400 kg."
+            )));
         }
     } else if tipo == "insuficiencia_renal" {
         if let Some(n) = numero_inicial(&v) {
             if n > 250.0 {
-                return Err(invalido(format!("El valor de función renal ({v}) no es verosímil (0-250 mL/min).")));
+                return Err(invalido(format!(
+                    "El valor de función renal ({v}) no es verosímil (0-250 mL/min)."
+                )));
             }
         }
     }

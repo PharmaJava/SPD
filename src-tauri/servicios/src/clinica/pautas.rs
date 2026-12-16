@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use rusqlite::params_from_iter;
-use spd_dominio::tipos::{DosisMomento, Pauta, PatronPauta as PatronDominio};
+use spd_dominio::tipos::{DosisMomento, PatronPauta as PatronDominio, Pauta};
 
 use super::comun::{marcadores, por_trozos, todas};
 use crate::bd::Bd;
@@ -104,7 +104,10 @@ fn numero_de_texto(t: &str) -> f64 {
 }
 
 /// Todas las versiones de pauta (con dosis) de los tratamientos dados, por tratamiento y en orden de versión.
-pub fn cargar_pautas(bd: &Bd, tratamiento_ids: &[i64]) -> ResultadoSpd<HashMap<i64, Vec<PautaDto>>> {
+pub fn cargar_pautas(
+    bd: &Bd,
+    tratamiento_ids: &[i64],
+) -> ResultadoSpd<HashMap<i64, Vec<PautaDto>>> {
     let mut mapa: HashMap<i64, Vec<PautaDto>> = HashMap::new();
     if tratamiento_ids.is_empty() {
         return Ok(mapa);
@@ -158,7 +161,9 @@ pub fn cargar_pautas(bd: &Bd, tratamiento_ids: &[i64]) -> ResultadoSpd<HashMap<i
     }
     for v in versiones {
         // Un patrón u origen fuera de la lista no puede estar (CHECK de la base).
-        let Some(patron) = patron_desde(&v.patron) else { continue };
+        let Some(patron) = patron_desde(&v.patron) else {
+            continue;
+        };
         let origen = origen_desde(&v.origen).unwrap_or(OrigenPauta::Correccion);
         let ancla_vieja = matches!(patron, PatronPauta::CadaNDias | PatronPauta::Ciclo);
         let dto = PautaDto {
@@ -314,7 +319,8 @@ pub fn texto_pauta(p: &PautaDto, momentos: &[MomentoFila]) -> String {
             } else {
                 format!(
                     "{dosis}, cada {} días",
-                    p.cada_n_dias.map_or("undefined".into(), super::comun::num_js)
+                    p.cada_n_dias
+                        .map_or("undefined".into(), super::comun::num_js)
                 )
             }
         }

@@ -9,8 +9,9 @@ use std::sync::Arc;
 use serde_json::Value;
 use spd_servicios::clinica::{envases, medicamentos, pacientes, panel, tratamientos};
 use spd_servicios::contrato::{
-    AlertaCalidadEntrada, CentroEntrada, CentroNombreTipo, ContactoEntrada, EntradaEnvaseParams, EstadoCierreEnvase, EstadoBajaPaciente, FiltroPacientes, MedicamentoParcial,
-    NuevoPaciente, PautaDto, SaludEntrada, TratamientoEntrada,
+    AlertaCalidadEntrada, CentroEntrada, CentroNombreTipo, ContactoEntrada, EntradaEnvaseParams,
+    EstadoBajaPaciente, EstadoCierreEnvase, FiltroPacientes, MedicamentoParcial, NuevoPaciente,
+    PautaDto, SaludEntrada, TratamientoEntrada,
 };
 
 use super::{arg, arg_opcional, con_contexto, responder};
@@ -79,7 +80,9 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
         "listarPacientes" => responder(|| {
             let f: Option<FiltroPacientes> = arg_opcional(args, 0)?;
             let listado = estado.nucleo().clinica.listado.clone();
-            con_contexto(estado, |ctx| pacientes::listar_pacientes(ctx, &listado, f.as_ref()))
+            con_contexto(estado, |ctx| {
+                pacientes::listar_pacientes(ctx, &listado, f.as_ref())
+            })
         }),
         // obtenerPaciente(id: number) → PacienteDto
         "obtenerPaciente" => responder(|| {
@@ -90,14 +93,18 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
         "guardarPaciente" => responder(|| {
             let p: NuevoPaciente = arg(args, 0)?;
             let e = estado_pedido(args);
-            con_contexto(estado, |ctx| pacientes::guardar_paciente(ctx, &p, e.as_deref()))
+            con_contexto(estado, |ctx| {
+                pacientes::guardar_paciente(ctx, &p, e.as_deref())
+            })
         }),
         // darDeBajaPaciente(id: number, motivo: string, estado: Exclude<EstadoPaciente, 'activo'>) → PacienteDto
         "darDeBajaPaciente" => responder(|| {
             let id: f64 = arg(args, 0)?;
             let motivo: Option<String> = arg_opcional(args, 1)?;
             let e: EstadoBajaPaciente = arg(args, 2)?;
-            con_contexto(estado, |ctx| pacientes::dar_de_baja_paciente(ctx, id, motivo.as_deref(), e))
+            con_contexto(estado, |ctx| {
+                pacientes::dar_de_baja_paciente(ctx, id, motivo.as_deref(), e)
+            })
         }),
         // listarCentros() → CentroDto[]
         "listarCentros" => responder(|| con_contexto(estado, pacientes::listar_centros)),
@@ -136,7 +143,9 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
         // buscarMedicamentos(texto: string) → MedicamentoDto[]
         "buscarMedicamentos" => responder(|| {
             let t: Option<String> = arg_opcional(args, 0)?;
-            con_contexto(estado, |ctx| medicamentos::buscar_medicamentos(ctx, t.as_deref()))
+            con_contexto(estado, |ctx| {
+                medicamentos::buscar_medicamentos(ctx, t.as_deref())
+            })
         }),
         // obtenerMedicamento(cn: string) → MedicamentoDto | null
         "obtenerMedicamento" => responder(|| {
@@ -166,7 +175,9 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
         "listarTratamientos" => responder(|| {
             let id: f64 = arg(args, 0)?;
             let fin: Option<bool> = arg_opcional(args, 1)?;
-            con_contexto(estado, |ctx| tratamientos::listar_tratamientos(ctx, id, fin.unwrap_or(false)))
+            con_contexto(estado, |ctx| {
+                tratamientos::listar_tratamientos(ctx, id, fin.unwrap_or(false))
+            })
         }),
         // guardarTratamiento(t: { id?: number; pacienteId: number; principioActivo: string; dosisTexto?: string; cnPreferente?: string; indicacion?: string; emblistable: boolean; motivoNoEmblistable?: string; notaFarmaceutico?: string }) → TratamientoDto
         "guardarTratamiento" => responder(|| {
@@ -183,32 +194,42 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
         "finalizarTratamiento" => responder(|| {
             let id: f64 = arg(args, 0)?;
             let m: Option<String> = arg_opcional(args, 1)?;
-            con_contexto(estado, |ctx| tratamientos::finalizar_tratamiento(ctx, id, m.as_deref()))
+            con_contexto(estado, |ctx| {
+                tratamientos::finalizar_tratamiento(ctx, id, m.as_deref())
+            })
         }),
         // listarEnvases(pacienteId: number, incluirCerrados?: boolean) → EnvaseDto[]
         "listarEnvases" => responder(|| {
             let id: f64 = arg(args, 0)?;
             let c: Option<bool> = arg_opcional(args, 1)?;
-            con_contexto(estado, |ctx| envases::listar_envases(ctx, id, c.unwrap_or(false)))
+            con_contexto(estado, |ctx| {
+                envases::listar_envases(ctx, id, c.unwrap_or(false))
+            })
         }),
         // comprobarEntradaEnvase(e: EntradaEnvaseParams) → ResultadoEntradaEnvase
         "comprobarEntradaEnvase" => responder(|| {
             let e: EntradaEnvaseParams = arg(args, 0)?;
             let fin = fin_previsto(args);
-            con_contexto(estado, |ctx| envases::comprobar_entrada_envase(ctx, &e, fin.as_deref()))
+            con_contexto(estado, |ctx| {
+                envases::comprobar_entrada_envase(ctx, &e, fin.as_deref())
+            })
         }),
         // registrarEnvase(e: EntradaEnvaseParams) → ResultadoEntradaEnvase
         "registrarEnvase" => responder(|| {
             let e: EntradaEnvaseParams = arg(args, 0)?;
             let fin = fin_previsto(args);
-            con_contexto(estado, |ctx| envases::registrar_envase(ctx, &e, fin.as_deref()))
+            con_contexto(estado, |ctx| {
+                envases::registrar_envase(ctx, &e, fin.as_deref())
+            })
         }),
         // cerrarEnvase(id: number, estado: 'devuelto' | 'retirado' | 'desechado', motivo: string) → EnvaseDto
         "cerrarEnvase" => responder(|| {
             let id: f64 = arg(args, 0)?;
             let e: EstadoCierreEnvase = arg(args, 1)?;
             let m: Option<String> = arg_opcional(args, 2)?;
-            con_contexto(estado, |ctx| envases::cerrar_envase(ctx, id, e, m.as_deref()))
+            con_contexto(estado, |ctx| {
+                envases::cerrar_envase(ctx, id, e, m.as_deref())
+            })
         }),
         // importarAlertaCalidad(a: { referencia: string; cn?: string; lote?: string; fecha?: string; descripcion?: string; url?: string }) → TrazabilidadAlerta
         "importarAlertaCalidad" => responder(|| {

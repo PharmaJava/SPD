@@ -4,9 +4,9 @@
 use rusqlite::{params, Row};
 use serde_json::{json, Value};
 use spd_dominio::aptitud_spd::{clasificar_medicamento, normalizar, EntradaMedicamento};
-use spd_dominio::js::{es_espacio_js, longitud_js, trim_js};
 use spd_dominio::descripcion_fisica::analizar_descripcion;
 use spd_dominio::gs1::normalizar_cn;
+use spd_dominio::js::{es_espacio_js, longitud_js, trim_js};
 
 use super::comun::*;
 use crate::bd::Bd;
@@ -89,7 +89,11 @@ fn partir_js(s: &str, seps: &[&str]) -> Vec<String> {
         let mut encontrado = None;
         let mut k = j as isize;
         while k >= i as isize {
-            let pos = if (k as usize) < cs.len() { cs[k as usize].0 } else { s.len() };
+            let pos = if (k as usize) < cs.len() {
+                cs[k as usize].0
+            } else {
+                s.len()
+            };
             if let Some(sep) = seps.iter().find(|sep| s[pos..].starts_with(**sep)) {
                 let mut fin = pos + sep.len();
                 while let Some(c) = s[fin..].chars().next().filter(|c| es_espacio_js(*c)) {
@@ -284,7 +288,12 @@ pub fn medicamento_dto(r: &Row<'_>) -> rusqlite::Result<MedicamentoDto> {
 }
 
 pub fn leer_medicamento(bd: &Bd, cn: &str) -> ResultadoSpd<Option<MedicamentoDto>> {
-    una(bd, "SELECT * FROM medicamento WHERE cn = ?", [cn], medicamento_dto)
+    una(
+        bd,
+        "SELECT * FROM medicamento WHERE cn = ?",
+        [cn],
+        medicamento_dto,
+    )
 }
 
 fn cn_obligatorio(v: &str) -> ResultadoSpd<String> {
@@ -295,26 +304,42 @@ fn cn_obligatorio(v: &str) -> ResultadoSpd<String> {
 
 // ───────────────────────────── Servicios ─────────────────────────────
 
-pub fn buscar_medicamentos(ctx: &dyn Contexto, texto_busqueda: Option<&str>) -> ResultadoSpd<Vec<MedicamentoDto>> {
+pub fn buscar_medicamentos(
+    ctx: &dyn Contexto,
+    texto_busqueda: Option<&str>,
+) -> ResultadoSpd<Vec<MedicamentoDto>> {
     exigir_sesion(ctx)?;
     let bd = bd(ctx)?;
     let q = normalizar(texto_busqueda);
     let cn_buscado = texto_busqueda.and_then(normalizar_cn);
     let tokens: Vec<&str> = q.split(' ').filter(|t| !t.is_empty()).collect();
-    let filas = todas(bd, "SELECT * FROM medicamento ORDER BY nombre COLLATE NOCASE, cn", [], |r| {
-        Ok((medicamento_dto(r)?, r.get::<_, Option<String>>("principios_activos")?))
-    })?;
+    let filas = todas(
+        bd,
+        "SELECT * FROM medicamento ORDER BY nombre COLLATE NOCASE, cn",
+        [],
+        |r| {
+            Ok((
+                medicamento_dto(r)?,
+                r.get::<_, Option<String>>("principios_activos")?,
+            ))
+        },
+    )?;
     let mut out = Vec::new();
     for (m, pa) in filas {
         let casa = tokens.is_empty() || {
             if cn_buscado.as_deref() == Some(m.cn.as_str()) {
                 true
             } else {
-                let partes: Vec<String> = [Some(m.nombre.clone()), principios_a_texto(pa.as_deref()), m.laboratorio.clone(), Some(m.cn.clone())]
-                    .into_iter()
-                    .flatten()
-                    .filter(|s| !s.is_empty())
-                    .collect();
+                let partes: Vec<String> = [
+                    Some(m.nombre.clone()),
+                    principios_a_texto(pa.as_deref()),
+                    m.laboratorio.clone(),
+                    Some(m.cn.clone()),
+                ]
+                .into_iter()
+                .flatten()
+                .filter(|s| !s.is_empty())
+                .collect();
                 let pajar = normalizar(Some(&partes.join(" ")));
                 tokens.iter().all(|t| pajar.contains(t))
             }
@@ -348,10 +373,15 @@ pub fn analizar_ficha_tecnica(
     let descripcion = analizar_descripcion(Some(texto_seccion3));
     let aptitud = clasificar_medicamento(Some(&EntradaMedicamento {
         nombre: nombre.filter(|s| !s.is_empty()).map(str::to_string),
-        forma_farmaceutica: forma_farmaceutica.filter(|s| !s.is_empty()).map(str::to_string),
+        forma_farmaceutica: forma_farmaceutica
+            .filter(|s| !s.is_empty())
+            .map(str::to_string),
         principio_activo: None,
     }));
-    Ok(AnalisisFichaTecnica { descripcion, aptitud })
+    Ok(AnalisisFichaTecnica {
+        descripcion,
+        aptitud,
+    })
 }
 
 /// SQL de fichas de medicamento sin confirmar que están en uso (también lo usa el panel).
