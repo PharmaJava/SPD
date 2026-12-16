@@ -265,10 +265,7 @@ fn bloquear_descarta_la_base_cierra_la_sesion_y_guarda() {
     assert!(e.s().bd().is_ok());
     let b = e.s().bloqueo(None, false).unwrap();
     assert!(!b.desbloqueado && b.sesion.is_none());
-    assert_eq!(
-        mal(e.s().bd(), "BLOQUEADO").mensaje.contains("bloqueado"),
-        true
-    );
+    assert!(mal(e.s().bd(), "BLOQUEADO").mensaje.contains("bloqueado"));
     assert!(e.sesion.is_none());
     mal(
         e.s().guardar_ajustes(&AjustesParciales {

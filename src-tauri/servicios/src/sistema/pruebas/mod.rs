@@ -2,6 +2,7 @@
 
 mod bloque1;
 mod bloque2;
+mod bloque3;
 
 use std::path::PathBuf;
 
@@ -70,8 +71,10 @@ pub fn almacen_en(ruta: &std::path::Path) -> Almacen {
 }
 
 pub fn entorno_en(ruta: PathBuf, dir: tempfile::TempDir) -> Entorno {
-    let mut acceso = EstadoAcceso::default();
-    acceso.kdf_pin = KDF;
+    let acceso = EstadoAcceso {
+        kdf_pin: KDF,
+        ..Default::default()
+    };
     Entorno {
         almacen: almacen_en(&ruta),
         _dir: dir,
@@ -110,9 +113,10 @@ impl Entorno {
         self.almacen = almacen_en(&self.ruta);
         self.sesion = None;
         self.aviso = None;
-        let mut acceso = EstadoAcceso::default();
-        acceso.kdf_pin = KDF;
-        self.acceso = acceso;
+        self.acceso = EstadoAcceso {
+            kdf_pin: KDF,
+            ..Default::default()
+        };
     }
 
     pub fn avanzar_ms(&mut self, ms: i64) {
