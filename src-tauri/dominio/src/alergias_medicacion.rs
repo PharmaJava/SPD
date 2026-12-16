@@ -11,7 +11,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::aptitud_spd::{longitud_js, normalizar, trim_js};
+use crate::aptitud_spd::normalizar;
+use crate::js::{longitud_js, trim_js};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

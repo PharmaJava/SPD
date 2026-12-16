@@ -97,6 +97,8 @@ fn datos(t: &[TomaEntrada], extra: &[(&str, Value)]) -> Value {
         "periodo": { "inicio": "2026-11-01", "fin": "2026-11-14" },
         "prep": { "iniciales": "AB" }, "val": { "iniciales": "CD" },
         "tomas": serde_json::to_value(t).unwrap(), "aparte": [],
+        // Lo que espera la pauta (como lo pasa el servicio); las pruebas que lo quieren distinto lo cambian.
+        "unidadesEsperadas": unidades_en_tomas(t),
     });
     for (k, v) in extra {
         d[*k] = v.clone();
@@ -146,10 +148,18 @@ fn a_sobran_unidades_no_imprimible() {
     assert!(algun(&r.problemas, "sobran tomas"));
 }
 
+/// Cambiado en la migración (seguridad del paciente): en el TS, sin `unidadesEsperadas` la etiqueta era imprimible
+/// sin comprobar que llevara todas las tomas («retrocompatible»). Ahora no se puede comprobar → no es imprimible.
 #[test]
-fn a_sin_unidades_esperadas_todo_sigue_igual_retrocompatible() {
-    let r = renderizar_etiqueta(&plantilla(), &datos(&t_(3)[..5], &[]));
-    assert!(r.imprimible);
+fn a_sin_unidades_esperadas_no_es_imprimible() {
+    let mut d = datos(&t_(3)[..5], &[]);
+    d.as_object_mut().unwrap().remove("unidadesEsperadas");
+    let r = renderizar_etiqueta(&plantilla(), &d);
+    assert!(!r.imprimible);
+    assert!(algun(
+        &r.problemas,
+        "no se puede comprobar que la etiqueta lleve todas las tomas"
+    ));
 }
 
 #[test]

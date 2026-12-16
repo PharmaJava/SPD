@@ -1157,7 +1157,7 @@ fn propiedad_ninguna_combinacion_sin_lote_o_sin_caducidad_validos_produce_ok_400
         if let Some(n) = &res.envase_normalizado {
             assert!(res.ok);
             assert!(re_lote.is_match(&n.lote), "lote vacío {e:?}");
-            assert_eq!(n.lote, crate::gs1::trim_js(&n.lote));
+            assert_eq!(n.lote, crate::js::trim_js(&n.lote));
             assert!(re_fecha.is_match(&n.caducidad));
             assert!(n.caducidad.as_str() >= HOY, "caducado admitido");
             assert!(n.cn.len() == 6 && n.cn.bytes().all(|b| b.is_ascii_digit()));

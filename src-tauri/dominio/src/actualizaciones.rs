@@ -18,7 +18,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::aptitud_spd::{es_espacio_js, longitud_js, trim_js};
+use crate::js::{es_espacio_js, longitud_js, trim_js};
 
 pub const REPO_ACTUALIZACIONES: &str = "PharmaJava/SPD";
 pub const URL_API_ULTIMA: &str = "https://api.github.com/repos/PharmaJava/SPD/releases/latest";

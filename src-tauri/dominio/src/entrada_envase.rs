@@ -23,8 +23,10 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 
 use crate::alertas_calidad::{clave_cn, clave_lote};
-use crate::gs1::{
-    es_espacio_js, normalizar_cn, numero_js, parsear_gs1, trim_js, ultimo_dia_mes_js, OpcionesGS1,
+use crate::gs1::{normalizar_cn, parsear_gs1, OpcionesGS1};
+use crate::js::{
+    colapsar_espacios_js, numero_js, partes_fecha_ascii, trim_js, ultimo_dia_mes_js,
+    CLASE_ESPACIO_JS,
 };
 
 /// La `AlertaCalidad` del TS de este módulo (cn?, lote?, referencia) es un subconjunto de la de
@@ -120,28 +122,8 @@ pub struct ResultadoEntrada {
 
 pub const DIAS_AVISO_CADUCIDAD_POR_DEFECTO: f64 = 60.0;
 
-/// (año, mes, día) de `^(\d{4})-(\d{2})-(\d{2})$` (dígitos ASCII, como `\d` en JS).
-fn partes_iso(s: &str) -> Option<(i64, u32, u32)> {
-    let b = s.as_bytes();
-    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
-        return None;
-    }
-    if !b
-        .iter()
-        .enumerate()
-        .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
-    {
-        return None;
-    }
-    Some((
-        s[0..4].parse().ok()?,
-        s[5..7].parse().ok()?,
-        s[8..10].parse().ok()?,
-    ))
-}
-
 fn fecha_iso_valida(s: &str) -> bool {
-    let Some((a, mes, d)) = partes_iso(s) else {
+    let Some((a, mes, d)) = partes_fecha_ascii(s) else {
         return false;
     };
     if !(1..=12).contains(&mes) || d < 1 {
@@ -153,9 +135,12 @@ fn fecha_iso_valida(s: &str) -> bool {
 fn re_mes_anio() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
-        // `\s` de JS escrito a mano: la clase `\s` de Rust no es la misma.
-        let s = r"[\t\n\x0B\x0C\r \x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}]";
-        Regex::new(&format!(r"^([0-9]{{1,2}}){s}*[/-]{s}*([0-9]{{4}}|[0-9]{{2}})$")).expect("expresión válida")
+        // `\s` de JS: la clase `\s` de Rust no es la misma.
+        let s = CLASE_ESPACIO_JS;
+        Regex::new(&format!(
+            r"^([0-9]{{1,2}}){s}*[/-]{s}*([0-9]{{4}}|[0-9]{{2}})$"
+        ))
+        .expect("expresión válida")
     })
 }
 
@@ -197,7 +182,8 @@ pub fn parsear_caducidad(texto: &str) -> Option<String> {
 /// NaN si alguna no es AAAA-MM-DD (p. ej. «28-02-29», que puede salir de `parsear_caducidad`): `Date.parse` da NaN.
 fn dias_entre(desde: &str, hasta: &str) -> f64 {
     let fecha = |s: &str| {
-        partes_iso(s).and_then(|(a, m, d)| NaiveDate::from_ymd_opt(i32::try_from(a).ok()?, m, d))
+        partes_fecha_ascii(s)
+            .and_then(|(a, m, d)| NaiveDate::from_ymd_opt(i32::try_from(a).ok()?, m, d))
     };
     match (fecha(desde), fecha(hasta)) {
         (Some(a), Some(b)) => (b - a).num_days() as f64,
@@ -207,20 +193,7 @@ fn dias_entre(desde: &str, hasta: &str) -> f64 {
 
 /// `l.trim().replace(/\s+/g, ' ')`.
 fn limpiar_lote(l: &str) -> String {
-    let mut out = String::new();
-    let mut en_espacio = false;
-    for c in trim_js(l).chars() {
-        if es_espacio_js(c) {
-            if !en_espacio {
-                out.push(' ');
-            }
-            en_espacio = true;
-        } else {
-            out.push(c);
-            en_espacio = false;
-        }
-    }
-    out
+    colapsar_espacios_js(trim_js(l))
 }
 
 fn no_vacio(s: Option<&str>) -> Option<&str> {
@@ -257,7 +230,7 @@ pub fn validar_entrada_envase(
         .as_deref()
         .filter(|l| !trim_js(l).is_empty())
     {
-        let hoy_fecha = partes_iso(hoy)
+        let hoy_fecha = partes_fecha_ascii(hoy)
             .and_then(|(a, m, d)| NaiveDate::from_ymd_opt(i32::try_from(a).ok()?, m, d));
         let l = parsear_gs1(
             lectura,
