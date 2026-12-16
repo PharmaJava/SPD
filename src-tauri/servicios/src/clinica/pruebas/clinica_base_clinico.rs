@@ -303,3 +303,283 @@ fn una_pauta_corregida_el_mismo_dia_no_se_borra_queda_en_el_historial_con_su_mot
     assert_eq!(r["pautaVigenteTexto"], "1 desayuno, a diario");
     assert_eq!(e.m.n("SELECT count(*) FROM auditoria WHERE entidad = 'pauta_version' AND accion = 'modificar' AND motivo LIKE 'Corregida por la versión 2:%'"), 1);
 }
+
+// ───────────────────────────── Cobertura ─────────────────────────────
+
+pub fn caja(m: &Montaje, paciente: i64, extra: Value) -> ResultadoSpd<Value> {
+    let mut base = json!({ "pacienteId": paciente, "cn": "712729", "lote": "L1", "caducidad": "2027-12-31", "unidades": 30 });
+    for (k, v) in extra.as_object().cloned().unwrap_or_default() {
+        base[k] = v;
+    }
+    m.api().llamar("registrarEnvase", json!([base]))
+}
+
+fn primero(m: &Montaje, metodo: &str, args: Value) -> Value {
+    bien(m.api().llamar(metodo, args))[0].clone()
+}
+
+fn codigos(v: &Value) -> Vec<String> {
+    v.as_array().unwrap().iter().map(|a| a["codigo"].as_str().unwrap().to_string()).collect()
+}
+
+#[test]
+fn cobertura_30_unidades_a_2_al_dia_son_15_dias_sin_cajas_0_tras_registrar_la_caja_sube() {
+    let e = escenario();
+    let pid = id(&e.p);
+    assert_eq!(primero(&e.m, "listarTratamientos", json!([pid]))["coberturaDias"], 0);
+    assert_eq!(primero(&e.m, "listarPacientes", json!([]))["coberturaDias"], Value::Null);
+    bien(caja(&e.m, pid, json!({})));
+    assert_eq!(primero(&e.m, "listarTratamientos", json!([pid]))["coberturaDias"], 15);
+    assert_eq!(primero(&e.m, "listarPacientes", json!([]))["coberturaDias"], 15);
+    bien(caja(&e.m, pid, json!({ "lote": "L2" })));
+    assert_eq!(primero(&e.m, "listarPacientes", json!([]))["coberturaDias"], 30);
+}
+
+#[test]
+fn cobertura_una_caja_que_caduca_pronto_solo_cuenta_hasta_su_caducidad() {
+    let e = escenario();
+    bien(caja(&e.m, id(&e.p), json!({ "caducidad": "2026-11-12", "unidades": 100 })));
+    assert_eq!(primero(&e.m, "listarTratamientos", json!([id(&e.p)]))["coberturaDias"], 11);
+}
+
+#[test]
+fn cobertura_de_un_paciente_minimo_de_sus_tratamientos_emblistables_con_cajas() {
+    let e = escenario();
+    let pid = id(&e.p);
+    med(&e.m, json!({ "cn": "111111", "nombre": "Enalapril 10 mg", "principiosActivos": "enalapril" }));
+    let t2 = trat(&e.m, pid, json!({ "principioActivo": "enalapril" }));
+    bien(gp(&e.m, id(&t2), pauta(&[1], json!({}))));
+    bien(caja(&e.m, pid, json!({})));
+    bien(caja(&e.m, pid, json!({ "cn": "111111", "lote": "E1", "unidades": 28 })));
+    assert_eq!(primero(&e.m, "listarPacientes", json!([]))["coberturaDias"], 15);
+}
+
+#[test]
+fn cobertura_pauta_de_dias_de_la_semana_se_simula_por_calendario() {
+    let e = escenario();
+    bien(gp(&e.m, id(&e.t), pauta(&[1], json!({ "vigenteDesde": "2026-11-02", "patron": "dias_semana", "diasSemana": [1] }))));
+    bien(caja(&e.m, id(&e.p), json!({ "unidades": 3 })));
+    assert_eq!(primero(&e.m, "listarTratamientos", json!([id(&e.p)]))["coberturaDias"], 21);
+}
+
+#[test]
+fn la_simulacion_dia_a_dia_coincide_con_dias_de_cobertura_en_una_pauta_diaria() {
+    use spd_dominio::tipos::{DosisMomento, Envase, EstadoEnvase, PatronPauta, Pauta};
+    let env = |id, lote: &str, cad: &str, u| Envase {
+        id,
+        tratamiento_id: 1,
+        cn: "712729".into(),
+        lote: lote.into(),
+        caducidad: cad.into(),
+        numero_serie: None,
+        unidades_restantes: u,
+        estado: EstadoEnvase::EnUso,
+        paciente_id: None,
+        aparte: None,
+    };
+    let envases = vec![env(1, "A", "2026-11-20", 10.0), env(2, "B", "2027-06-30", 21.0)];
+    let diaria = Pauta {
+        vigente_desde: "2026-11-01".into(),
+        vigente_hasta: None,
+        patron: PatronPauta::Diario,
+        dias_semana: None,
+        cada_n_dias: None,
+        ciclo_on: None,
+        ciclo_off: None,
+        fecha_ancla: None,
+        dosis: vec![DosisMomento { momento_id: 1, unidades: 1.0 }, DosisMomento { momento_id: 3, unidades: 0.5 }],
+    };
+    let ciclo = Pauta { patron: PatronPauta::Ciclo, ciclo_on: Some(5.0), ciclo_off: Some(0.0), fecha_ancla: Some("2026-11-01".into()), ..diaria.clone() };
+    let d = super::super::cobertura::dias_cobertura;
+    assert_eq!(d(&[ciclo], &envases, "2026-11-02"), d(&[diaria.clone()], &envases, "2026-11-02"));
+    assert!(d(&[diaria], &envases, "2026-11-02").unwrap().unwrap() > 10);
+}
+
+// ───────────────────────────── Envases ─────────────────────────────
+
+#[test]
+fn comprobar_una_entrada_no_guarda_nada_y_ensena_bloqueos_y_avisos() {
+    let e = escenario();
+    let r = bien(e.m.api().llamar("comprobarEntradaEnvase", json!([{ "pacienteId": id(&e.p), "cn": "712729", "lote": "L1", "caducidad": "12/2027", "unidades": 30 }])));
+    assert_eq!(r["ok"], true);
+    assert_eq!(r["normalizado"]["caducidad"], "2027-12-31");
+    assert_eq!(r["medicamentoNombre"], "Metformina Cinfa 850 mg");
+    assert!(codigos(&r["atencion"]).contains(&"DESCRIPCION_SIN_CONFIRMAR".to_string()));
+    assert_eq!(e.m.n("SELECT count(*) FROM envase"), 0);
+    assert_eq!(e.m.n("SELECT count(*) FROM auditoria WHERE entidad = 'envase'"), 0);
+}
+
+#[test]
+fn bloqueos_falta_lote_falta_caducidad_caducada_cn_invalido_cn_fuera_del_catalogo_y_unidades() {
+    let e = escenario();
+    let pid = id(&e.p);
+    let cod = |extra: Value| -> Vec<String> {
+        let mut b = json!({ "pacienteId": pid, "cn": "712729", "lote": "L1", "caducidad": "2027-12-31", "unidades": 30 });
+        for (k, v) in extra.as_object().cloned().unwrap() {
+            b[k] = v;
+        }
+        codigos(&bien(e.m.api().llamar("comprobarEntradaEnvase", json!([b])))["bloqueos"])
+    };
+    assert_eq!(cod(json!({ "lote": "" })), vec!["FALTA_LOTE"]);
+    assert_eq!(cod(json!({ "caducidad": "" })), vec!["FALTA_CADUCIDAD"]);
+    assert_eq!(cod(json!({ "caducidad": "2026-10-01" })), vec!["CADUCADO"]);
+    assert!(cod(json!({ "cn": "12" })).contains(&"CN_INVALIDO".to_string()));
+    assert_eq!(cod(json!({ "cn": "999999" })), vec!["CN_NO_EN_CATALOGO"]);
+    assert_eq!(cod(json!({ "unidades": 0 })), vec!["UNIDADES_INVALIDAS"]);
+    assert_eq!(cod(json!({ "unidades": 1.1 })), vec!["UNIDADES_NO_MULTIPLO"]);
+    let sin = bien(e.m.api().llamar("comprobarEntradaEnvase", json!([{ "pacienteId": pid, "cn": "999999", "lote": "L", "caducidad": "2027-12-31", "unidades": 1 }])));
+    assert!(!codigos(&sin["atencion"]).contains(&"CN_DESCONOCIDO".to_string()), "no se duplica el aviso con el bloqueo");
+}
+
+#[test]
+fn registrar_guarda_la_caja_en_uso_asociada_a_su_tratamiento_auditada_y_con_quien_la_recibio() {
+    let e = escenario();
+    let r = bien(caja(&e.m, id(&e.p), json!({})));
+    assert_eq!(r["ok"], true);
+    assert!(r["envaseId"].as_i64().is_some());
+    assert_eq!(e.m.texto("SELECT estado FROM envase").as_deref(), Some("en_uso"));
+    assert_eq!(e.m.n("SELECT tratamiento_id FROM envase"), id(&e.t));
+    assert_eq!(e.m.n("SELECT CAST(unidades_inicio AS INTEGER) FROM envase"), 30);
+    assert_eq!(e.m.n("SELECT CAST(unidades_restantes AS INTEGER) FROM envase"), 30);
+    assert_eq!(e.m.texto("SELECT origen_lectura FROM envase").as_deref(), Some("manual"));
+    assert!(e.m.n("SELECT recibido_por FROM envase") > 0);
+    assert!(codigos(&r["info"]).contains(&"TRATAMIENTO_ASOCIADO".to_string()));
+    assert_eq!(e.m.n("SELECT count(*) FROM auditoria WHERE entidad = 'envase' AND accion = 'crear'"), 1);
+}
+
+#[test]
+fn registrar_con_bloqueos_no_guarda_nada_y_devuelve_ok_false_no_es_un_fallo_del_servicio() {
+    let e = escenario();
+    let r = bien(caja(&e.m, id(&e.p), json!({ "lote": "" })));
+    assert_eq!(r["ok"], false);
+    assert!(r.get("envaseId").is_none());
+    assert_eq!(e.m.n("SELECT count(*) FROM envase"), 0);
+}
+
+#[test]
+fn unidades_por_defecto_si_faltan_se_toman_del_catalogo_y_se_dice_sin_dato_bloquea() {
+    let e = escenario();
+    let pid = id(&e.p);
+    let r = bien(e.m.api().llamar("registrarEnvase", json!([{ "pacienteId": pid, "cn": "712729", "lote": "L1", "caducidad": "2027-12-31" }])));
+    assert_eq!(r["ok"], true);
+    assert_eq!(r["normalizado"]["unidades"], 50);
+    assert!(codigos(&r["info"]).contains(&"UNIDADES_POR_DEFECTO".to_string()));
+    assert_eq!(e.m.n("SELECT CAST(unidades_inicio AS INTEGER) FROM envase"), 50);
+    med(&e.m, json!({ "cn": "222222", "nombre": "Sin unidades", "principiosActivos": "x", "unidadesEnvase": null }));
+    let s = bien(e.m.api().llamar("registrarEnvase", json!([{ "pacienteId": pid, "cn": "222222", "lote": "L1", "caducidad": "2027-12-31" }])));
+    assert_eq!(s["ok"], false);
+    assert_eq!(s["bloqueos"][0]["codigo"], "UNIDADES_INVALIDAS");
+}
+
+#[test]
+fn numero_de_serie_repetido_bloqueo_el_unique_de_la_base_lo_respalda() {
+    let e = escenario();
+    let pid = id(&e.p);
+    assert_eq!(bien(caja(&e.m, pid, json!({ "numeroSerie": "S1" })))["ok"], true);
+    let r = bien(caja(&e.m, pid, json!({ "numeroSerie": "S1", "lote": "L2" })));
+    assert_eq!(r["ok"], false);
+    assert_eq!(r["bloqueos"][0]["codigo"], "SERIE_REPETIDA");
+    assert_eq!(e.m.n("SELECT count(*) FROM envase"), 1);
+    let err = e.m.bd().run(
+        "INSERT INTO envase(paciente_id,cn,lote,caducidad,numero_serie,origen_lectura,unidades_inicio,unidades_restantes,recibido_por) VALUES (?,?,?,?,?,?,?,?,?)",
+        params![pid, "712729", "X", "2027-01-01", "S1", "manual", 1, 1, 1],
+    );
+    assert!(err.unwrap_err().mensaje.contains("UNIQUE"));
+}
+
+#[test]
+fn datamatrix_real_se_lee_cn_lote_caducidad_y_serie_la_caja_queda_como_datamatrix() {
+    use spd_dominio::gs1::{digito_control_gs1, GS};
+    let e = escenario();
+    let g13 = format!("847000712729{}", digito_control_gs1("847000712729"));
+    let lectura = format!("010{g13}17270430") + &format!("10LOT123{GS}21SER99");
+    let r = bien(e.m.api().llamar("registrarEnvase", json!([{ "pacienteId": id(&e.p), "cn": "", "lecturaDatamatrix": lectura, "unidades": 30 }])));
+    assert_eq!(r["ok"], true, "{r}");
+    let n = &r["normalizado"];
+    assert_eq!(
+        json!([n["cn"], n["lote"], n["caducidad"], n["numeroSerie"], n["origenLectura"]]),
+        json!(["712729", "LOT123", "2027-04-30", "SER99", "datamatrix"])
+    );
+    assert_eq!(e.m.texto("SELECT gtin FROM envase"), Some(format!("0{g13}")));
+    assert_eq!(e.m.texto("SELECT datamatrix_crudo FROM envase"), Some(lectura));
+}
+
+#[test]
+fn asociacion_con_dos_tratamientos_posibles_no_adivina_queda_sin_asociar_y_lo_dice() {
+    let e = escenario();
+    trat(&e.m, id(&e.p), json!({ "principioActivo": "Metformina 500 mg" }));
+    let r = bien(caja(&e.m, id(&e.p), json!({})));
+    assert_eq!(r["ok"], true);
+    assert!(codigos(&r["info"]).contains(&"TRATAMIENTO_AMBIGUO".to_string()));
+    assert_eq!(e.m.n("SELECT count(*) FROM envase WHERE tratamiento_id IS NULL"), 1);
+}
+
+#[test]
+fn asociacion_sin_coincidencia_queda_sin_asociar_una_combinacion_no_se_asocia_a_un_componente() {
+    let e = escenario();
+    med(&e.m, json!({ "cn": "333333", "nombre": "Tramadol/Paracetamol", "principiosActivos": json!([{ "nombre": "tramadol" }, { "nombre": "paracetamol" }]).to_string() }));
+    trat(&e.m, id(&e.p), json!({ "principioActivo": "paracetamol" }));
+    let r = bien(caja(&e.m, id(&e.p), json!({ "cn": "333333", "lote": "Z", "unidades": 20 })));
+    assert!(codigos(&r["info"]).contains(&"TRATAMIENTO_NO_ASOCIADO".to_string()));
+    assert_eq!(e.m.n("SELECT count(*) FROM envase WHERE cn = '333333' AND tratamiento_id IS NULL"), 1);
+}
+
+#[test]
+fn asociacion_explicita_valida_que_el_tratamiento_sea_del_paciente_y_este_activo() {
+    let e = escenario();
+    let otro = pac(&e.m, json!({ "nombre": "Luis" }));
+    mal(caja(&e.m, id(&otro), json!({ "tratamientoId": id(&e.t) })), Some("VALIDACION"), Some("otro paciente"));
+    mal(caja(&e.m, id(&e.p), json!({ "tratamientoId": 999 })), Some("VALIDACION"), Some("no existe"));
+    bien(e.m.api().llamar("finalizarTratamiento", json!([id(&e.t), "Fin"])));
+    mal(caja(&e.m, id(&e.p), json!({ "tratamientoId": id(&e.t) })), Some("VALIDACION"), Some("finalizado"));
+}
+
+#[test]
+fn no_se_registran_cajas_de_un_paciente_de_baja_o_inexistente() {
+    let e = escenario();
+    mal(caja(&e.m, 999, json!({})), Some("NO_ENCONTRADO"), None);
+    bien(e.m.api().llamar("darDeBajaPaciente", json!([id(&e.p), "baja", "baja"])));
+    mal(caja(&e.m, id(&e.p), json!({})), Some("VALIDACION"), Some("baja"));
+}
+
+#[test]
+fn cerrar_un_envase_motivo_y_estado_validos_una_sola_vez_auditado_y_deja_de_contar_en_la_cobertura() {
+    let e = escenario();
+    let r = bien(caja(&e.m, id(&e.p), json!({})));
+    let env = r["envaseId"].as_i64().unwrap();
+    let c = |est: &str, mot: &str| e.m.api().llamar("cerrarEnvase", json!([env, est, mot]));
+    mal(c("retirado", " "), Some("VALIDACION"), Some("motivo"));
+    // 'agotado' no es un estado de cierre: lo rechaza el tipo (ARGUMENTOS).
+    mal(c("agotado", "x"), Some(COD_ARGUMENTOS), None);
+    mal(e.m.api().llamar("cerrarEnvase", json!([999, "retirado", "x"])), Some("NO_ENCONTRADO"), None);
+    assert_eq!(bien(c("devuelto", "Devuelto al paciente"))["estado"], "devuelto");
+    assert_eq!(e.m.texto("SELECT motivo_cierre FROM envase").as_deref(), Some("Devuelto al paciente"));
+    mal(c("retirado", "otra"), Some("VALIDACION"), Some("ya está cerrado"));
+    assert_eq!(e.m.n("SELECT count(*) FROM auditoria WHERE entidad = 'envase' AND accion = 'cerrar'"), 1);
+    assert_eq!(primero(&e.m, "listarPacientes", json!([]))["coberturaDias"], Value::Null);
+}
+
+#[test]
+fn listar_envases_solo_en_uso_por_defecto_con_cerrados_todos_con_nombre_del_medicamento() {
+    let e = escenario();
+    let pid = id(&e.p);
+    let a = bien(caja(&e.m, pid, json!({})));
+    bien(caja(&e.m, pid, json!({ "lote": "L2", "caducidad": "2027-01-31" })));
+    bien(e.m.api().llamar("cerrarEnvase", json!([a["envaseId"], "desechado", "Roto"])));
+    let vivos = bien(e.m.api().llamar("listarEnvases", json!([pid])));
+    assert_eq!(vivos.as_array().unwrap().len(), 1);
+    assert_eq!(vivos[0]["medicamentoNombre"], "Metformina Cinfa 850 mg");
+    assert_eq!(bien(e.m.api().llamar("listarEnvases", json!([pid, true]))).as_array().unwrap().len(), 2);
+    mal(e.m.api().llamar("listarEnvases", json!([999])), Some("NO_ENCONTRADO"), None);
+}
+
+#[test]
+fn fichas_incompletas_solo_las_que_estan_en_uso_y_sin_confirmar() {
+    let e = escenario();
+    bien(caja(&e.m, id(&e.p), json!({})));
+    med(&e.m, json!({ "cn": "444444", "nombre": "Sin uso", "principiosActivos": "x" }));
+    let f: Vec<Value> = bien(e.m.api().llamar("fichasIncompletas", json!([]))).as_array().unwrap().iter().map(|x| x["cn"].clone()).collect();
+    assert_eq!(f, vec![json!("712729")]);
+    bien(e.m.api().llamar("guardarMedicamento", json!([{ "cn": "712729", "nombre": "Metformina Cinfa 850 mg", "color": "blanco", "forma": "redondo" }, true])));
+    assert_eq!(bien(e.m.api().llamar("fichasIncompletas", json!([]))), json!([]));
+}
