@@ -12,7 +12,8 @@ use spd_dominio::alertas_calidad::{
     envases_afectados, trazabilidad_inversa, AlertaCalidad, ContextoTrazabilidad, EntregaRef,
     LineaPreparacionRef, PreparacionRef, TrazabilidadAlerta,
 };
-use spd_dominio::aptitud_spd::{normalizar, trim_js};
+use spd_dominio::aptitud_spd::normalizar;
+use spd_dominio::js::trim_js;
 use spd_dominio::entrada_envase::{
     validar_entrada_envase, Aviso, ContextoEntrada, EntradaEnvase, EnvaseExistente,
     OrigenLectura as OrigenDominio, DIAS_AVISO_CADUCIDAD_POR_DEFECTO,
@@ -104,7 +105,7 @@ fn clave_principio(s: &str) -> String {
         }
         let resto = &n[i..];
         let tras_num = resto.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == ',');
-        let tras_esp = tras_num.trim_start_matches(spd_dominio::aptitud_spd::es_espacio_js);
+        let tras_esp = tras_num.trim_start_matches(spd_dominio::js::es_espacio_js);
         if UNIDADES.iter().any(|u| tras_esp.starts_with(u)) {
             corte = Some(i);
             break;

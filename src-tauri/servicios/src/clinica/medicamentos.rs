@@ -3,9 +3,8 @@
 
 use rusqlite::{params, Row};
 use serde_json::{json, Value};
-use spd_dominio::aptitud_spd::{
-    clasificar_medicamento, es_espacio_js, longitud_js, normalizar, trim_js, EntradaMedicamento,
-};
+use spd_dominio::aptitud_spd::{clasificar_medicamento, normalizar, EntradaMedicamento};
+use spd_dominio::js::{es_espacio_js, longitud_js, trim_js};
 use spd_dominio::descripcion_fisica::analizar_descripcion;
 use spd_dominio::gs1::normalizar_cn;
 

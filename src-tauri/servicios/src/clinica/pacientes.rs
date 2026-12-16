@@ -6,7 +6,8 @@ use std::sync::Mutex;
 
 use rusqlite::{params, Row};
 use serde_json::{json, Value};
-use spd_dominio::aptitud_spd::{es_espacio_js, normalizar};
+use spd_dominio::aptitud_spd::normalizar;
+use spd_dominio::js::es_espacio_js;
 use spd_dominio::origen_paciente::{
     buscar_centro_igual, normalizar_nombre_centro, resumir_origen, CentroBasico, CentroConTipo,
     PacienteOrigen, TIPOS_CENTRO,
@@ -235,7 +236,7 @@ fn avisos_duplicado(bd: &Bd, d: &DatosPaciente, excluir_id: i64) -> ResultadoSpd
                 esp = false;
             }
         }
-        spd_dominio::aptitud_spd::trim_js(&out).to_string()
+        spd_dominio::js::trim_js(&out).to_string()
     };
     let mia = clave(&d.nombre, &d.apellido1, d.apellido2.as_deref());
     let otros = todas(
@@ -287,7 +288,7 @@ fn auditar_listado(
     resultados: usize,
 ) -> ResultadoSpd<()> {
     let Some(sesion) = ctx.sesion() else { return Ok(()) };
-    let busqueda = f.texto.as_deref().is_some_and(|t| !spd_dominio::aptitud_spd::trim_js(t).is_empty());
+    let busqueda = f.texto.as_deref().is_some_and(|t| !spd_dominio::js::trim_js(t).is_empty());
     let ahora = ctx.ahora().timestamp_millis();
     {
         let mut vistos = estado_listado

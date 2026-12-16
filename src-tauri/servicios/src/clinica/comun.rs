@@ -3,7 +3,7 @@
 
 use chrono::{DateTime, Datelike, Duration, NaiveDate, SecondsFormat, Utc, Weekday};
 use rusqlite::{Params, Row};
-use spd_dominio::aptitud_spd::{es_espacio_js, longitud_js, trim_js};
+use spd_dominio::js::{es_espacio_js, longitud_js, trim_js};
 use spd_dominio::caducidad_spd::{puede_validar, Rol};
 
 use crate::bd::Bd;
@@ -231,15 +231,7 @@ pub fn url_http(v: Option<&str>, campo: &str) -> ResultadoSpd<Option<String>> {
 
 /// `String(n)` de JS para los números que aparecen en mensajes.
 pub fn num_js(x: f64) -> String {
-    if x.is_finite() && x.fract() == 0.0 && x.abs() < 1e21 {
-        format!("{}", x as i128)
-    } else if x.is_nan() {
-        "NaN".to_string()
-    } else if x.is_infinite() {
-        if x > 0.0 { "Infinity" } else { "-Infinity" }.to_string()
-    } else {
-        format!("{x}")
-    }
+    spd_dominio::js::numero_js(x)
 }
 
 /// `marcadores`: «?,?,?».

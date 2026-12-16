@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use rusqlite::{params, Row};
 use serde::Serialize;
 use serde_json::{json, Map, Value};
-use spd_dominio::aptitud_spd::{longitud_js, trim_js};
+use spd_dominio::js::{longitud_js, trim_js};
 use spd_dominio::calendario_pauta::{
     avisos_pauta, comprobar_continuidad_pauta, pauta_vigente_en, validar_pauta,
 };
