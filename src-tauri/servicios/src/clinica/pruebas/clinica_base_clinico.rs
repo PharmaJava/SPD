@@ -583,3 +583,263 @@ fn fichas_incompletas_solo_las_que_estan_en_uso_y_sin_confirmar() {
     bien(e.m.api().llamar("guardarMedicamento", json!([{ "cn": "712729", "nombre": "Metformina Cinfa 850 mg", "color": "blanco", "forma": "redondo" }, true])));
     assert_eq!(bien(e.m.api().llamar("fichasIncompletas", json!([]))), json!([]));
 }
+
+// ───────────────────────────── Alertas de calidad ─────────────────────────────
+
+fn alerta(m: &Montaje, a: Value) -> ResultadoSpd<Value> {
+    m.api().llamar("importarAlertaCalidad", json!([a]))
+}
+
+fn preparacion(m: &Montaje, pid: i64, estado: &str, inicio: &str, fin: &str) -> i64 {
+    m.bd()
+        .run(
+            "INSERT INTO preparacion(id_publico,paciente_id,fecha_inicio,fecha_fin,caducidad_spd,validez_dias,estado) VALUES (?,?,?,?,?,14,?)",
+            params![super::super::pacientes::uuid_v4().unwrap(), pid, inicio, fin, "2027-01-10", estado],
+        )
+        .unwrap()
+        .ultimo_id
+}
+
+#[test]
+fn alerta_de_calidad_se_guarda_no_se_duplica_valida_sus_datos_y_no_retira_nada_sola() {
+    let e = escenario();
+    let r = bien(caja(&e.m, id(&e.p), json!({})));
+    let t1 = bien(alerta(&e.m, json!({ "referencia": "R_21/2026", "cn": "712729.3", "lote": " l1 ", "fecha": "2026-10-30", "descripcion": "Defecto", "url": "https://www.aemps.gob.es/x" })));
+    assert_eq!(e.m.n("SELECT count(*) FROM alerta_calidad"), 1);
+    assert_eq!(e.m.texto("SELECT cn FROM alerta_calidad").as_deref(), Some("712729"));
+    assert_eq!(t1["envasesARetirar"], json!([r["envaseId"]]));
+    assert_eq!(e.m.texto("SELECT estado FROM envase").as_deref(), Some("en_uso"));
+    bien(alerta(&e.m, json!({ "referencia": "R_21/2026", "cn": "712729", "lote": "l1" })));
+    assert_eq!(e.m.n("SELECT count(*) FROM alerta_calidad"), 1);
+    mal(alerta(&e.m, json!({ "referencia": "", "cn": "712729" })), Some("VALIDACION"), None);
+    mal(alerta(&e.m, json!({ "referencia": "R", "cn": "12" })), Some("VALIDACION"), Some("no es válido"));
+    mal(alerta(&e.m, json!({ "referencia": "R" })), Some("VALIDACION"), Some("CN o un lote"));
+    mal(alerta(&e.m, json!({ "referencia": "R", "lote": "L", "fecha": "hoy" })), Some("VALIDACION"), Some("fecha"));
+    mal(alerta(&e.m, json!({ "referencia": "R", "lote": "L", "url": "ftp://x" })), Some("VALIDACION"), Some("http"));
+    assert_eq!(e.m.n("SELECT count(*) FROM auditoria WHERE entidad = 'alerta_calidad' AND accion = 'importar'"), 1);
+}
+
+#[test]
+fn trazabilidad_inversa_con_datos_reales_envases_preparaciones_entregas_y_pacientes_a_avisar() {
+    let e = escenario();
+    let otro = pac(&e.m, json!({ "nombre": "Luis" }));
+    trat(&e.m, id(&otro), json!({}));
+    let e1 = bien(caja(&e.m, id(&e.p), json!({})))["envaseId"].as_i64().unwrap();
+    let e2 = bien(caja(&e.m, id(&otro), json!({ "lote": "L9" })))["envaseId"].as_i64().unwrap();
+    let v1 = e.m.n("SELECT id FROM pauta_version");
+    let crear = |pid: i64, estado: &str, env: i64| {
+        let p = preparacion(&e.m, pid, estado, "2026-11-02", "2026-11-08");
+        e.m.bd()
+            .run(
+                "INSERT INTO preparacion_linea(preparacion_id,tratamiento_id,pauta_version_id,envase_id,fecha,momento_id,unidades) VALUES (?,?,?,?,?,?,1)",
+                params![p, id(&e.t), v1, env, "2026-11-03", 1],
+            )
+            .unwrap();
+        p
+    };
+    let entregada = crear(id(&e.p), "entregado", e1);
+    e.m.bd().run("INSERT INTO entrega(preparacion_id,entregado_a,entregado_por,entregado_en) VALUES (?, 'Ana', 1, '2026-11-02T10:00:00Z')", [entregada]).unwrap();
+    let borrador = crear(id(&otro), "borrador", e2);
+    let tz = bien(alerta(&e.m, json!({ "referencia": "R_9", "cn": "712729" })));
+    assert_eq!(tz["envases"].as_array().unwrap().len(), 2);
+    let prep = |pid: i64| tz["preparaciones"].as_array().unwrap().iter().find(|x| x["preparacionId"] == pid).unwrap().clone();
+    assert_eq!(prep(entregada)["actuacion"], "avisar_paciente_entregado");
+    assert_eq!(prep(borrador)["actuacion"], "rehacer_blister_no_entregado");
+    assert_eq!(tz["pacientesAAvisar"], json!([id(&e.p)]));
+    assert_eq!(tz["envasesARetirar"].as_array().unwrap().len(), 2);
+    let ids = |v: &Value| v["envases"].as_array().unwrap().iter().map(|x| x["id"].as_i64().unwrap()).collect::<Vec<_>>();
+    assert_eq!(ids(&bien(alerta(&e.m, json!({ "referencia": "R_10", "cn": "712729", "lote": "L9" })))), vec![e2]);
+    assert_eq!(ids(&bien(alerta(&e.m, json!({ "referencia": "R_11", "lote": "l1" })))), vec![e1]);
+}
+
+#[test]
+fn una_alerta_importada_bloquea_despues_la_entrada_de_ese_lote() {
+    let e = escenario();
+    bien(alerta(&e.m, json!({ "referencia": "R_5/2026", "cn": "712729", "lote": "LMALO" })));
+    let r = bien(caja(&e.m, id(&e.p), json!({ "lote": "lmalo" })));
+    assert_eq!(r["ok"], false);
+    assert!(codigos(&r["bloqueos"]).contains(&"LOTE_CON_ALERTA".to_string()));
+}
+
+#[test]
+fn import_alerta_calidad_una_caja_aparte_sin_lineas_de_preparacion_avisa_a_su_paciente_el_lote_se_cruza_normalizado() {
+    let e = escenario();
+    let ap = trat(&e.m, id(&e.p), json!({ "principioActivo": "insulina", "emblistable": false, "motivoNoEmblistable": "nevera" }));
+    bien(caja(&e.m, id(&e.p), json!({ "lote": "INS-01", "unidades": 3 })));
+    e.m.bd().run("UPDATE envase SET tratamiento_id = ? WHERE lote = ?", params![id(&ap), "INS-01"]).unwrap();
+    let tr = bien(alerta(&e.m, json!({ "referencia": "R_INS", "lote": "ins 1" })));
+    assert_eq!(tr["pacientesAAvisar"], json!([id(&e.p)]));
+    assert_eq!(tr["envasesAparte"].as_array().unwrap().len(), 1);
+}
+
+// ───────────────────────────── Panel «Hoy» ─────────────────────────────
+
+fn panel(m: &Montaje) -> Value {
+    bien(m.api().llamar("panelHoy", json!([])))
+}
+
+fn tarea<'a>(p: &'a Value, tipo: &str) -> &'a Value {
+    p["tareas"].as_array().unwrap().iter().find(|x| x["tipo"] == tipo).unwrap_or_else(|| panic!("sin tarea {tipo}: {p}"))
+}
+
+fn caja_vieja(m: &Montaje, pid: i64) {
+    m.bd()
+        .run(
+            "INSERT INTO envase(paciente_id,cn,lote,caducidad,origen_lectura,unidades_inicio,unidades_restantes,recibido_por) VALUES (?,'712729','VIEJO','2026-10-20','manual',10,10,1)",
+            [pid],
+        )
+        .unwrap();
+}
+
+#[test]
+fn panel_vacio_sin_tareas_y_con_cifras_a_cero() {
+    let m = farma();
+    let p = panel(&m);
+    assert_eq!(p["fecha"], "2026-11-02");
+    assert_eq!(p["tareas"], json!([]));
+    assert_eq!(p["cifras"], json!({ "pacientesActivos": 0, "preparacionesPendientes": 0, "cajasQueCaducan": 0, "pacientesSinCobertura": 0, "fichasIncompletas": 0 }));
+    assert_eq!(p["copias"]["atrasada"], false);
+}
+
+#[test]
+fn panel_paciente_sin_consentimiento_bloqueo_con_consentimiento_desaparece() {
+    let m = farma();
+    let a = pac(&m, json!({}));
+    let p = panel(&m);
+    let t = tarea(&p, "sin_consentimiento");
+    assert_eq!(t["gravedad"], "bloqueo");
+    assert_eq!(t["pacienteId"], a["id"]);
+    assert!(t["texto"].as_str().unwrap().contains("Ana López Ruiz"));
+    consentir(&m, id(&a));
+    let p = panel(&m);
+    assert!(!p["tareas"].as_array().unwrap().iter().any(|x| x["tipo"] == "sin_consentimiento"));
+    assert_eq!(p["cifras"]["pacientesActivos"], 1);
+}
+
+#[test]
+fn panel_cajas_caducadas_bloqueo_que_caducan_en_60_dias_atencion_y_lejanas_nada() {
+    let e = escenario();
+    bien(caja(&e.m, id(&e.p), json!({ "lote": "LEJOS", "caducidad": "2027-12-31" })));
+    bien(caja(&e.m, id(&e.p), json!({ "lote": "PRONTO", "caducidad": "2026-12-20" })));
+    caja_vieja(&e.m, id(&e.p));
+    let p = panel(&e.m);
+    let cad = tarea(&p, "caja_caducada");
+    let pro = tarea(&p, "caja_caduca");
+    assert_eq!(cad["gravedad"], "bloqueo");
+    assert!(cad["texto"].as_str().unwrap().contains("VIEJO"));
+    assert_eq!(pro["gravedad"], "atencion");
+    assert!(pro["texto"].as_str().unwrap().contains("PRONTO"));
+    assert!(!p["tareas"].to_string().contains("LEJOS"));
+    assert_eq!(p["cifras"]["cajasQueCaducan"], 2);
+}
+
+#[test]
+fn panel_cobertura_menor_de_7_dias_atencion_y_cuenta_en_las_cifras() {
+    let e = escenario();
+    bien(caja(&e.m, id(&e.p), json!({ "unidades": 10 })));
+    let p = panel(&e.m);
+    let t = tarea(&p, "cobertura_baja");
+    assert_eq!(t["gravedad"], "atencion");
+    assert!(t["texto"].as_str().unwrap().contains("5 días"));
+    assert_eq!(p["cifras"]["pacientesSinCobertura"], 1);
+}
+
+#[test]
+fn panel_preparaciones_en_borrador_preparadas_y_validadas_sin_entregar_las_entregadas_no() {
+    let e = escenario();
+    for (estado, ini) in [("borrador", "2026-11-03"), ("validado", "2026-11-04"), ("preparado", "2026-11-05"), ("entregado", "2026-11-06"), ("anulado", "2026-11-07")] {
+        preparacion(&e.m, id(&e.p), estado, ini, "2026-12-31");
+    }
+    let p = panel(&e.m);
+    let mut tipos: Vec<String> = p["tareas"].as_array().unwrap().iter().filter_map(|x| x["tipo"].as_str()).filter(|t| t.starts_with("preparacion")).map(str::to_string).collect();
+    tipos.sort();
+    assert_eq!(tipos, vec!["preparacion_borrador", "preparacion_preparada", "preparacion_validada"]);
+    assert_eq!(p["cifras"]["preparacionesPendientes"], 3);
+}
+
+#[test]
+fn panel_ficha_de_medicamento_en_uso_sin_confirmar_y_revision_vencida() {
+    let e = escenario();
+    e.m.bd().run("UPDATE paciente SET proxima_revision = '2026-10-01' WHERE id = ?", [id(&e.p)]).unwrap();
+    bien(caja(&e.m, id(&e.p), json!({})));
+    let p = panel(&e.m);
+    assert!(tarea(&p, "ficha_incompleta")["texto"].as_str().unwrap().contains("Metformina"));
+    assert_eq!(p["cifras"]["fichasIncompletas"], 1);
+    let r = tarea(&p, "revision_vencida");
+    assert_eq!(r["gravedad"], "info");
+    assert_eq!(r["pacienteId"], e.p["id"]);
+    assert!(r["texto"].as_str().unwrap().contains("01/10/2026"));
+}
+
+#[test]
+fn panel_copia_atrasada_solo_si_consta_una_ultima_copia_de_hace_mas_de_7_dias() {
+    let m = farma();
+    assert_eq!(panel(&m)["copias"]["atrasada"], false);
+    m.bd().run("INSERT INTO ajuste(clave,valor) VALUES ('ultima_copia','2026-10-30T08:00:00Z')", []).unwrap();
+    let p = panel(&m);
+    assert_eq!(p["copias"]["atrasada"], false);
+    assert_eq!(p["tareas"].as_array().unwrap().len(), 0);
+    m.bd().run("UPDATE ajuste SET valor = '2026-10-10T08:00:00Z' WHERE clave = 'ultima_copia'", []).unwrap();
+    let p = panel(&m);
+    assert_eq!(p["copias"]["atrasada"], true);
+    assert_eq!(p["tareas"][0]["tipo"], "copia_atrasada");
+    assert!(p["tareas"][0]["texto"].as_str().unwrap().contains("10/10/2026"));
+}
+
+#[test]
+fn panel_alerta_de_calidad_que_afecta_a_cajas_en_custodia_bloqueo_con_paciente() {
+    let e = escenario();
+    bien(caja(&e.m, id(&e.p), json!({ "lote": "LMALO" })));
+    bien(alerta(&e.m, json!({ "referencia": "R_77/2026", "cn": "712729", "lote": "LMALO" })));
+    let p = panel(&e.m);
+    let t = tarea(&p, "alerta_calidad");
+    assert_eq!(t["gravedad"], "bloqueo");
+    assert_eq!(t["pacienteId"], e.p["id"]);
+    assert!(t["texto"].as_str().unwrap().contains("R_77/2026"));
+}
+
+#[test]
+fn panel_ordenado_por_gravedad_bloqueo_atencion_info() {
+    let e = escenario();
+    e.m.bd().run("UPDATE paciente SET proxima_revision = '2026-10-01' WHERE id = ?", [id(&e.p)]).unwrap();
+    bien(caja(&e.m, id(&e.p), json!({ "unidades": 4, "lote": "PRONTO", "caducidad": "2026-12-01" })));
+    caja_vieja(&e.m, id(&e.p));
+    pac(&e.m, json!({ "nombre": "Luis" }));
+    let rango = |g: &str| match g { "bloqueo" => 0, "atencion" => 1, _ => 2 };
+    let g: Vec<String> = panel(&e.m)["tareas"].as_array().unwrap().iter().map(|x| x["gravedad"].as_str().unwrap().to_string()).collect();
+    assert!(g.len() >= 5);
+    let mut ord = g.clone();
+    ord.sort_by_key(|x| rango(x));
+    assert_eq!(g, ord);
+    assert!(["bloqueo", "atencion", "info"].iter().all(|x| g.iter().any(|y| y == x)));
+}
+
+#[test]
+fn asignar_una_caja_a_un_tratamiento_que_no_corresponde_bloquea_tratamiento_no_coincide() {
+    let e = escenario();
+    med(&e.m, json!({ "cn": "555555", "nombre": "Enalapril 10 mg", "principiosActivos": "enalapril" }));
+    let t2 = trat(&e.m, id(&e.p), json!({ "principioActivo": "enalapril" }));
+    let c = bien(caja(&e.m, id(&e.p), json!({ "tratamientoId": id(&t2) })));
+    assert_eq!(c["ok"], false);
+    assert!(codigos(&c["bloqueos"]).contains(&"TRATAMIENTO_NO_COINCIDE".to_string()));
+    let r = bien(e.m.api().llamar("comprobarEntradaEnvase", json!([{ "pacienteId": id(&e.p), "cn": "712729", "lote": "L", "caducidad": "2027-12-31", "unidades": 5, "tratamientoId": id(&t2) }])));
+    assert!(codigos(&r["bloqueos"]).contains(&"TRATAMIENTO_NO_COINCIDE".to_string()));
+    assert_eq!(e.m.n("SELECT count(*) FROM envase"), 0);
+    assert_eq!(bien(caja(&e.m, id(&e.p), json!({ "cn": "555555", "tratamientoId": id(&t2) })))["ok"], true);
+}
+
+#[test]
+fn envase_dto_caducada_y_caduca_pronto_segun_la_fecha_de_hoy() {
+    let e = escenario();
+    bien(caja(&e.m, id(&e.p), json!({ "lote": "LEJOS" })));
+    bien(caja(&e.m, id(&e.p), json!({ "lote": "PRONTO", "caducidad": "2026-12-20" })));
+    caja_vieja(&e.m, id(&e.p));
+    let l = bien(e.m.api().llamar("listarEnvases", json!([id(&e.p)])));
+    let f = |lote: &str| {
+        let x = l.as_array().unwrap().iter().find(|x| x["lote"] == lote).unwrap();
+        json!([x["caducada"], x["caducaPronto"]])
+    };
+    assert_eq!(f("LEJOS"), json!([false, false]));
+    assert_eq!(f("PRONTO"), json!([false, true]));
+    assert_eq!(f("VIEJO"), json!([true, false]));
+}
