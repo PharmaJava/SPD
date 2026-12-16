@@ -111,11 +111,7 @@ pub fn identificar_validador(
 pub fn bloquear_por_inactividad(
     estado: &EstadoApp,
 ) -> spd_servicios::error::ResultadoSpd<spd_servicios::contrato::EstadoSistema> {
-    let _ = estado;
-    Err(spd_servicios::error::ErrorSpd::new(
-        "Función no disponible en esta versión.",
-        "NO_IMPLEMENTADO",
-    ))
+    con_sistema(estado, |s| s.bloqueo(Some("inactividad"), false))
 }
 
 /// `crearCopiaAutomatica` del TS: copia programada en la carpeta de copias. Devuelve la ruta.
@@ -211,9 +207,12 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
             con_sistema(estado, |s| s.guardar_momentos(&m))
         }),
         // listarAuditoria(filtro: { entidad?: string; entidadId?: string; limite?: number }) → EntradaAuditoriaDto[]
-        "listarAuditoria" => no_implementado(),
+        "listarAuditoria" => responder(|| {
+            let f: FiltroAuditoria = arg_opcional(args, 0)?.unwrap_or_default();
+            con_sistema(estado, |s| s.listar_auditoria(&f))
+        }),
         // verificarAuditoria() → { ok: boolean; entradas: number; primerError?: string }
-        "verificarAuditoria" => no_implementado(),
+        "verificarAuditoria" => responder(|| con_sistema(estado, |s| s.verificar_auditoria())),
         // estadoCopias() → EstadoCopias
         "estadoCopias" => no_implementado(),
         // crearCopia(carpeta?: string) → { ruta: string }
