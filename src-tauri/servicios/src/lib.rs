@@ -12,6 +12,7 @@ pub mod error;
 pub mod estado_local;
 pub mod fs_atomico;
 pub mod llave;
+pub mod preparacion;
 pub mod protector;
 
 #[cfg(test)]

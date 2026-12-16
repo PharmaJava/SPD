@@ -1,0 +1,4 @@
+//! Grupo «Preparación y documentos»: port de `src/servicios/clinica-preparacion.ts` y `src/servicios/preparacion/*`.
+
+pub mod util;
+pub mod carga;
