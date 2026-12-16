@@ -27,7 +27,7 @@ fn texto_espera(s: u64) -> String {
 }
 
 impl Sistema<'_> {
-    fn exigir_sin_espera(&self) -> ResultadoSpd<()> {
+    pub(crate) fn exigir_sin_espera(&self) -> ResultadoSpd<()> {
         let e = self.acceso.lim_contrasena.espera();
         if e > 0 {
             return Err(err(
@@ -38,7 +38,7 @@ impl Sistema<'_> {
         Ok(())
     }
 
-    fn fallar_contrasena(&mut self) -> ErrorSpd {
+    pub(crate) fn fallar_contrasena(&mut self) -> ErrorSpd {
         let s = self.acceso.lim_contrasena.registrar_fallo();
         err(
             format!("Contraseña incorrecta. {}", texto_espera(s)),
@@ -117,7 +117,7 @@ impl Sistema<'_> {
                 bd.run(
                     "INSERT INTO momento_toma(nombre,hora,orden) VALUES (?,?,?)",
                     params![
-                        spd_dominio::aptitud_spd::trim_js(&m.nombre),
+                        spd_dominio::js::trim_js(&m.nombre),
                         m.hora.clone().filter(|h| !h.is_empty()),
                         (i + 1) as i64
                     ],
@@ -150,7 +150,7 @@ impl Sistema<'_> {
             let nombres: Vec<&str> = datos
                 .momentos
                 .iter()
-                .map(|m| spd_dominio::aptitud_spd::trim_js(&m.nombre))
+                .map(|m| spd_dominio::js::trim_js(&m.nombre))
                 .collect();
             this.auditar(DatosAuditoria::new("crear", "momentos_toma").con_despues(json!(nombres)), u)?;
             if sin_contrasena {
@@ -373,5 +373,124 @@ impl Sistema<'_> {
             return Err(err(format!("El programa se ha bloqueado, pero no se pudieron guardar los últimos cambios: {}", e.mensaje), COD_ERROR_GUARDADO));
         }
         Ok(self.estado())
+    }
+
+    // ───────────────────────────── contraseña de arranque ─────────────────────────────
+
+    pub fn cambiar_contrasena(
+        &mut self,
+        actual: &str,
+        nueva: &str,
+    ) -> ResultadoSpd<ResultadoPrimerUso> {
+        self.bd()?;
+        self.exigir_sesion(&[RolUsuario::Titular])?;
+        if self.almacen.modo_acceso() == Some(Modo::Sistema) {
+            return Err(err(
+                "No hay contraseña de arranque que cambiar. Puedes ponerla en Ajustes → Seguridad.",
+                COD_SIN_CONTRASENA,
+            ));
+        }
+        exigir_contrasena_valida(nueva)?;
+        self.exigir_sin_espera()?;
+        let clave = match self.almacen.cambiar_contrasena(actual, nueva) {
+            Ok(c) => c,
+            Err(e) if e.codigo == COD_CONTRASENA => return Err(self.fallar_contrasena()),
+            Err(e) => return Err(e),
+        };
+        self.acceso.lim_contrasena.reiniciar();
+        // La clave de datos ha ROTADO: la clave de recuperación de antes ya no abre el fichero.
+        self.auditar_y_guardar(
+            DatosAuditoria::new("cambiar_contrasena", "sistema").con_motivo("Contraseña cambiada y clave de datos rotada (clave de recuperación nueva). Las copias anteriores siguen abriéndose con la contraseña de entonces."),
+            None,
+        )?;
+        Ok(ResultadoPrimerUso {
+            clave_recuperacion: clave.texto.to_string(),
+            uri_autenticador: clave.uri.to_string(),
+        })
+    }
+
+    pub fn quitar_contrasena_arranque(
+        &mut self,
+        actual: &str,
+        motivo: Option<&str>,
+        confirmo: bool,
+    ) -> ResultadoSpd<EstadoSistema> {
+        self.bd()?;
+        let quien = self.exigir_sesion(&[RolUsuario::Titular])?;
+        if self.almacen.modo_acceso() == Some(Modo::Sistema) {
+            return Err(err(
+                "Los datos ya se abren sin contraseña de arranque.",
+                COD_YA_SIN_CONTRASENA,
+            ));
+        }
+        if !confirmo {
+            return Err(err(
+                "Marca la casilla para confirmar que has leído el aviso.",
+                "RIESGO_NO_RECONOCIDO",
+            ));
+        }
+        let Some(m) = texto(motivo).filter(|m| largo(m) >= 5) else {
+            return Err(err("Quitar la contraseña de arranque exige un motivo escrito (mín. 5 letras): queda en el historial.", "MOTIVO_OBLIGATORIO"));
+        };
+        if !self.almacen.acceso_sistema_disponible() {
+            return Err(err(
+                format!(
+                    "No se puede quitar la contraseña en este equipo: {}.",
+                    self.almacen.motivo_sistema_no_disponible()
+                ),
+                COD_PROTECTOR,
+            ));
+        }
+        self.exigir_sin_espera()?;
+        if !self.almacen.verificar_contrasena(actual)? {
+            return Err(self.fallar_contrasena());
+        }
+        self.acceso.lim_contrasena.reiniciar();
+        let copia = self.copia_previa(quien.id, "Antes de quitar la contraseña de arranque")?;
+        if let Err(e) = self.almacen.quitar_contrasena(actual) {
+            if e.codigo == COD_CONTRASENA {
+                return Err(self.fallar_contrasena());
+            }
+            return Err(e);
+        }
+        self.acceso.lim_pines.clear();
+        self.auditar_y_guardar(
+            DatosAuditoria::new("modificar", "acceso")
+                .con_antes(json!({"modo": "contrasena"}))
+                .con_despues(json!({"modo": "sistema"}))
+                .con_motivo(format!("{m}. Ahora los datos se abren con el usuario de Windows, sin contraseña (la clave de recuperación sigue valiendo). Copia previa: {copia}")),
+            None,
+        )?;
+        Ok(self.estado())
+    }
+
+    pub fn poner_contrasena_arranque(
+        &mut self,
+        nueva: &str,
+        motivo: Option<&str>,
+    ) -> ResultadoSpd<ResultadoPrimerUso> {
+        self.bd()?;
+        let quien = self.exigir_sesion(&[RolUsuario::Titular])?;
+        if self.almacen.modo_acceso() != Some(Modo::Sistema) {
+            return Err(err("Los datos ya tienen contraseña de arranque. Para cambiarla usa «Cambiar contraseña».", COD_YA_CON_CONTRASENA));
+        }
+        let Some(m) = texto(motivo).filter(|m| largo(m) >= 5) else {
+            return Err(err("Poner la contraseña de arranque exige un motivo escrito (mín. 5 letras): queda en el historial.", "MOTIVO_OBLIGATORIO"));
+        };
+        exigir_contrasena_valida(nueva)?;
+        let copia = self.copia_previa(quien.id, "Antes de poner contraseña de arranque")?;
+        let clave = self.almacen.poner_contrasena(nueva)?;
+        self.acceso.lim_contrasena.reiniciar();
+        self.auditar_y_guardar(
+            DatosAuditoria::new("modificar", "acceso")
+                .con_antes(json!({"modo": "sistema"}))
+                .con_despues(json!({"modo": "contrasena"}))
+                .con_motivo(format!("{m}. Clave de datos rotada (clave de recuperación nueva: la anterior ya no abre el fichero actual). Copia previa: {copia}")),
+            None,
+        )?;
+        Ok(ResultadoPrimerUso {
+            clave_recuperacion: clave.texto.to_string(),
+            uri_autenticador: clave.uri.to_string(),
+        })
     }
 }

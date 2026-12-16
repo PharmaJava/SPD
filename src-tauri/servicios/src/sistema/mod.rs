@@ -11,6 +11,7 @@
 pub mod acceso;
 pub mod ajustes;
 pub mod auditoria;
+pub mod copias;
 pub mod usuarios;
 
 #[cfg(test)]
@@ -22,7 +23,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
-use spd_dominio::aptitud_spd::trim_js;
+use spd_dominio::js::trim_js;
 
 use crate::almacen::Almacen;
 use crate::bd::Bd;
