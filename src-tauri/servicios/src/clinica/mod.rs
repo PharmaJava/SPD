@@ -8,7 +8,9 @@ pub mod cobertura;
 pub mod comun;
 pub mod envases;
 pub mod medicamentos;
+
 pub mod pacientes;
+pub mod panel;
 pub mod pautas;
 pub mod tratamientos;
 

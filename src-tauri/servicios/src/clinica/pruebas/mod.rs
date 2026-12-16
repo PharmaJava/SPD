@@ -8,7 +8,7 @@ use chrono::{DateTime, Utc};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use super::{envases, medicamentos, tratamientos};
+use super::{envases, medicamentos, panel, tratamientos};
 use super::pacientes::{self, EstadoListado};
 use crate::bd::Bd;
 use crate::contexto::{Contexto, DatosAuditoria};
@@ -190,6 +190,7 @@ impl Api<'_> {
                 salida(envases::cerrar_envase(ctx, req(a, 0)?, req(a, 1)?, m.as_deref()))
             }
             "importarAlertaCalidad" => salida(envases::importar_alerta_calidad(ctx, &req(a, 0)?)),
+            "panelHoy" => salida(panel::panel_hoy(ctx)),
             otro => Err(ErrorSpd::new(format!("método no portado: {otro}"), "NO_IMPLEMENTADO")),
         }
     }

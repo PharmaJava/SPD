@@ -1,19 +1,19 @@
 //! Grupo «Clínica base» del contrato: `ApiClinica` hasta `importarAlertaCalidad`: panel, pacientes, centros, contactos,
 //! salud, medicamentos, tratamientos, pautas y envases.
 //!
-//! Cada método tiene UNA entrada en `despachar`; mientras no esté portado responde `NO_IMPLEMENTADO`. Para portar
-//! uno, sustituye su `no_implementado()` (ver el ejemplo en `metodos/mod.rs`). Este fichero es sólo de este grupo.
+//! Los 27 métodos están portados: cada uno lee sus argumentos y llama al servicio de `spd_servicios::clinica`. Este
+//! fichero es sólo de este grupo.
 
 use std::sync::Arc;
 
 use serde_json::Value;
-use spd_servicios::clinica::{envases, medicamentos, pacientes, tratamientos};
+use spd_servicios::clinica::{envases, medicamentos, pacientes, panel, tratamientos};
 use spd_servicios::contrato::{
-    AlertaCalidadEntrada, CentroEntrada, CentroNombreTipo, EntradaEnvaseParams, EstadoCierreEnvase, EstadoBajaPaciente, FiltroPacientes, MedicamentoParcial,
-    NuevoPaciente, PautaDto, TratamientoEntrada,
+    AlertaCalidadEntrada, CentroEntrada, CentroNombreTipo, ContactoEntrada, EntradaEnvaseParams, EstadoCierreEnvase, EstadoBajaPaciente, FiltroPacientes, MedicamentoParcial,
+    NuevoPaciente, PautaDto, SaludEntrada, TratamientoEntrada,
 };
 
-use super::{arg, arg_opcional, con_contexto, no_implementado, responder};
+use super::{arg, arg_opcional, con_contexto, responder};
 use crate::estado::EstadoApp;
 
 /// Métodos del grupo, en el orden de `src/servicios/metodos.ts`.
@@ -74,7 +74,7 @@ fn estado_pedido(args: &[Value]) -> Option<String> {
 pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Value> {
     Some(match metodo {
         // panelHoy() → PanelHoy
-        "panelHoy" => no_implementado(),
+        "panelHoy" => responder(|| con_contexto(estado, panel::panel_hoy)),
         // listarPacientes(filtro?: { texto?: string; estado?: EstadoPaciente | 'todos'; centroId?: number; origen?: OrigenPaciente; centroTipo?: TipoCentro }) → PacienteResumen[]
         "listarPacientes" => responder(|| {
             let f: Option<FiltroPacientes> = arg_opcional(args, 0)?;
@@ -112,15 +112,27 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
             con_contexto(estado, |ctx| pacientes::obtener_o_crear_centro(ctx, &c))
         }),
         // resumenOrigen() → ResumenOrigen
-        "resumenOrigen" => no_implementado(),
+        "resumenOrigen" => responder(|| con_contexto(estado, pacientes::resumen_origen)),
         // listarContactos(pacienteId: number) → ContactoDto[]
-        "listarContactos" => no_implementado(),
+        "listarContactos" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            con_contexto(estado, |ctx| pacientes::listar_contactos(ctx, id))
+        }),
         // guardarContacto(c: Omit<ContactoDto, 'id'> & { id?: number }) → ContactoDto
-        "guardarContacto" => no_implementado(),
+        "guardarContacto" => responder(|| {
+            let c: ContactoEntrada = arg(args, 0)?;
+            con_contexto(estado, |ctx| pacientes::guardar_contacto(ctx, &c))
+        }),
         // listarSalud(pacienteId: number) → SaludDatoDto[]
-        "listarSalud" => no_implementado(),
+        "listarSalud" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            con_contexto(estado, |ctx| pacientes::listar_salud(ctx, id))
+        }),
         // guardarSalud(s: Omit<SaludDatoDto, 'id'> & { id?: number }) → SaludDatoDto
-        "guardarSalud" => no_implementado(),
+        "guardarSalud" => responder(|| {
+            let s: SaludEntrada = arg(args, 0)?;
+            con_contexto(estado, |ctx| pacientes::guardar_salud(ctx, &s))
+        }),
         // buscarMedicamentos(texto: string) → MedicamentoDto[]
         "buscarMedicamentos" => responder(|| {
             let t: Option<String> = arg_opcional(args, 0)?;
@@ -140,7 +152,14 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
             })
         }),
         // analizarFichaTecnica(textoSeccion3: string, nombre?: string, formaFarmaceutica?: string) → { descripcion: PropuestaDescripcion; aptitud: Clasificacion | null }
-        "analizarFichaTecnica" => no_implementado(),
+        "analizarFichaTecnica" => responder(|| {
+            let t: String = arg(args, 0)?;
+            let n: Option<String> = arg_opcional(args, 1)?;
+            let f: Option<String> = arg_opcional(args, 2)?;
+            con_contexto(estado, |ctx| {
+                medicamentos::analizar_ficha_tecnica(ctx, &t, n.as_deref(), f.as_deref())
+            })
+        }),
         // fichasIncompletas() → MedicamentoDto[]
         "fichasIncompletas" => responder(|| con_contexto(estado, medicamentos::fichas_incompletas)),
         // listarTratamientos(pacienteId: number, incluirFinalizados?: boolean) → TratamientoDto[]
