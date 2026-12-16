@@ -1,17 +1,16 @@
 //! Grupo «Preparación y documentos» del contrato: `ApiClinica` de `evaluarPreparacion` en adelante: preparaciones,
 //! vistas imprimibles, documentos y consentimientos.
 //!
-//! Cada método tiene UNA entrada en `despachar`; mientras no esté portado responde `NO_IMPLEMENTADO`. Para portar
-//! uno, sustituye su `no_implementado()` (ver el ejemplo en `metodos/mod.rs`). Este fichero es sólo de este grupo.
+//! Los 16 métodos están portados: aquí sólo se leen los argumentos y se llama a `spd_servicios::preparacion`.
 
 use serde_json::Value;
 use spd_servicios::contrato::{
     CrearPreparacionParams, EntregaEntrada, EvaluarPreparacionParams, FiltroPreparaciones, OpcionesValidacion,
 };
-use spd_servicios::contrato::TamanoMm;
-use spd_servicios::preparacion::{ciclo, vistas};
+use spd_servicios::contrato::{FirmanteEntrada, OpcionesRegistroDocumento, PeticionGestionSinFirma, TamanoMm};
+use spd_servicios::preparacion::{ciclo, documentos, vistas};
 
-use super::{arg, arg_opcional, con_contexto, no_implementado, responder};
+use super::{arg, arg_opcional, con_contexto, responder};
 use crate::estado::EstadoApp;
 
 /// Métodos del grupo, en el orden de `src/servicios/metodos.ts`.
@@ -96,17 +95,40 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
             con_contexto(estado, |ctx| vistas::vista_hoja_paciente(ctx, id))
         }),
         // listarPlantillasDocumento() → PlantillaDocumentoDto[]
-        "listarPlantillasDocumento" => no_implementado(),
+        "listarPlantillasDocumento" => responder(|| con_contexto(estado, documentos::listar_plantillas)),
         // vistaDocumento(codigo: string, pacienteId: number, firmante?: { nombre: string; dniNie?: string; calidad: 'paciente' | 'representante_legal' | 'guardador_de_hecho'; contactoId?: number }) → VistaDocumento
-        "vistaDocumento" => no_implementado(),
+        "vistaDocumento" => responder(|| {
+            let codigo: String = arg(args, 0)?;
+            let paciente_id: f64 = arg(args, 1)?;
+            let firmante: Option<FirmanteEntrada> = arg_opcional(args, 2)?;
+            con_contexto(estado, |ctx| documentos::vista_documento(ctx, &codigo, paciente_id, firmante.as_ref()))
+        }),
         // registrarDocumentoFirmado(codigo: string, pacienteId: number, firmante: { nombre: string; dniNie?: string; calidad: 'paciente' | 'representante_legal' | 'guardador_de_hecho'; contactoId?: number }, opciones?: { sustituir?: boolean; motivo?: string }) → { id: number }
-        "registrarDocumentoFirmado" => no_implementado(),
+        "registrarDocumentoFirmado" => responder(|| {
+            let codigo: String = arg(args, 0)?;
+            let paciente_id: f64 = arg(args, 1)?;
+            let firmante: Option<FirmanteEntrada> = arg_opcional(args, 2)?;
+            let opciones: Option<OpcionesRegistroDocumento> = arg_opcional(args, 3)?;
+            con_contexto(estado, |ctx| {
+                documentos::registrar_firmado(ctx, &codigo, paciente_id, firmante.as_ref(), opciones.as_ref())
+            })
+        }),
         // revocarDocumento(id: number, motivo: string) → null
-        "revocarDocumento" => no_implementado(),
+        "revocarDocumento" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            let motivo: Option<String> = arg_opcional(args, 1)?;
+            con_contexto(estado, |ctx| documentos::revocar(ctx, id, motivo.as_deref().unwrap_or("")))
+        }),
         // estadoConsentimientos(pacienteId: number) → EstadoConsentimientosDto
-        "estadoConsentimientos" => no_implementado(),
+        "estadoConsentimientos" => responder(|| {
+            let paciente_id: f64 = arg(args, 0)?;
+            con_contexto(estado, |ctx| documentos::estado_consentimientos_dto(ctx, paciente_id))
+        }),
         // gestionarDocumentosSinFirma(p: PeticionGestionSinFirma) → ResultadoGestionSinFirma
-        "gestionarDocumentosSinFirma" => no_implementado(),
+        "gestionarDocumentosSinFirma" => responder(|| {
+            let p: Option<PeticionGestionSinFirma> = arg_opcional(args, 0)?;
+            con_contexto(estado, |ctx| documentos::gestionar_sin_firma(ctx, p.as_ref()))
+        }),
         _ => return None,
     })
 }
