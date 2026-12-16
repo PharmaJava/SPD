@@ -326,3 +326,215 @@ fn centros_crear_modificar_listar_ordenado_y_validar_el_nombre() {
     mal(m.api().llamar("guardarCentro", json!([{ "id": 99, "nombre": "X" }])), Some("NO_ENCONTRADO"), None);
     assert_eq!(m.n("SELECT count(*) FROM auditoria WHERE entidad = 'centro'"), 3);
 }
+
+// ───────────────────────────── Medicamentos ─────────────────────────────
+
+use crate::contrato::RolUsuario as Rol;
+
+pub fn crear_med(m: &Montaje, extra: Value) -> Value {
+    let mut base = json!({ "cn": "712729", "nombre": "Metformina Cinfa 850 mg", "principiosActivos": "metformina 850 mg", "formaFarmaceutica": "COMPRIMIDO RECUBIERTO CON PELICULA", "unidadesEnvase": 50 });
+    for (k, v) in extra.as_object().cloned().unwrap_or_default() {
+        base[k] = v;
+    }
+    bien(m.api().llamar("guardarMedicamento", json!([base])))
+}
+
+fn gm(m: &Montaje, v: Value) -> ResultadoSpd<Value> {
+    m.api().llamar("guardarMedicamento", json!([v]))
+}
+
+fn gm_confirmar(m: &Montaje, v: Value) -> ResultadoSpd<Value> {
+    m.api().llamar("guardarMedicamento", json!([v, true]))
+}
+
+fn cns(v: Value) -> Vec<String> {
+    v.as_array().unwrap().iter().map(|x| x["cn"].as_str().unwrap().to_string()).collect()
+}
+
+#[test]
+fn medicamento_el_cn_se_normaliza_a_6_digitos_y_no_se_valida_el_digito_de_control() {
+    let m = farma();
+    let med = crear_med(&m, json!({ "cn": "712729.9" }));
+    assert_eq!(med["cn"], "712729");
+    let e = bien(m.api().llamar("obtenerMedicamento", json!(["C.N. 712729-3"])));
+    assert_eq!(e["nombre"], "Metformina Cinfa 850 mg");
+    mal(gm(&m, json!({ "cn": "12345", "nombre": "X" })), Some("VALIDACION"), Some("código nacional"));
+    mal(gm(&m, json!({ "cn": "abcdef", "nombre": "X" })), Some("VALIDACION"), None);
+    mal(m.api().llamar("obtenerMedicamento", json!(["xx"])), Some("VALIDACION"), None);
+    assert_eq!(bien(m.api().llamar("obtenerMedicamento", json!(["999999"]))), Value::Null);
+}
+
+#[test]
+fn medicamento_el_nombre_es_obligatorio_y_se_validan_unidades_y_direcciones() {
+    let m = farma();
+    mal(gm(&m, json!({ "cn": "712729", "nombre": " " })), Some("VALIDACION"), None);
+    mal(gm(&m, json!({ "cn": "712729", "nombre": "X", "unidadesEnvase": 0 })), Some("VALIDACION"), Some("unidades"));
+    mal(gm(&m, json!({ "cn": "712729", "nombre": "X", "unidadesEnvase": 10.3 })), Some("VALIDACION"), Some("unidades"));
+    mal(gm(&m, json!({ "cn": "712729", "nombre": "X", "urlFichaTecnica": "javascript:alert(1)" })), Some("VALIDACION"), Some("http"));
+    let ok = crear_med(&m, json!({ "urlFichaTecnica": "https://cima.aemps.es/cima/dochtml/ft/12345/FT_12345.html", "receta": true }));
+    assert_eq!(ok["receta"], true);
+    assert_eq!(ok["creadoManual"], true);
+}
+
+#[test]
+fn aptitud_para_spd_el_motor_la_propone_apto_no_apto_por_principio_activo_y_por_forma() {
+    let m = farma();
+    assert_eq!(crear_med(&m, json!({}))["spdAptitud"], "apto");
+    let s = crear_med(&m, json!({ "cn": "654321", "nombre": "Sintrom 4 mg", "principiosActivos": "acenocumarol 4 mg", "formaFarmaceutica": "COMPRIMIDO" }));
+    assert_eq!(s["spdAptitud"], "no_apto");
+    assert!(s["spdMotivo"].as_str().unwrap().contains("INR"));
+    let e = crear_med(&m, json!({ "cn": "111111", "nombre": "Algo efervescente", "formaFarmaceutica": "COMPRIMIDO EFERVESCENTE", "principiosActivos": "paracetamol" }));
+    assert_eq!(e["spdAptitud"], "no_apto");
+    let d = crear_med(&m, json!({ "cn": "222222", "nombre": "Medicamento nuevo", "principiosActivos": "principiofantasia", "formaFarmaceutica": "COMPRIMIDO" }));
+    assert_eq!(d["spdAptitud"], Value::Null); // ante la duda NO adivina
+}
+
+#[test]
+fn principios_activos_se_guardan_estructurados_y_se_devuelven_como_texto() {
+    let m = farma();
+    crear_med(&m, json!({}));
+    let raw: Value = serde_json::from_str(&m.texto("SELECT principios_activos FROM medicamento WHERE cn = '712729'").unwrap()).unwrap();
+    assert_eq!(raw, json!([{ "nombre": "metformina 850 mg" }]));
+    assert_eq!(bien(m.api().llamar("obtenerMedicamento", json!(["712729"])))["principiosActivos"], "metformina 850 mg");
+    let nuevo = json!([{ "nombre": "metformina", "cantidad": 850, "unidad": "mg" }, { "nombre": "sitagliptina", "cantidad": 50, "unidad": "mg" }]).to_string();
+    m.bd().run("UPDATE medicamento SET principios_activos = ? WHERE cn = '712729'", [nuevo]).unwrap();
+    assert_eq!(bien(m.api().llamar("obtenerMedicamento", json!(["712729"])))["principiosActivos"], "metformina 850 mg + sitagliptina 50 mg");
+}
+
+#[test]
+fn confirmar_la_descripcion_el_tecnico_no_puede_sin_permiso_y_no_se_escribe_nada() {
+    let m = montar(Some(Rol::Tecnico));
+    mal(gm_confirmar(&m, json!({ "cn": "712729", "nombre": "Metformina", "color": "blanco", "forma": "redondo" })), Some("SIN_PERMISO"), None);
+    assert_eq!(m.n("SELECT count(*) FROM medicamento"), 0);
+    let admin = montar(Some(Rol::Administrativo));
+    mal(gm_confirmar(&admin, json!({ "cn": "712729", "nombre": "Metformina", "color": "blanco" })), Some("SIN_PERMISO"), None);
+}
+
+#[test]
+fn confirmar_la_descripcion_farmaceutico_y_titular_si_queda_quien_y_cuando() {
+    for rol in [Rol::Farmaceutico, Rol::Titular] {
+        let m = montar(Some(rol));
+        let r = bien(gm_confirmar(&m, json!({ "cn": "712729", "nombre": "Metformina", "color": "Blanco", "forma": "Redondo" })));
+        assert_eq!(r["descripcionEstado"], "confirmada");
+        assert_eq!(m.n("SELECT descripcion_confirmada_por FROM medicamento"), m.t.id_de(rol));
+        assert_eq!(m.texto("SELECT descripcion_confirmada_en FROM medicamento").as_deref(), Some("2026-11-02T09:00:00Z"));
+        assert_eq!(m.n("SELECT count(*) FROM auditoria WHERE accion = 'confirmar_descripcion' AND entidad = 'medicamento'"), 1);
+    }
+}
+
+#[test]
+fn la_ficha_pasa_sin_datos_propuesta_confirmada_y_vuelve_a_propuesta_si_se_cambia() {
+    let m = farma();
+    assert_eq!(bien(gm(&m, json!({ "cn": "712729", "nombre": "Metformina" })))["descripcionEstado"], "sin_datos");
+    assert_eq!(bien(gm(&m, json!({ "cn": "712729", "nombre": "Metformina", "color": "blanco" })))["descripcionEstado"], "propuesta");
+    assert_eq!(bien(gm_confirmar(&m, json!({ "cn": "712729", "nombre": "Metformina", "color": "blanco", "forma": "redondo" })))["descripcionEstado"], "confirmada");
+    let tec = montar(Some(Rol::Tecnico));
+    assert_eq!(bien(gm(&tec, json!({ "cn": "712729", "nombre": "Metformina", "color": "blanco" })))["descripcionEstado"], "propuesta");
+    assert_eq!(bien(gm(&m, json!({ "cn": "712729", "nombre": "Metformina Cinfa", "laboratorio": "Cinfa" })))["descripcionEstado"], "confirmada");
+    let e = bien(gm(&m, json!({ "cn": "712729", "nombre": "Metformina Cinfa", "color": "azul" })));
+    assert_eq!(e["descripcionEstado"], "propuesta", "cambiar el color obliga a confirmar otra vez");
+    assert_eq!(e["forma"], "redondo", "el resto de campos se conserva (edición parcial)");
+}
+
+#[test]
+fn un_tecnico_puede_editar_una_ficha_confirmada_pero_al_cambiar_el_aspecto_deja_de_estar_confirmada() {
+    let m = farma();
+    bien(gm_confirmar(&m, json!({ "cn": "712729", "nombre": "Metformina", "color": "blanco", "forma": "redondo" })));
+    m.t.cambiar_usuario(Some(Rol::Tecnico));
+    let r = bien(gm(&m, json!({ "cn": "712729", "nombre": "Metformina", "forma": "ovalado" })));
+    assert_eq!(r["descripcionEstado"], "propuesta");
+    assert_eq!(m.n("SELECT count(*) FROM medicamento WHERE descripcion_confirmada_por IS NULL"), 1);
+}
+
+#[test]
+fn confirmar_sin_descripcion_que_confirmar_es_un_error() {
+    let m = farma();
+    mal(gm_confirmar(&m, json!({ "cn": "712729", "nombre": "Metformina" })), Some("VALIDACION"), Some("No hay descripción"));
+}
+
+#[test]
+fn vocabulario_cerrado_colores_y_formas_fuera_de_la_lista_se_rechazan_se_guarda_en_canonico() {
+    let m = farma();
+    mal(gm(&m, json!({ "cn": "712729", "nombre": "X", "color": "brillante mágico" })), Some("VALIDACION"), Some("Color no reconocido"));
+    mal(gm(&m, json!({ "cn": "712729", "nombre": "X", "color": "rojo extraño" })), Some("VALIDACION"), Some("Color"));
+    mal(gm(&m, json!({ "cn": "712729", "nombre": "X", "color": "<script>" })), Some("VALIDACION"), None);
+    mal(gm(&m, json!({ "cn": "712729", "nombre": "X", "forma": "estrellado" })), Some("VALIDACION"), Some("Forma no reconocida"));
+    let r = bien(gm(&m, json!({ "cn": "712729", "nombre": "X", "color": "MARRON", "forma": "Redondo" })));
+    assert_eq!(r["color"], "marrón");
+    assert_eq!(r["forma"], "redondo");
+    let n = bien(gm(&m, json!({ "cn": "712729", "nombre": "X", "color": "Blanco y Azul", "forma": "Redondo, Biconvexo" })));
+    assert_eq!(n["color"], "blanco, azul");
+    assert_eq!(n["forma"], "redondo, biconvexo");
+    assert_eq!(bien(gm(&m, json!({ "cn": "712729", "nombre": "X", "color": null, "forma": null })))["color"], Value::Null);
+}
+
+#[test]
+fn el_texto_libre_de_la_descripcion_propone_color_forma_y_marcas_sin_confirmar() {
+    let m = farma();
+    let r = bien(gm(&m, json!({ "cn": "712729", "nombre": "Metformina", "descripcionFisica": "Comprimidos recubiertos blancos, redondos, biconvexos, marcados con \"M 500\"" })));
+    assert_eq!(r["color"], "blanco");
+    assert!(r["forma"].as_str().unwrap().contains("redondo"));
+    assert_eq!(r["descripcionEstado"], "propuesta");
+    assert!(r["marcasGrabado"].as_str().unwrap_or("").contains("M 500"));
+}
+
+#[test]
+fn aptitud_solo_un_farmaceutico_titular_la_fija_con_motivo_y_el_motor_ya_no_la_pisa() {
+    let m = farma();
+    crear_med(&m, json!({ "cn": "654321", "nombre": "Sintrom 4 mg", "principiosActivos": "acenocumarol", "formaFarmaceutica": "COMPRIMIDO" }));
+    m.t.cambiar_usuario(Some(Rol::Tecnico));
+    mal(gm(&m, json!({ "cn": "654321", "nombre": "Sintrom 4 mg", "spdAptitud": "apto", "spdMotivo": "estable" })), Some("SIN_PERMISO"), None);
+    m.t.cambiar_usuario(Some(Rol::Farmaceutico));
+    mal(gm(&m, json!({ "cn": "654321", "nombre": "Sintrom 4 mg", "spdAptitud": "apto" })), Some("VALIDACION"), Some("motivo"));
+    let r = bien(gm(&m, json!({ "cn": "654321", "nombre": "Sintrom 4 mg", "spdAptitud": "precaucion", "spdMotivo": "INR estable 2 años, valorado por el médico" })));
+    assert_eq!(r["spdAptitud"], "precaucion");
+    let otra = bien(gm(&m, json!({ "cn": "654321", "nombre": "Sintrom 4 mg (cambio de nombre)" })));
+    assert_eq!(otra["spdAptitud"], "precaucion", "la decisión del farmacéutico manda sobre el motor");
+    assert_eq!(m.n("SELECT count(*) FROM medicamento WHERE cn = '654321' AND spd_decidido_por IS NOT NULL"), 1);
+    assert_eq!(m.n("SELECT count(*) FROM auditoria WHERE accion = 'fijar_aptitud'"), 1);
+    // Aptitud fuera de la lista: en Rust la rechaza el tipo (ARGUMENTOS, no VALIDACION).
+    mal(gm(&m, json!({ "cn": "654321", "nombre": "X", "spdAptitud": "genial", "spdMotivo": "x" })), Some(COD_ARGUMENTOS), None);
+}
+
+#[test]
+fn reenviar_el_dto_completo_ida_y_vuelta_no_cuenta_como_decision_del_farmaceutico() {
+    let m = montar(Some(Rol::Tecnico));
+    let mut med = crear_med(&m, json!({}));
+    med["nombre"] = json!("Metformina Cinfa 850 mg EFG");
+    assert_eq!(bien(gm(&m, med))["spdAptitud"], "apto");
+    assert_eq!(m.n("SELECT count(*) FROM medicamento WHERE spd_decidido_por IS NULL"), 1);
+}
+
+#[test]
+fn buscar_medicamentos_por_nombre_sin_tildes_por_cn_en_cualquier_formato_y_por_principio_activo() {
+    let m = farma();
+    crear_med(&m, json!({}));
+    crear_med(&m, json!({ "cn": "654321", "nombre": "Nolotil 575 mg", "principiosActivos": "metamizol", "laboratorio": "Boehringer" }));
+    let b = |t: &str| cns(bien(m.api().llamar("buscarMedicamentos", json!([t]))));
+    assert_eq!(b("METFORMINA"), vec!["712729"]);
+    assert_eq!(b("nolotil"), vec!["654321"]);
+    assert_eq!(b("metamizol"), vec!["654321"]);
+    assert_eq!(b("boehringer"), vec!["654321"]);
+    assert_eq!(b("654321"), vec!["654321"]);
+    assert_eq!(b("C.N. 654321.8"), vec!["654321"]);
+    assert!(b("zzz").is_empty());
+    assert_eq!(b("").len(), 2);
+}
+
+#[test]
+fn guardar_medicamento_es_atomico_si_la_auditoria_falla_no_queda_la_ficha() {
+    let m = farma();
+    let rota = Envoltura { base: &m.t, bloqueada: false, auditoria_rota: true };
+    let api = Api { ctx: &rota, listado: &m.listado };
+    assert!(api.llamar("guardarMedicamento", json!([{ "cn": "712729", "nombre": "Metformina", "color": "blanco", "forma": "redondo" }, true])).is_err());
+    assert_eq!(m.n("SELECT count(*) FROM medicamento"), 0);
+}
+
+#[test]
+fn inyeccion_sql_en_medicamentos_se_guarda_literal() {
+    // Parte de medicamentos de «inyección SQL: el texto del usuario se guarda literal y nunca se ejecuta».
+    let m = farma();
+    let r = crear_med(&m, json!({ "nombre": "Nolotil' OR '1'='1", "cn": "654321" }));
+    assert_eq!(r["nombre"], "Nolotil' OR '1'='1");
+    assert!(cns(bien(m.api().llamar("buscarMedicamentos", json!(["' OR 1=1 --"])))).is_empty());
+}

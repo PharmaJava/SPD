@@ -7,6 +7,7 @@ use chrono::{DateTime, Utc};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
+use super::medicamentos;
 use super::pacientes::{self, EstadoListado};
 use crate::bd::Bd;
 use crate::contexto::{Contexto, DatosAuditoria};
@@ -142,6 +143,25 @@ impl Api<'_> {
             "guardarContacto" => salida(pacientes::guardar_contacto(ctx, &req(a, 0)?)),
             "listarSalud" => salida(pacientes::listar_salud(ctx, req(a, 0)?)),
             "guardarSalud" => salida(pacientes::guardar_salud(ctx, &req(a, 0)?)),
+            "buscarMedicamentos" => {
+                let t: Option<String> = de(a, 0)?;
+                salida(medicamentos::buscar_medicamentos(ctx, t.as_deref()))
+            }
+            "obtenerMedicamento" => {
+                let cn: String = req(a, 0)?;
+                salida(medicamentos::obtener_medicamento(ctx, &cn))
+            }
+            "guardarMedicamento" => {
+                let c: Option<bool> = de(a, 1)?;
+                salida(medicamentos::guardar_medicamento(ctx, &req(a, 0)?, c.unwrap_or(false)))
+            }
+            "analizarFichaTecnica" => {
+                let t: String = req(a, 0)?;
+                let n: Option<String> = de(a, 1)?;
+                let f: Option<String> = de(a, 2)?;
+                salida(medicamentos::analizar_ficha_tecnica(ctx, &t, n.as_deref(), f.as_deref()))
+            }
+            "fichasIncompletas" => salida(medicamentos::fichas_incompletas(ctx)),
             otro => Err(ErrorSpd::new(format!("método no portado: {otro}"), "NO_IMPLEMENTADO")),
         }
     }

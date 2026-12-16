@@ -7,9 +7,10 @@
 use std::sync::Arc;
 
 use serde_json::Value;
-use spd_servicios::clinica::pacientes;
+use spd_servicios::clinica::{medicamentos, pacientes};
 use spd_servicios::contrato::{
-    CentroEntrada, CentroNombreTipo, EstadoBajaPaciente, FiltroPacientes, NuevoPaciente,
+    CentroEntrada, CentroNombreTipo, EstadoBajaPaciente, FiltroPacientes, MedicamentoParcial,
+    NuevoPaciente,
 };
 
 use super::{arg, arg_opcional, con_contexto, no_implementado, responder};
@@ -113,15 +114,27 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
         // guardarSalud(s: Omit<SaludDatoDto, 'id'> & { id?: number }) → SaludDatoDto
         "guardarSalud" => no_implementado(),
         // buscarMedicamentos(texto: string) → MedicamentoDto[]
-        "buscarMedicamentos" => no_implementado(),
+        "buscarMedicamentos" => responder(|| {
+            let t: Option<String> = arg_opcional(args, 0)?;
+            con_contexto(estado, |ctx| medicamentos::buscar_medicamentos(ctx, t.as_deref()))
+        }),
         // obtenerMedicamento(cn: string) → MedicamentoDto | null
-        "obtenerMedicamento" => no_implementado(),
+        "obtenerMedicamento" => responder(|| {
+            let cn: String = arg(args, 0)?;
+            con_contexto(estado, |ctx| medicamentos::obtener_medicamento(ctx, &cn))
+        }),
         // guardarMedicamento(m: Partial<MedicamentoDto> & { cn: string; nombre: string }, confirmarDescripcion?: boolean) → MedicamentoDto
-        "guardarMedicamento" => no_implementado(),
+        "guardarMedicamento" => responder(|| {
+            let m: MedicamentoParcial = arg(args, 0)?;
+            let confirmar: Option<bool> = arg_opcional(args, 1)?;
+            con_contexto(estado, |ctx| {
+                medicamentos::guardar_medicamento(ctx, &m, confirmar.unwrap_or(false))
+            })
+        }),
         // analizarFichaTecnica(textoSeccion3: string, nombre?: string, formaFarmaceutica?: string) → { descripcion: PropuestaDescripcion; aptitud: Clasificacion | null }
         "analizarFichaTecnica" => no_implementado(),
         // fichasIncompletas() → MedicamentoDto[]
-        "fichasIncompletas" => no_implementado(),
+        "fichasIncompletas" => responder(|| con_contexto(estado, medicamentos::fichas_incompletas)),
         // listarTratamientos(pacienteId: number, incluirFinalizados?: boolean) → TratamientoDto[]
         "listarTratamientos" => no_implementado(),
         // guardarTratamiento(t: { id?: number; pacienteId: number; principioActivo: string; dosisTexto?: string; cnPreferente?: string; indicacion?: string; emblistable: boolean; motivoNoEmblistable?: string; notaFarmaceutico?: string }) → TratamientoDto
