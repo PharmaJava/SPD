@@ -3,6 +3,7 @@
 
 mod clinica_base;
 mod clinica_base_clinico;
+mod origen_paciente;
 
 use chrono::{DateTime, Utc};
 use serde::de::DeserializeOwned;

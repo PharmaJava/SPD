@@ -538,3 +538,135 @@ fn inyeccion_sql_en_medicamentos_se_guarda_literal() {
     assert_eq!(r["nombre"], "Nolotil' OR '1'='1");
     assert!(cns(bien(m.api().llamar("buscarMedicamentos", json!(["' OR 1=1 --"])))).is_empty());
 }
+
+// ───────────────────────────── Sesión, seguridad, contactos y salud ─────────────────────────────
+
+fn pauta_simple() -> Value {
+    json!({ "vigenteDesde": "2026-11-01", "patron": "diario", "origen": "receta", "dosis": [{ "momentoId": 1, "unidades": 1 }, { "momentoId": 3, "unidades": 1 }] })
+}
+
+#[test]
+fn sin_sesion_todos_los_metodos_fallan_con_inicia_sesion_sin_sesion_y_no_tocan_la_base() {
+    let m = montar(None);
+    let llamadas: Vec<(&str, Value)> = vec![
+        ("panelHoy", json!([])),
+        ("listarPacientes", json!([])),
+        ("obtenerPaciente", json!([1])),
+        ("guardarPaciente", json!([{ "nombre": "A", "apellido1": "B", "necesitaBraille": false, "letraGrande": false }])),
+        ("darDeBajaPaciente", json!([1, "x", "baja"])),
+        ("listarCentros", json!([])),
+        ("guardarCentro", json!([{ "nombre": "C" }])),
+        ("listarContactos", json!([1])),
+        ("guardarContacto", json!([{ "pacienteId": 1, "tipo": "otro", "nombre": "X", "autorizadoRecoger": false }])),
+        ("listarSalud", json!([1])),
+        ("guardarSalud", json!([{ "pacienteId": 1, "tipo": "otro", "descripcion": "x", "vigente": true }])),
+        ("buscarMedicamentos", json!(["a"])),
+        ("obtenerMedicamento", json!(["712729"])),
+        ("guardarMedicamento", json!([{ "cn": "712729", "nombre": "X" }])),
+        ("analizarFichaTecnica", json!(["blanco"])),
+        ("fichasIncompletas", json!([])),
+        ("listarTratamientos", json!([1])),
+        ("guardarTratamiento", json!([{ "pacienteId": 1, "principioActivo": "x", "emblistable": true }])),
+        ("guardarPauta", json!([1, pauta_simple()])),
+        ("finalizarTratamiento", json!([1, "x"])),
+        ("listarEnvases", json!([1])),
+        ("comprobarEntradaEnvase", json!([{ "pacienteId": 1, "cn": "712729", "unidades": 1 }])),
+        ("registrarEnvase", json!([{ "pacienteId": 1, "cn": "712729", "unidades": 1 }])),
+        ("cerrarEnvase", json!([1, "retirado", "x"])),
+        ("importarAlertaCalidad", json!([{ "referencia": "R_1", "cn": "712729" }])),
+    ];
+    assert_eq!(llamadas.len(), 25);
+    for (nombre, args) in llamadas {
+        let e = m.api().llamar(nombre, args).expect_err(nombre);
+        assert_eq!(e.codigo, "SIN_SESION", "{nombre}");
+        assert!(e.mensaje.contains("Inicia sesión"), "{nombre}");
+    }
+    assert_eq!(m.n("SELECT count(*) FROM paciente"), 0);
+    assert_eq!(m.n("SELECT count(*) FROM auditoria"), 0);
+}
+
+#[test]
+fn los_dto_no_sacan_contrasenas_ni_pin_hash_clave_en_ningun_caso() {
+    let m = farma();
+    let p = crear_paciente(&m, json!({}));
+    let todo = json!([
+        bien(m.api().llamar("obtenerPaciente", json!([id(&p)]))),
+        bien(m.api().llamar("listarPacientes", json!([{ "estado": "todos" }]))),
+        bien(m.api().llamar("panelHoy", json!([])))
+    ])
+    .to_string()
+    .to_lowercase();
+    for prohibido in ["hash_clave", "hashclave", "contrase", "\"pin\""] {
+        assert!(!todo.contains(prohibido), "{prohibido}");
+    }
+}
+
+#[test]
+fn la_cadena_de_auditoria_sigue_siendo_valida_tras_muchas_escrituras() {
+    let m = farma();
+    let p = crear_paciente(&m, json!({}));
+    crear_med(&m, json!({}));
+    let t = bien(m.api().llamar("guardarTratamiento", json!([{ "pacienteId": id(&p), "principioActivo": "metformina", "emblistable": true }])));
+    bien(m.api().llamar("guardarPauta", json!([id(&t), pauta_simple()])));
+    bien(m.api().llamar("registrarEnvase", json!([{ "pacienteId": id(&p), "cn": "712729", "lote": "L1", "caducidad": "2027-12-31", "unidades": 50 }])));
+    let entradas = crate::contexto::leer_auditoria(m.bd()).unwrap();
+    assert!(entradas.len() >= 5);
+    assert!(spd_dominio::auditoria::verificar_cadena(&entradas).ok);
+}
+
+#[test]
+fn contactos_alta_edicion_tipo_y_paciente_validos_y_no_se_edita_el_de_otro_paciente() {
+    let m = farma();
+    let a = crear_paciente(&m, json!({}));
+    let b = crear_paciente(&m, json!({ "nombre": "Luis" }));
+    let g = |v: Value| m.api().llamar("guardarContacto", json!([v]));
+    let c = bien(g(json!({ "pacienteId": id(&a), "tipo": "cuidador", "nombre": "Rosa", "dniNie": "55.555.555-b", "telefono": "600", "autorizadoRecoger": true })));
+    assert_eq!(c["dniNie"], "55555555B");
+    assert_eq!(c["autorizadoRecoger"], true);
+    mal(g(json!({ "pacienteId": id(&a), "tipo": "vecino", "nombre": "X", "autorizadoRecoger": false })), Some("VALIDACION"), Some("Tipo"));
+    mal(g(json!({ "pacienteId": 999, "tipo": "otro", "nombre": "X", "autorizadoRecoger": false })), Some("NO_ENCONTRADO"), None);
+    mal(g(json!({ "pacienteId": id(&a), "tipo": "otro", "nombre": "", "autorizadoRecoger": false })), Some("VALIDACION"), None);
+    mal(g(json!({ "pacienteId": id(&a), "tipo": "otro", "nombre": "X", "email": "no", "autorizadoRecoger": false })), Some("VALIDACION"), Some("correo"));
+    mal(g(json!({ "id": id(&c), "pacienteId": id(&b), "tipo": "cuidador", "nombre": "Rosa", "autorizadoRecoger": false })), Some("VALIDACION"), Some("otro paciente"));
+    let c2 = bien(g(json!({ "id": id(&c), "pacienteId": id(&a), "tipo": "familiar", "nombre": "Rosa M.", "autorizadoRecoger": false })));
+    assert_eq!(c2["tipo"], "familiar");
+    let n = |pid: i64| bien(m.api().llamar("listarContactos", json!([pid]))).as_array().unwrap().len();
+    assert_eq!(n(id(&a)), 1);
+    assert_eq!(n(id(&b)), 0);
+    m.bd().run("UPDATE contacto SET baja_en = '2026-11-01' WHERE id = ?", [id(&c)]).unwrap();
+    assert_eq!(n(id(&a)), 0);
+}
+
+#[test]
+fn datos_de_salud_alta_con_quien_y_cuando_validacion_edicion_y_la_lectura_queda_auditada() {
+    let m = montar(Some(Rol::Tecnico));
+    let a = crear_paciente(&m, json!({}));
+    let g = |v: Value| m.api().llamar("guardarSalud", json!([v]));
+    let s = bien(g(json!({ "pacienteId": id(&a), "tipo": "peso", "descripcion": "Peso", "valor": "68 kg", "fecha": "2026-10-30", "vigente": true })));
+    assert_eq!(m.texto(&format!("SELECT registrado_en FROM salud_dato WHERE id = {}", id(&s))).as_deref(), Some("2026-11-02T09:00:00Z"));
+    assert_eq!(m.n(&format!("SELECT registrado_por FROM salud_dato WHERE id = {}", id(&s))), m.t.id_de(Rol::Tecnico));
+    mal(g(json!({ "pacienteId": id(&a), "tipo": "raro", "descripcion": "x", "vigente": true })), Some("VALIDACION"), Some("Tipo"));
+    mal(g(json!({ "pacienteId": id(&a), "tipo": "otro", "descripcion": " ", "vigente": true })), Some("VALIDACION"), None);
+    mal(g(json!({ "pacienteId": id(&a), "tipo": "otro", "descripcion": "x", "fecha": "30/10/2026", "vigente": true })), Some("VALIDACION"), Some("fecha"));
+    let s2 = bien(g(json!({ "id": id(&s), "pacienteId": id(&a), "tipo": "peso", "descripcion": "Peso", "valor": "66 kg", "vigente": false })));
+    assert_eq!(s2["vigente"], false);
+    assert_eq!(bien(m.api().llamar("listarSalud", json!([id(&a)]))).as_array().unwrap().len(), 1);
+    assert_eq!(m.n("SELECT count(*) FROM auditoria WHERE accion = 'ver' AND entidad = 'salud_dato'"), 1);
+    mal(g(json!({ "id": 999, "pacienteId": id(&a), "tipo": "otro", "descripcion": "x", "vigente": true })), Some("NO_ENCONTRADO"), None);
+}
+
+#[test]
+fn analizar_ficha_tecnica_propone_descripcion_y_aptitud_sin_guardar_nada() {
+    let m = farma();
+    let r = bien(m.api().llamar("analizarFichaTecnica", json!(["Comprimidos redondos, blancos, ranurados", "Metformina Cinfa 850 mg", "COMPRIMIDO"])));
+    assert_eq!(r["descripcion"]["colores"], json!(["blanco"]));
+    assert_eq!(r["descripcion"]["forma"], "redondo");
+    assert_eq!(r["descripcion"]["ranuraDivisible"], "desconocido");
+    assert_eq!(r["aptitud"]["decidePor"], "motor");
+    let e = bien(m.api().llamar("analizarFichaTecnica", json!(["", "Algo", "COMPRIMIDO EFERVESCENTE"])));
+    assert!(e["descripcion"]["avisos"].as_array().unwrap().iter().any(|x| x.as_str().unwrap().contains("sin descripción")));
+    assert_eq!(e["aptitud"]["estado"], "no_apto");
+    // Un número en vez de texto: lo rechaza el tipo (ARGUMENTOS).
+    mal(m.api().llamar("analizarFichaTecnica", json!([123])), Some(COD_ARGUMENTOS), None);
+    assert_eq!(m.n("SELECT count(*) FROM medicamento"), 0);
+}
