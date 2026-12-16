@@ -101,6 +101,8 @@ impl ClienteReqwest {
     /// Construye el cliente. `Err` si este equipo no puede hacer peticiones HTTPS (sin proveedor TLS…).
     pub fn new() -> Result<Self, String> {
         // rustls necesita un proveedor criptográfico; si ya hay uno instalado, `install_default` falla y da igual.
+        // `ring` (no aws-lc): se compila con el compilador de C de MSVC, sin cmake ni nasm.
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let cliente = reqwest::blocking::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
