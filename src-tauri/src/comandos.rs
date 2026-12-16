@@ -51,3 +51,12 @@ pub async fn invocar(app: tauri::AppHandle, metodo: Value, args: Option<Value>) 
     });
     tarea.await.unwrap_or_else(|_| error_interno())
 }
+
+/// Actividad del usuario en la ventana (teclado, ratón, toque): reinicia el reloj del bloqueo por inactividad. La
+/// interfaz la manda como mucho una vez por segundo; aquí sólo se anota (no toca la base).
+#[tauri::command]
+pub fn actividad(app: tauri::AppHandle) {
+    if let Some(v) = app.try_state::<std::sync::Arc<crate::inactividad::Inactividad>>() {
+        v.actividad();
+    }
+}

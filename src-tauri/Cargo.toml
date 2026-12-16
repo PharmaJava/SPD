@@ -31,6 +31,25 @@ serde_json = { version = "1", features = ["preserve_order"] }
 spd-dominio = { path = "dominio" }
 spd-servicios = { path = "servicios" }
 chrono = { version = "0.4", default-features = false, features = ["std", "clock", "serde"] }
+# Nombres de PDF seguros (`\p{L}`/`\p{N}` como el TS).
+regex = "1"
+# Diálogos de guardar y de carpeta, SÓLO desde Rust (ningún permiso del plugin en la capacidad).
+tauri-plugin-dialog = "2"
+# Portapapeles del sistema desde Rust (lo que hacía `clipboard.writeText`).
+arboard = { version = "3", default-features = false }
+# Enlaces de la lista blanca en el navegador del sistema (lo que hacía `shell.openExternal`).
+open = "5"
+
+[target.'cfg(windows)'.dependencies]
+# Impresión y PDF con el WebView2 de la ventana oculta, e impresoras con la API de Windows.
+webview2-com = "0.39"
+windows = { version = "0.62", features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Gdi",
+  "Win32_Graphics_Printing",
+  "Win32_System_Memory",
+  "Win32_UI_Controls_Dialogs",
+] }
 
 [dev-dependencies]
 # `contexto_pruebas` para las pruebas de los grupos.
