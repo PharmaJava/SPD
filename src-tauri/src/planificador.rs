@@ -29,7 +29,11 @@ pub struct Planificador {
 
 impl Planificador {
     pub fn new(ahora: u64, primera_ms: u64, cada_ms: u64) -> Self {
-        Planificador { ultimo_dia: None, proximo: Some(ahora + primera_ms), cada_ms }
+        Planificador {
+            ultimo_dia: None,
+            proximo: Some(ahora + primera_ms),
+            cada_ms,
+        }
     }
 
     /// Cuándo toca el próximo turno (None si está parado).
@@ -57,7 +61,11 @@ impl Planificador {
             match std::panic::catch_unwind(std::panic::AssertUnwindSafe(ejecutar)) {
                 Ok(Ok(_)) => self.ultimo_dia = Some(hoy),
                 Ok(Err(e)) if e.codigo == "SIN_CARPETA_COPIAS" => {}
-                Ok(Err(e)) => al_fallar(if e.codigo.is_empty() { "COPIA" } else { &e.codigo }),
+                Ok(Err(e)) => al_fallar(if e.codigo.is_empty() {
+                    "COPIA"
+                } else {
+                    &e.codigo
+                }),
                 Err(_) => al_fallar("COPIA"),
             }
         }
@@ -68,7 +76,9 @@ impl Planificador {
 }
 
 fn ahora_ms() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
 }
 
 /// Lanza el hilo de las copias automáticas.
@@ -83,7 +93,9 @@ pub fn arrancar<T>(ejecutar: impl Fn() -> ResultadoSpd<T> + Send + 'static) {
                     std::thread::sleep(Duration::from_millis(proximo - ahora));
                     continue;
                 }
-                p.turno(ahora_ms(), &ejecutar, |m| eprintln!("copia automática: {m}"));
+                p.turno(ahora_ms(), &ejecutar, |m| {
+                    eprintln!("copia automática: {m}")
+                });
             }
         })
         .expect("no se pudo lanzar el planificador de copias");

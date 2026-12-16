@@ -109,7 +109,10 @@ fn nombre_de_fichero_sin_rutas_ni_trucos_con_extension_unica() {
     assert_eq!(n(json!("....")), "documento.pdf");
     assert!(largo_js(&n(json!("a".repeat(500)))) <= 104);
     let raro = n(json!("a<b>:\"c|d?*\u{0000}"));
-    assert!(!raro.chars().any(|c| "<>:\"|?*\u{0000}".contains(c)), "{raro}");
+    assert!(
+        !raro.chars().any(|c| "<>:\"|?*\u{0000}".contains(c)),
+        "{raro}"
+    );
 }
 
 #[test]

@@ -15,9 +15,8 @@ use serde_json::{json, Value};
 use spd_servicios::contrato::{fallo, ok};
 
 use super::logica::{
-    argumentos_pdf, argumentos_print, impresora_instalada, motivo_html_invalido,
-    nombre_fichero_seguro, normalizar_opciones, recortar_js, largo_js, ArgumentosImpresion,
-    ArgumentosPdf,
+    argumentos_pdf, argumentos_print, impresora_instalada, largo_js, motivo_html_invalido,
+    nombre_fichero_seguro, normalizar_opciones, recortar_js, ArgumentosImpresion, ArgumentosPdf,
 };
 
 pub const TIEMPO_IMPRESION: Duration = Duration::from_secs(60);
@@ -46,7 +45,11 @@ pub struct ResultadoImpresion {
 pub trait VentanaImpresion {
     /// Carga el fichero; `Err(TEXTO_TIEMPO_CARGA)` si pasa `tope`.
     fn cargar_archivo(&mut self, ruta: &Path, tope: Duration) -> Result<(), String>;
-    fn imprimir(&mut self, a: &ArgumentosImpresion, tope: Duration) -> Result<ResultadoImpresion, String>;
+    fn imprimir(
+        &mut self,
+        a: &ArgumentosImpresion,
+        tope: Duration,
+    ) -> Result<ResultadoImpresion, String>;
     fn a_pdf(&mut self, a: &ArgumentosPdf, tope: Duration) -> Result<Vec<u8>, String>;
     fn destruir(&mut self);
 }
@@ -56,7 +59,11 @@ pub trait Escritorio: Send + Sync {
     fn crear_ventana_impresion(&self) -> Result<Box<dyn VentanaImpresion + '_>, String>;
     fn impresoras(&self) -> Result<Vec<Impresora>, String>;
     /// Diálogo de guardar. `Ok(None)` = cancelado.
-    fn mostrar_guardar(&self, titulo: &str, ruta_sugerida: &Path) -> Result<Option<PathBuf>, String>;
+    fn mostrar_guardar(
+        &self,
+        titulo: &str,
+        ruta_sugerida: &Path,
+    ) -> Result<Option<PathBuf>, String>;
     /// Diálogo de carpeta. `Ok(None)` = cancelado.
     fn mostrar_carpeta(&self, titulo: &str) -> Result<Option<PathBuf>, String>;
     fn carpeta_documentos(&self) -> PathBuf;
@@ -108,7 +115,12 @@ pub fn listar_impresoras(d: &dyn Escritorio) -> Value {
     }
 }
 
-pub fn imprimir_html(d: &dyn Escritorio, desbloqueado: bool, html: Option<&Value>, opciones: Option<&Value>) -> Value {
+pub fn imprimir_html(
+    d: &dyn Escritorio,
+    desbloqueado: bool,
+    html: Option<&Value>,
+    opciones: Option<&Value>,
+) -> Value {
     if !desbloqueado {
         return fallo(MENSAJE_BLOQUEADO, Some("BLOQUEADO"));
     }
@@ -165,7 +177,9 @@ pub fn exportar_pdf(
     };
     let html = html.and_then(Value::as_str).unwrap_or_default();
     let r = (|| -> Result<Option<PathBuf>, String> {
-        let sugerida = d.carpeta_documentos().join(nombre_fichero_seguro(nombre_sugerido, "pdf"));
+        let sugerida = d
+            .carpeta_documentos()
+            .join(nombre_fichero_seguro(nombre_sugerido, "pdf"));
         let Some(sel) = d.mostrar_guardar("Guardar como PDF", &sugerida)? else {
             return Ok(None);
         };

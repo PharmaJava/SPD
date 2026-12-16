@@ -91,7 +91,10 @@ pub fn normalizar_opciones(o: Option<&Value>) -> Result<OpcionesImpresion, Strin
         return Err("Hay que indicar el ancho y el alto del papel, o ninguno.".into());
     }
     if hay_ancho {
-        match (medida_valida(r.get("anchoMm")), medida_valida(r.get("altoMm"))) {
+        match (
+            medida_valida(r.get("anchoMm")),
+            medida_valida(r.get("altoMm")),
+        ) {
             (Some(a), Some(h)) => {
                 salida.ancho_mm = Some(a);
                 salida.alto_mm = Some(h);
@@ -209,7 +212,10 @@ pub fn nombre_fichero_seguro(sugerido: Option<&Value>, extension: &str) -> Strin
     let n = recortar_js(trim_js(&n), 100).to_string();
     let fin = format!(".{extension}");
     let corte = n.len().wrapping_sub(fin.len());
-    let n = if n.len() >= fin.len() && n.is_char_boundary(corte) && n[corte..].eq_ignore_ascii_case(&fin) {
+    let n = if n.len() >= fin.len()
+        && n.is_char_boundary(corte)
+        && n[corte..].eq_ignore_ascii_case(&fin)
+    {
         n[..corte].to_string()
     } else {
         n

@@ -16,7 +16,11 @@ struct Reloj {
 impl Reloj {
     fn new(minutos: serde_json::Value) -> Self {
         let ahora = 1_000_000;
-        Reloj { ahora, v: Vigilante::new(&minutos, ahora), bloqueos: 0 }
+        Reloj {
+            ahora,
+            v: Vigilante::new(&minutos, ahora),
+            bloqueos: 0,
+        }
     }
     fn avanzar(&mut self, ms: u64) {
         let fin = self.ahora + ms;
@@ -146,4 +150,23 @@ fn el_hilo_real_bloquea_y_relee_el_plazo() {
     s.actividad();
     std::thread::sleep(Duration::from_millis(100));
     assert!(lecturas.load(Ordering::SeqCst) >= 1);
+}
+
+#[test]
+fn la_interfaz_avisa_de_la_actividad_con_los_eventos_del_preload_y_una_vez_por_segundo() {
+    // El preload de Electron (que no existe en Tauri) lo hacía con estos eventos y este límite; ahora lo hace api.ts.
+    let api = include_str!("../../src/interfaz/api.ts");
+    assert!(api.contains(
+        "EVENTOS_ACTIVIDAD = ['keydown', 'pointerdown', 'pointermove', 'wheel', 'touchstart']"
+    ));
+    assert!(api.contains("INTERVALO_ACTIVIDAD_MS = 1000;"));
+    assert!(
+        api.contains("if (n - ultima < INTERVALO_ACTIVIDAD_MS) return;"),
+        "sin límite, una ráfaga de ratón son cientos de comandos"
+    );
+    assert!(api.contains("limitarActividad(() => { void invoke('actividad')"));
+    assert!(
+        api.contains("listen('spd:estado'")
+            && include_str!("inactividad.rs").contains("\"spd:estado\"")
+    );
 }

@@ -30,7 +30,11 @@ pub struct EstadoEscritorio {
 pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Value> {
     if !matches!(
         metodo,
-        "listarImpresoras" | "imprimirHtml" | "exportarPdf" | "elegirCarpeta" | "copiarAlPortapapeles"
+        "listarImpresoras"
+            | "imprimirHtml"
+            | "exportarPdf"
+            | "elegirCarpeta"
+            | "copiarAlPortapapeles"
     ) {
         return None;
     }

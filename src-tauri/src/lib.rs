@@ -17,7 +17,9 @@ use std::sync::Arc;
 use tauri::{Emitter, Manager};
 
 use crate::estado::EstadoApp;
-use crate::metodos::externa::escritorio::tauri_real::{purgar_temporales_impresion, EscritorioTauri};
+use crate::metodos::externa::escritorio::tauri_real::{
+    purgar_temporales_impresion, EscritorioTauri,
+};
 
 /// `bloqueoMinutos` de los ajustes (None si no se pueden leer: se queda el plazo que había).
 fn plazo_bloqueo(app: &tauri::AppHandle) -> Option<serde_json::Value> {
@@ -46,8 +48,9 @@ pub fn ejecutar() {
             // Impresión: carpeta temporal propia dentro de los datos; se limpian los restos de un cierre a mitad.
             let carpeta_impresion = ruta.join("impresion-tmp");
             purgar_temporales_impresion(&carpeta_impresion);
-            app.state::<EstadoApp>().externa().escritorio.plataforma =
-                Some(Arc::new(EscritorioTauri::new(app.handle().clone(), carpeta_impresion)));
+            app.state::<EstadoApp>().externa().escritorio.plataforma = Some(Arc::new(
+                EscritorioTauri::new(app.handle().clone(), carpeta_impresion),
+            ));
 
             // Ventana principal, creada aquí (no desde la configuración) para engancharle la política de seguridad.
             let conf = app
@@ -82,11 +85,17 @@ pub fn ejecutar() {
             let h3 = app.handle().clone();
             planificador::arrancar(move || match h3.try_state::<EstadoApp>() {
                 Some(e) => metodos::sistema::crear_copia_automatica(&e),
-                None => Err(spd_servicios::error::ErrorSpd::new("El programa aún no ha arrancado.", "COPIA")),
+                None => Err(spd_servicios::error::ErrorSpd::new(
+                    "El programa aún no ha arrancado.",
+                    "COPIA",
+                )),
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![comandos::invocar, comandos::actividad])
+        .invoke_handler(tauri::generate_handler![
+            comandos::invocar,
+            comandos::actividad
+        ])
         .run(tauri::generate_context!())
         .expect("no se pudo arrancar SPD");
 }

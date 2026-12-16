@@ -32,9 +32,13 @@ fn csp_de_la_interfaz_solo_self_sin_scripts_inline_ni_eval_ni_red() {
     assert!(d["img-src"].starts_with("'self' data:"));
     assert_eq!(d["object-src"], "'none'");
     assert_eq!(d["frame-ancestors"], "'none'");
-    // `connect-src`: en Electron 'none'; en Tauri hace falta el canal de IPC (y nada de internet).
+    // `connect-src`: en Electron 'none'; en Tauri hace falta el canal de IPC; 'self' es la propia app (y la recarga
+    // del servidor de desarrollo). Nada de internet.
     for f in d["connect-src"].split_whitespace() {
-        assert!(["ipc:", "http://ipc.localhost"].contains(&f), "connect-src admite {f}");
+        assert!(
+            ["'self'", "ipc:", "http://ipc.localhost"].contains(&f),
+            "connect-src admite {f}"
+        );
     }
     assert!(
         !csp.replace("http://ipc.localhost", "").contains("http"),
@@ -54,7 +58,10 @@ fn csp_de_tauri_frente_a_la_de_electron() {
         .collect();
     distintas.sort();
     assert_eq!(distintas, ["connect-src", "frame-src"]);
-    assert!(!t.contains_key("frame-src"), "frame-src cae en default-src 'self': igual que en Electron");
+    assert!(
+        !t.contains_key("frame-src"),
+        "frame-src cae en default-src 'self': igual que en Electron"
+    );
     assert_eq!(t.keys().filter(|k| !e.contains_key(*k)).count(), 0);
 }
 
@@ -76,7 +83,12 @@ fn el_documento_a_imprimir_lleva_la_csp_delante_y_respeta_el_doctype() {
 #[test]
 fn es_url_interfaz_solo_la_pagina_propia() {
     let base = Url::parse("http://tauri.localhost/").unwrap();
-    for u in ["http://tauri.localhost/", "http://tauri.localhost/#/pacientes/3", "http://tauri.localhost/?x=1", "http://tauri.localhost/index.html"] {
+    for u in [
+        "http://tauri.localhost/",
+        "http://tauri.localhost/#/pacientes/3",
+        "http://tauri.localhost/?x=1",
+        "http://tauri.localhost/index.html",
+    ] {
         assert!(es_url_interfaz(u, &base), "{u}");
     }
     for x in [
@@ -103,8 +115,14 @@ fn es_url_interfaz_solo_la_pagina_propia() {
 #[test]
 fn ventanas_nuevas_se_deniegan_solo_los_enlaces_https_de_la_aemps_y_del_proyecto() {
     let u = "https://cima.aemps.es/cima/pdfs/ft/1/FT_1.pdf";
-    assert_eq!(decidir_apertura(u), DecisionApertura::AbrirEnNavegador(u.into()));
-    assert!(matches!(decidir_apertura("https://conveniodefarmacia.com"), DecisionApertura::AbrirEnNavegador(_)));
+    assert_eq!(
+        decidir_apertura(u),
+        DecisionApertura::AbrirEnNavegador(u.into())
+    );
+    assert!(matches!(
+        decidir_apertura("https://conveniodefarmacia.com"),
+        DecisionApertura::AbrirEnNavegador(_)
+    ));
     assert!(matches!(
         decidir_apertura("https://github.com/PharmaJava/SPD/releases/tag/v1.0.5"),
         DecisionApertura::AbrirEnNavegador(_)
@@ -129,14 +147,27 @@ fn ventanas_nuevas_se_deniegan_solo_los_enlaces_https_de_la_aemps_y_del_proyecto
 
 #[test]
 fn la_ventana_principal_se_crea_endurecida_y_con_las_dimensiones_pedidas() {
-    assert!(LIB.contains("ventana::endurecer("), "lib.rs debe endurecer la ventana principal");
+    assert!(
+        LIB.contains("ventana::endurecer("),
+        "lib.rs debe endurecer la ventana principal"
+    );
     let v: serde_json::Value = serde_json::from_str(CONF).unwrap();
     let w = &v["app"]["windows"][0];
     assert_eq!(w["label"], "principal");
-    assert_eq!(w["create"], false, "la crea lib.rs, con la política de navegación");
+    assert_eq!(
+        w["create"], false,
+        "la crea lib.rs, con la política de navegación"
+    );
     assert_eq!(v["app"]["withGlobalTauri"], false);
     let src = include_str!("ventana.rs");
-    for t in [".on_navigation(", ".on_new_window(", "NewWindowResponse::Deny", "PermissionResponse::Deny", ".on_download(|_, _| false)", ".devtools(cfg!(debug_assertions))"] {
+    for t in [
+        ".on_navigation(",
+        ".on_new_window(",
+        "NewWindowResponse::Deny",
+        "PermissionResponse::Deny",
+        ".on_download(|_, _| false)",
+        ".devtools(cfg!(debug_assertions))",
+    ] {
         assert!(src.contains(t), "{t}");
     }
 }
@@ -152,5 +183,9 @@ fn un_solo_ejemplar_y_la_interfaz_solo_con_invocar_y_actividad() {
         .filter_map(|p| p.as_str())
         .filter(|p| !p.starts_with("core:"))
         .collect();
-    assert_eq!(propios, ["allow-invocar", "allow-actividad"], "ningún plugin expuesto a la interfaz");
+    assert_eq!(
+        propios,
+        ["allow-invocar", "allow-actividad"],
+        "ningún plugin expuesto a la interfaz"
+    );
 }

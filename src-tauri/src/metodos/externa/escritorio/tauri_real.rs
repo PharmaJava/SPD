@@ -13,7 +13,8 @@ use super::externo::{Escritorio, Impresora, VentanaImpresion};
 /// Prefijo de las carpetas temporales de impresión (se purgan al arrancar).
 pub const PREFIJO_TEMPORAL: &str = "spd-impresion-";
 #[cfg(not(windows))]
-const SOLO_WINDOWS: &str = "Imprimir, exportar a PDF y ver las impresoras sólo está disponible en Windows.";
+const SOLO_WINDOWS: &str =
+    "Imprimir, exportar a PDF y ver las impresoras sólo está disponible en Windows.";
 
 pub struct EscritorioTauri {
     app: AppHandle,
@@ -23,7 +24,10 @@ pub struct EscritorioTauri {
 
 impl EscritorioTauri {
     pub fn new(app: AppHandle, carpeta_impresion: PathBuf) -> Self {
-        EscritorioTauri { app, carpeta_impresion }
+        EscritorioTauri {
+            app,
+            carpeta_impresion,
+        }
     }
 
     fn principal(&self) -> Option<tauri::WebviewWindow> {
@@ -36,7 +40,10 @@ pub fn purgar_temporales_impresion(carpeta: &Path) -> usize {
     let mut n = 0;
     if let Ok(l) = std::fs::read_dir(carpeta) {
         for e in l.flatten() {
-            if e.file_name().to_string_lossy().starts_with(PREFIJO_TEMPORAL) {
+            if e.file_name()
+                .to_string_lossy()
+                .starts_with(PREFIJO_TEMPORAL)
+            {
                 let _ = std::fs::remove_dir_all(e.path());
                 n += 1;
             }
@@ -56,7 +63,10 @@ pub fn crear_carpeta_exclusiva(carpeta: &Path) -> Result<PathBuf, String> {
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
     for i in 0..100u32 {
-        let c = carpeta.join(format!("{PREFIJO_TEMPORAL}{}-{semilla:x}-{i}", std::process::id()));
+        let c = carpeta.join(format!(
+            "{PREFIJO_TEMPORAL}{}-{semilla:x}-{i}",
+            std::process::id()
+        ));
         let mut b = std::fs::DirBuilder::new();
         #[cfg(unix)]
         std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
@@ -73,7 +83,9 @@ impl Escritorio for EscritorioTauri {
     fn crear_ventana_impresion(&self) -> Result<Box<dyn VentanaImpresion + '_>, String> {
         #[cfg(windows)]
         {
-            Ok(Box::new(ventana_windows::VentanaWebView2::new(self.app.clone())))
+            Ok(Box::new(ventana_windows::VentanaWebView2::new(
+                self.app.clone(),
+            )))
         }
         #[cfg(not(windows))]
         {
@@ -84,8 +96,14 @@ impl Escritorio for EscritorioTauri {
     fn impresoras(&self) -> Result<Vec<Impresora>, String> {
         #[cfg(windows)]
         {
-            super::win::impresoras()
-                .map(|l| l.into_iter().map(|(nombre, predeterminada)| Impresora { nombre, predeterminada }).collect())
+            super::win::impresoras().map(|l| {
+                l.into_iter()
+                    .map(|(nombre, predeterminada)| Impresora {
+                        nombre,
+                        predeterminada,
+                    })
+                    .collect()
+            })
         }
         #[cfg(not(windows))]
         {
@@ -93,8 +111,17 @@ impl Escritorio for EscritorioTauri {
         }
     }
 
-    fn mostrar_guardar(&self, titulo: &str, ruta_sugerida: &Path) -> Result<Option<PathBuf>, String> {
-        let mut d = self.app.dialog().file().set_title(titulo).add_filter("PDF", &["pdf"]);
+    fn mostrar_guardar(
+        &self,
+        titulo: &str,
+        ruta_sugerida: &Path,
+    ) -> Result<Option<PathBuf>, String> {
+        let mut d = self
+            .app
+            .dialog()
+            .file()
+            .set_title(titulo)
+            .add_filter("PDF", &["pdf"]);
         if let Some(dir) = ruta_sugerida.parent() {
             d = d.set_directory(dir);
         }
@@ -104,15 +131,24 @@ impl Escritorio for EscritorioTauri {
         if let Some(v) = self.principal() {
             d = d.set_parent(&v);
         }
-        d.blocking_save_file().map(|p| p.into_path().map_err(texto)).transpose()
+        d.blocking_save_file()
+            .map(|p| p.into_path().map_err(texto))
+            .transpose()
     }
 
     fn mostrar_carpeta(&self, titulo: &str) -> Result<Option<PathBuf>, String> {
-        let mut d = self.app.dialog().file().set_title(titulo).set_can_create_directories(true);
+        let mut d = self
+            .app
+            .dialog()
+            .file()
+            .set_title(titulo)
+            .set_can_create_directories(true);
         if let Some(v) = self.principal() {
             d = d.set_parent(&v);
         }
-        d.blocking_pick_folder().map(|p| p.into_path().map_err(texto)).transpose()
+        d.blocking_pick_folder()
+            .map(|p| p.into_path().map_err(texto))
+            .transpose()
     }
 
     fn carpeta_documentos(&self) -> PathBuf {
@@ -143,8 +179,13 @@ impl Escritorio for EscritorioTauri {
 
 /// Espera la respuesta de una operación de WebView2 (llega por un canal desde el hilo de la interfaz).
 #[cfg(windows)]
-fn esperar<T>(rx: &std::sync::mpsc::Receiver<Result<T, String>>, tope: Duration, texto_tiempo: &str) -> Result<T, String> {
-    rx.recv_timeout(tope).map_err(|_| texto_tiempo.to_string())?
+fn esperar<T>(
+    rx: &std::sync::mpsc::Receiver<Result<T, String>>,
+    tope: Duration,
+    texto_tiempo: &str,
+) -> Result<T, String> {
+    rx.recv_timeout(tope)
+        .map_err(|_| texto_tiempo.to_string())?
 }
 
 #[cfg(windows)]
@@ -157,7 +198,10 @@ mod ventana_windows {
     use tauri::webview::{NewWindowResponse, PageLoadEvent, PermissionResponse};
     use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
-    use super::super::externo::{ResultadoImpresion, VentanaImpresion, TEXTO_TIEMPO_CARGA, TEXTO_TIEMPO_IMPRESION, TEXTO_TIEMPO_PDF};
+    use super::super::externo::{
+        ResultadoImpresion, VentanaImpresion, TEXTO_TIEMPO_CARGA, TEXTO_TIEMPO_IMPRESION,
+        TEXTO_TIEMPO_PDF,
+    };
     use super::super::logica::{ArgumentosImpresion, ArgumentosPdf};
     use super::super::win;
     use super::{esperar, texto};
@@ -175,17 +219,24 @@ mod ventana_windows {
 
     impl VentanaWebView2 {
         pub fn new(app: AppHandle) -> Self {
-            VentanaWebView2 { app, ventana: None, carpeta: None }
+            VentanaWebView2 {
+                app,
+                ventana: None,
+                carpeta: None,
+            }
         }
 
         fn ventana(&self) -> Result<&WebviewWindow, String> {
-            self.ventana.as_ref().ok_or_else(|| "El documento no está cargado.".to_string())
+            self.ventana
+                .as_ref()
+                .ok_or_else(|| "El documento no está cargado.".to_string())
         }
     }
 
     impl VentanaImpresion for VentanaWebView2 {
         fn cargar_archivo(&mut self, ruta: &Path, tope: Duration) -> Result<(), String> {
-            let url = Url::from_file_path(ruta).map_err(|_| "Ruta del documento no válida.".to_string())?;
+            let url = Url::from_file_path(ruta)
+                .map_err(|_| "Ruta del documento no válida.".to_string())?;
             self.carpeta = ruta.parent().map(Path::to_path_buf);
             let (tx, rx) = mpsc::channel::<Result<(), String>>();
             let tx_carga = tx.clone();
@@ -221,15 +272,28 @@ mod ventana_windows {
             super::esperar(&rx, tope, TEXTO_TIEMPO_CARGA)
         }
 
-        fn imprimir(&mut self, a: &ArgumentosImpresion, tope: Duration) -> Result<ResultadoImpresion, String> {
+        fn imprimir(
+            &mut self,
+            a: &ArgumentosImpresion,
+            tope: Duration,
+        ) -> Result<ResultadoImpresion, String> {
             let mut a = a.clone();
             let mut copias = 1;
             if !a.silenciosa {
                 // Diálogo propio del sistema (elige impresora y copias); después se imprime sin otro diálogo y se sabe
                 // cuándo termina, para borrar el temporal.
-                let padre = self.app.get_webview_window("principal").and_then(|w| w.hwnd().ok()).map_or(0, |h| h.0 as isize);
+                let padre = self
+                    .app
+                    .get_webview_window("principal")
+                    .and_then(|w| w.hwnd().ok())
+                    .map_or(0, |h| h.0 as isize);
                 match win::dialogo_impresora(padre, a.impresora.as_deref())? {
-                    None => return Ok(ResultadoImpresion { ok: false, motivo: Some("se canceló".into()) }),
+                    None => {
+                        return Ok(ResultadoImpresion {
+                            ok: false,
+                            motivo: Some("se canceló".into()),
+                        })
+                    }
                     Some((nombre, n)) => {
                         a.impresora = Some(nombre);
                         copias = n;
@@ -240,9 +304,11 @@ mod ventana_windows {
             self.ventana()?
                 .with_webview(move |pw| {
                     let fin = tx.clone();
-                    if let Err(e) = win::imprimir(&pw.controller(), &pw.environment(), &a, copias, move |r| {
-                        let _ = fin.send(r);
-                    }) {
+                    if let Err(e) =
+                        win::imprimir(&pw.controller(), &pw.environment(), &a, copias, move |r| {
+                            let _ = fin.send(r);
+                        })
+                    {
                         let _ = tx.send(Err(e));
                     }
                 })
@@ -251,7 +317,10 @@ mod ventana_windows {
         }
 
         fn a_pdf(&mut self, a: &ArgumentosPdf, tope: Duration) -> Result<Vec<u8>, String> {
-            let carpeta = self.carpeta.clone().ok_or_else(|| "El documento no está cargado.".to_string())?;
+            let carpeta = self
+                .carpeta
+                .clone()
+                .ok_or_else(|| "El documento no está cargado.".to_string())?;
             let salida = carpeta.join("documento.pdf");
             let (tx, rx) = mpsc::channel();
             let a = a.clone();
@@ -259,9 +328,15 @@ mod ventana_windows {
             self.ventana()?
                 .with_webview(move |pw| {
                     let fin = tx.clone();
-                    if let Err(e) = win::a_pdf(&pw.controller(), &pw.environment(), &a, &destino, move |r| {
-                        let _ = fin.send(r);
-                    }) {
+                    if let Err(e) = win::a_pdf(
+                        &pw.controller(),
+                        &pw.environment(),
+                        &a,
+                        &destino,
+                        move |r| {
+                            let _ = fin.send(r);
+                        },
+                    ) {
                         let _ = tx.send(Err(e));
                     }
                 })

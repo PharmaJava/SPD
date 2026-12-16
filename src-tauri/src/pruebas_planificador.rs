@@ -8,7 +8,12 @@ use super::*;
 
 const HORA: u64 = 3_600_000;
 
-fn avanzar(p: &mut Planificador, ahora: &mut u64, ms: u64, mut f: impl FnMut(&mut Planificador, u64)) {
+fn avanzar(
+    p: &mut Planificador,
+    ahora: &mut u64,
+    ms: u64,
+    mut f: impl FnMut(&mut Planificador, u64),
+) {
     let fin = *ahora + ms;
     while let Some(t) = p.proximo().filter(|t| *t <= fin) {
         *ahora = t;
@@ -83,7 +88,14 @@ fn al_cambiar_de_dia_utc_vuelve_a_copiar() {
     let n = Cell::new(0);
     let mut ahora = 0;
     avanzar(&mut p, &mut ahora, 30 * HORA, |p, t| {
-        p.turno(t, || -> ResultadoSpd<()> { n.set(n.get() + 1); Ok(()) }, |_| {})
+        p.turno(
+            t,
+            || -> ResultadoSpd<()> {
+                n.set(n.get() + 1);
+                Ok(())
+            },
+            |_| {},
+        )
     });
     assert_eq!(n.get(), 2);
 }

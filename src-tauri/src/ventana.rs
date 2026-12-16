@@ -82,7 +82,10 @@ fn analizar_https(v: &str) -> Option<Url> {
 pub fn url_aemps(v: &str) -> Option<String> {
     let u = analizar_https(v)?;
     let h = u.host_str()?.to_ascii_lowercase();
-    let ok = h == "aemps.es" || h.ends_with(".aemps.es") || h == "aemps.gob.es" || h.ends_with(".aemps.gob.es");
+    let ok = h == "aemps.es"
+        || h.ends_with(".aemps.es")
+        || h == "aemps.gob.es"
+        || h.ends_with(".aemps.gob.es");
     ok.then(|| u.to_string())
 }
 
@@ -97,7 +100,9 @@ pub fn url_proyecto(v: &str) -> Option<String> {
         return Some(u.to_string());
     }
     let p = u.path().to_ascii_lowercase();
-    if h == "github.com" && (p == "/pharmajava/spd/releases" || p.starts_with("/pharmajava/spd/releases/")) {
+    if h == "github.com"
+        && (p == "/pharmajava/spd/releases" || p.starts_with("/pharmajava/spd/releases/"))
+    {
         return Some(u.to_string());
     }
     None
@@ -119,7 +124,11 @@ pub fn url_base<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Url {
             return u;
         }
     }
-    let base = if cfg!(windows) { "http://tauri.localhost/" } else { "tauri://localhost/" };
+    let base = if cfg!(windows) {
+        "http://tauri.localhost/"
+    } else {
+        "tauri://localhost/"
+    };
     Url::parse(base).expect("URL base válida")
 }
 
@@ -131,15 +140,15 @@ pub fn endurecer<'a, R: tauri::Runtime, M: tauri::Manager<R>>(
     use tauri::webview::{NewWindowResponse, PermissionResponse};
     // Como `will-navigate` de Electron: fuera de la interfaz, se cancela (sin abrir nada).
     b.on_navigation(move |u| es_url_interfaz(u.as_str(), &base))
-    .on_new_window(|u, _| {
-        abrir_si_permitido(u.as_str());
-        NewWindowResponse::Deny
-    })
-    .on_permission_request(|_, _| PermissionResponse::Deny)
-    .on_download(|_, _| false)
-    .devtools(cfg!(debug_assertions))
-    // Ctrl+P (imprimiría la interfaz), F5, Ctrl+F… del navegador: fuera en la versión instalada.
-    .browser_accelerator_keys(cfg!(debug_assertions))
+        .on_new_window(|u, _| {
+            abrir_si_permitido(u.as_str());
+            NewWindowResponse::Deny
+        })
+        .on_permission_request(|_, _| PermissionResponse::Deny)
+        .on_download(|_, _| false)
+        .devtools(cfg!(debug_assertions))
+        // Ctrl+P (imprimiría la interfaz), F5, Ctrl+F… del navegador: fuera en la versión instalada.
+        .browser_accelerator_keys(cfg!(debug_assertions))
 }
 
 #[cfg(test)]

@@ -31,7 +31,9 @@ pub fn minutos_validos_f64(v: f64) -> u32 {
 /// `minutosValidos(unknown)` del TS.
 pub fn minutos_validos(v: &Value) -> u32 {
     match v {
-        Value::Number(n) => n.as_f64().map_or(BLOQUEO_POR_DEFECTO_MIN, minutos_validos_f64),
+        Value::Number(n) => n
+            .as_f64()
+            .map_or(BLOQUEO_POR_DEFECTO_MIN, minutos_validos_f64),
         _ => BLOQUEO_POR_DEFECTO_MIN,
     }
 }
@@ -47,7 +49,12 @@ pub struct Vigilante {
 
 impl Vigilante {
     pub fn new(minutos: &Value, ahora: u64) -> Self {
-        let mut v = Vigilante { minutos: minutos_validos(minutos), vence: None, ultimo: None, parado: false };
+        let mut v = Vigilante {
+            minutos: minutos_validos(minutos),
+            vence: None,
+            ultimo: None,
+            parado: false,
+        };
         v.armar(ahora);
         v
     }
@@ -126,7 +133,9 @@ impl Inactividad {
         let ahora = self.ahora();
         let mut e = crate::estado::tomar(&self.estado);
         e.vigilante.actividad(ahora);
-        if e.ultimo_ajuste.is_none_or(|u| ahora.saturating_sub(u) > RELEER_AJUSTES_MS) {
+        if e.ultimo_ajuste
+            .is_none_or(|u| ahora.saturating_sub(u) > RELEER_AJUSTES_MS)
+        {
             e.ultimo_ajuste = Some(ahora);
             e.releer_ajustes = true;
         }

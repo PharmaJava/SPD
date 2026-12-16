@@ -6,21 +6,25 @@
 use std::path::Path;
 
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    ICoreWebView2Controller, ICoreWebView2Environment, ICoreWebView2Environment6, ICoreWebView2PrintSettings,
-    ICoreWebView2PrintSettings2, ICoreWebView2Settings3, ICoreWebView2_16, ICoreWebView2_7,
-    COREWEBVIEW2_PRINT_STATUS, COREWEBVIEW2_PRINT_STATUS_PRINTER_UNAVAILABLE, COREWEBVIEW2_PRINT_STATUS_SUCCEEDED,
+    ICoreWebView2Controller, ICoreWebView2Environment, ICoreWebView2Environment6,
+    ICoreWebView2PrintSettings, ICoreWebView2PrintSettings2, ICoreWebView2Settings3,
+    ICoreWebView2_16, ICoreWebView2_7, COREWEBVIEW2_PRINT_STATUS,
+    COREWEBVIEW2_PRINT_STATUS_PRINTER_UNAVAILABLE, COREWEBVIEW2_PRINT_STATUS_SUCCEEDED,
 };
 use webview2_com::{PrintCompletedHandler, PrintToPdfCompletedHandler};
 use windows::core::{Interface, BOOL, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{GlobalFree, HGLOBAL, HWND};
 use windows::Win32::Graphics::Gdi::DEVMODEW;
 use windows::Win32::Graphics::Printing::{
-    EnumPrintersW, GetDefaultPrinterW, PRINTER_ENUM_CONNECTIONS, PRINTER_ENUM_LOCAL, PRINTER_INFO_4W,
+    EnumPrintersW, GetDefaultPrinterW, PRINTER_ENUM_CONNECTIONS, PRINTER_ENUM_LOCAL,
+    PRINTER_INFO_4W,
 };
-use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE, GMEM_ZEROINIT};
+use windows::Win32::System::Memory::{
+    GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE, GMEM_ZEROINIT,
+};
 use windows::Win32::UI::Controls::Dialogs::{
-    CommDlgExtendedError, PrintDlgW, DEVNAMES, PD_NOPAGENUMS, PD_NOSELECTION, PD_USEDEVMODECOPIESANDCOLLATE,
-    PRINTDLGW,
+    CommDlgExtendedError, PrintDlgW, DEVNAMES, PD_NOPAGENUMS, PD_NOSELECTION,
+    PD_USEDEVMODECOPIESANDCOLLATE, PRINTDLGW,
 };
 
 use super::externo::ResultadoImpresion;
@@ -52,7 +56,14 @@ pub fn impresoras() -> Result<Vec<(String, bool)>, String> {
     let banderas = PRINTER_ENUM_LOCAL | PRINTER_ENUM_CONNECTIONS;
     let (mut necesario, mut cuantas) = (0u32, 0u32);
     unsafe {
-        let _ = EnumPrintersW(banderas, PCWSTR::null(), 4, None, &mut necesario, &mut cuantas);
+        let _ = EnumPrintersW(
+            banderas,
+            PCWSTR::null(),
+            4,
+            None,
+            &mut necesario,
+            &mut cuantas,
+        );
     }
     if necesario == 0 {
         return Ok(Vec::new());
@@ -60,9 +71,20 @@ pub fn impresoras() -> Result<Vec<(String, bool)>, String> {
     // Alineado como PRINTER_INFO_4W.
     let mut b = vec![0u64; (necesario as usize).div_ceil(8)];
     let bytes = unsafe { std::slice::from_raw_parts_mut(b.as_mut_ptr().cast::<u8>(), b.len() * 8) };
-    unsafe { EnumPrintersW(banderas, PCWSTR::null(), 4, Some(bytes), &mut necesario, &mut cuantas) }
-        .map_err(texto)?;
-    let info = unsafe { std::slice::from_raw_parts(b.as_ptr().cast::<PRINTER_INFO_4W>(), cuantas as usize) };
+    unsafe {
+        EnumPrintersW(
+            banderas,
+            PCWSTR::null(),
+            4,
+            Some(bytes),
+            &mut necesario,
+            &mut cuantas,
+        )
+    }
+    .map_err(texto)?;
+    let info = unsafe {
+        std::slice::from_raw_parts(b.as_ptr().cast::<PRINTER_INFO_4W>(), cuantas as usize)
+    };
     Ok(info
         .iter()
         .map(|i| {
@@ -96,7 +118,10 @@ fn devnames(nombre: &str) -> Option<HGLOBAL> {
 }
 
 /// Diálogo de impresión del sistema. `Ok(None)` = cancelado; si no, impresora elegida y copias.
-pub fn dialogo_impresora(padre: isize, preseleccion: Option<&str>) -> Result<Option<(String, i32)>, String> {
+pub fn dialogo_impresora(
+    padre: isize,
+    preseleccion: Option<&str>,
+) -> Result<Option<(String, i32)>, String> {
     let mut pd = PRINTDLGW {
         lStructSize: std::mem::size_of::<PRINTDLGW>() as u32,
         hwndOwner: HWND(padre as *mut _),
@@ -168,11 +193,19 @@ pub fn preparar_y_navegar(controlador: &ICoreWebView2Controller, url: &str) -> R
     }
 }
 
-fn ajustes(entorno: &ICoreWebView2Environment, pagina: Option<Pagina>, fondos: bool, sin_margenes: bool) -> Result<ICoreWebView2PrintSettings, String> {
+fn ajustes(
+    entorno: &ICoreWebView2Environment,
+    pagina: Option<Pagina>,
+    fondos: bool,
+    sin_margenes: bool,
+) -> Result<ICoreWebView2PrintSettings, String> {
     unsafe {
         let s = entorno
             .cast::<ICoreWebView2Environment6>()
-            .map_err(|_| "esta versión de WebView2 no permite imprimir (hace falta la 6 o posterior)".to_string())?
+            .map_err(|_| {
+                "esta versión de WebView2 no permite imprimir (hace falta la 6 o posterior)"
+                    .to_string()
+            })?
             .CreatePrintSettings()
             .map_err(texto)?;
         if let Some(p) = pagina {
@@ -197,11 +230,20 @@ fn ajustes(entorno: &ICoreWebView2Environment, pagina: Option<Pagina>, fondos: b
 
 fn motivo(estado: COREWEBVIEW2_PRINT_STATUS) -> ResultadoImpresion {
     if estado == COREWEBVIEW2_PRINT_STATUS_SUCCEEDED {
-        ResultadoImpresion { ok: true, motivo: None }
+        ResultadoImpresion {
+            ok: true,
+            motivo: None,
+        }
     } else if estado == COREWEBVIEW2_PRINT_STATUS_PRINTER_UNAVAILABLE {
-        ResultadoImpresion { ok: false, motivo: Some("la impresora no está disponible".into()) }
+        ResultadoImpresion {
+            ok: false,
+            motivo: Some("la impresora no está disponible".into()),
+        }
     } else {
-        ResultadoImpresion { ok: false, motivo: Some("la impresión falló".into()) }
+        ResultadoImpresion {
+            ok: false,
+            motivo: Some("la impresión falló".into()),
+        }
     }
 }
 
@@ -218,11 +260,15 @@ pub fn imprimir(
             .CoreWebView2()
             .map_err(texto)?
             .cast::<ICoreWebView2_16>()
-            .map_err(|_| "esta versión de WebView2 no permite imprimir (hace falta la 16 o posterior)".to_string())?;
+            .map_err(|_| {
+                "esta versión de WebView2 no permite imprimir (hace falta la 16 o posterior)"
+                    .to_string()
+            })?;
         let s = ajustes(entorno, a.pagina, a.fondos, a.sin_margenes)?;
         let s2 = s.cast::<ICoreWebView2PrintSettings2>().map_err(texto)?;
         if let Some(n) = &a.impresora {
-            s2.SetPrinterName(&HSTRING::from(n.as_str())).map_err(texto)?;
+            s2.SetPrinterName(&HSTRING::from(n.as_str()))
+                .map_err(texto)?;
         }
         s2.SetCopies(copias.max(1)).map_err(texto)?;
         let manejador = PrintCompletedHandler::create(Box::new(move |hr, estado| {
@@ -246,10 +292,19 @@ pub fn a_pdf(
             .CoreWebView2()
             .map_err(texto)?
             .cast::<ICoreWebView2_7>()
-            .map_err(|_| "esta versión de WebView2 no permite generar PDF (hace falta la 7 o posterior)".to_string())?;
+            .map_err(|_| {
+                "esta versión de WebView2 no permite generar PDF (hace falta la 7 o posterior)"
+                    .to_string()
+            })?;
         let s = ajustes(entorno, Some(a.pagina), a.fondos, a.sin_margenes)?;
         let manejador = PrintToPdfCompletedHandler::create(Box::new(move |hr, hecho: bool| {
-            fin(hr.map_err(texto).and_then(|()| if hecho { Ok(()) } else { Err("no se generó el PDF".into()) }));
+            fin(hr.map_err(texto).and_then(|()| {
+                if hecho {
+                    Ok(())
+                } else {
+                    Err("no se generó el PDF".into())
+                }
+            }));
             Ok(())
         }));
         let ruta = HSTRING::from(ruta.as_os_str());
