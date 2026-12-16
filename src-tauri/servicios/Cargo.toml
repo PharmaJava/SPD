@@ -25,6 +25,16 @@ getrandom = "0.2"
 base64 = "0.22"
 hex = "0.4"
 unicode-normalization = "0.1"
+regex = "1"
+# Red (CIMA y actualizador): cliente bloqueante, sin redirecciones automáticas, TLS de rustls con `ring`
+# (sin OpenSSL del sistema ni aws-lc, que en Windows pide cmake/nasm) y verificación de certificados del sistema.
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls-no-provider", "system-proxy"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+# Resolución de URL WHATWG (enlaces de CIMA, redirecciones de GitHub).
+url = "2"
+# QR (nivel M) y DataMatrix: sólo las matrices; el SVG lo escribe `codigos.rs`.
+qrcode = { version = "0.14", default-features = false }
+datamatrix = "0.3"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_Memory"] }
