@@ -197,3 +197,17 @@ Pendientes de seguridad heredados del TS (copiados tal cual; para revisar):
 - **Borrar la última entrada de la auditoría no se detecta** (limitación que ya tenía el TS y que fija una de sus
   pruebas): la cadena no ancla su último hash fuera de sí misma. Se resolverá en `spd-servicios` guardando el
   último hash fuera de la base (junto al estado local) y comprobándolo al abrir.
+
+## Servicios de sistema (26 métodos, integrados)
+
+- PIN con Argon2id (`argon2id$19$m$t$p$sal$hash`, NFKC) en vez de scrypt: misma familia de derivación que la llave; la política (5 fallos → 30 s, limitador que sobrevive al bloqueo, comparación en tiempo constante) es la del TS.
+- `verificarAuditoria` compara también con el sello firmado de `spd.estado`: así se detecta borrar o sustituir la última entrada, que en el TS pasaba sin aviso.
+- Copias: un solo fichero `spd-AAAAMMDD-HHMMSS.datos` (cabecera `SPDCOPIA` + llaves de entonces + base cifrada) y su ficha `.json` sin datos de pacientes; se abre con la contraseña o la clave de recuperación de entonces y se recifra con la actual al restaurar.
+- Antes de restaurar se pasan `PRAGMA cipher_integrity_check` e `integrity_check`: SQLCipher sólo autentica las páginas que lee.
+- Carpeta de copias por defecto `ruta_datos/copias`; `desbloquearConCopia` ya no tiene `.bak` que usar.
+
+Pendiente de revisar (copiado del TS o efecto del port):
+- Sin PIN y sin «pedir usuario al arrancar» entra el usuario predeterminado sin credencial.
+- En modo sin contraseña basta ser titular para restaurar; la confirmación la pide sólo la interfaz.
+- `guardarAjustes` con `lector: null` se acepta (el TS lo rechazaba) y el lector guardado pierde claves desconocidas.
+- Faltan por traducir `endurecimiento.test.ts`, `correcciones-funcionales.test.ts` y unas 9 pruebas de `sistema.test.ts`.

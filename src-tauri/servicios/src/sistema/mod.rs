@@ -11,6 +11,7 @@
 pub mod acceso;
 pub mod ajustes;
 pub mod auditoria;
+pub mod copias;
 pub mod usuarios;
 
 #[cfg(test)]
