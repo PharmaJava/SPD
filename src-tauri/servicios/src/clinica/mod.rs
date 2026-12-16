@@ -6,6 +6,7 @@
 
 pub mod cobertura;
 pub mod comun;
+pub mod envases;
 pub mod medicamentos;
 pub mod pacientes;
 pub mod pautas;

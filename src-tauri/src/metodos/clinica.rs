@@ -7,9 +7,9 @@
 use std::sync::Arc;
 
 use serde_json::Value;
-use spd_servicios::clinica::{medicamentos, pacientes, tratamientos};
+use spd_servicios::clinica::{envases, medicamentos, pacientes, tratamientos};
 use spd_servicios::contrato::{
-    CentroEntrada, CentroNombreTipo, EstadoBajaPaciente, FiltroPacientes, MedicamentoParcial,
+    AlertaCalidadEntrada, CentroEntrada, CentroNombreTipo, EntradaEnvaseParams, EstadoCierreEnvase, EstadoBajaPaciente, FiltroPacientes, MedicamentoParcial,
     NuevoPaciente, PautaDto, TratamientoEntrada,
 };
 
@@ -52,6 +52,14 @@ pub const METODOS: &[&str] = &[
 #[derive(Default)]
 pub struct EstadoGrupo {
     pub listado: Arc<pacientes::EstadoListado>,
+}
+
+/// `finPrevistoPeriodo` que puede traer el objeto de entrada de envase (no está en el contrato; el TS lo lee).
+fn fin_previsto(args: &[Value]) -> Option<String> {
+    args.first()
+        .and_then(|v| v.get("finPrevistoPeriodo"))
+        .and_then(Value::as_str)
+        .map(str::to_string)
 }
 
 /// `estado` que trae el objeto de `guardarPaciente` (no está en `NuevoPaciente`, pero el TS lo lee para reactivar).
@@ -159,15 +167,35 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
             con_contexto(estado, |ctx| tratamientos::finalizar_tratamiento(ctx, id, m.as_deref()))
         }),
         // listarEnvases(pacienteId: number, incluirCerrados?: boolean) → EnvaseDto[]
-        "listarEnvases" => no_implementado(),
+        "listarEnvases" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            let c: Option<bool> = arg_opcional(args, 1)?;
+            con_contexto(estado, |ctx| envases::listar_envases(ctx, id, c.unwrap_or(false)))
+        }),
         // comprobarEntradaEnvase(e: EntradaEnvaseParams) → ResultadoEntradaEnvase
-        "comprobarEntradaEnvase" => no_implementado(),
+        "comprobarEntradaEnvase" => responder(|| {
+            let e: EntradaEnvaseParams = arg(args, 0)?;
+            let fin = fin_previsto(args);
+            con_contexto(estado, |ctx| envases::comprobar_entrada_envase(ctx, &e, fin.as_deref()))
+        }),
         // registrarEnvase(e: EntradaEnvaseParams) → ResultadoEntradaEnvase
-        "registrarEnvase" => no_implementado(),
+        "registrarEnvase" => responder(|| {
+            let e: EntradaEnvaseParams = arg(args, 0)?;
+            let fin = fin_previsto(args);
+            con_contexto(estado, |ctx| envases::registrar_envase(ctx, &e, fin.as_deref()))
+        }),
         // cerrarEnvase(id: number, estado: 'devuelto' | 'retirado' | 'desechado', motivo: string) → EnvaseDto
-        "cerrarEnvase" => no_implementado(),
+        "cerrarEnvase" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            let e: EstadoCierreEnvase = arg(args, 1)?;
+            let m: Option<String> = arg_opcional(args, 2)?;
+            con_contexto(estado, |ctx| envases::cerrar_envase(ctx, id, e, m.as_deref()))
+        }),
         // importarAlertaCalidad(a: { referencia: string; cn?: string; lote?: string; fecha?: string; descripcion?: string; url?: string }) → TrazabilidadAlerta
-        "importarAlertaCalidad" => no_implementado(),
+        "importarAlertaCalidad" => responder(|| {
+            let a: AlertaCalidadEntrada = arg(args, 0)?;
+            con_contexto(estado, |ctx| envases::importar_alerta_calidad(ctx, &a))
+        }),
         _ => return None,
     })
 }

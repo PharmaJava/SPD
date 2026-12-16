@@ -8,7 +8,7 @@ use chrono::{DateTime, Utc};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use super::{medicamentos, tratamientos};
+use super::{envases, medicamentos, tratamientos};
 use super::pacientes::{self, EstadoListado};
 use crate::bd::Bd;
 use crate::contexto::{Contexto, DatosAuditoria};
@@ -173,6 +173,23 @@ impl Api<'_> {
                 let m: Option<String> = de(a, 1)?;
                 salida(tratamientos::finalizar_tratamiento(ctx, req(a, 0)?, m.as_deref()))
             }
+            "listarEnvases" => {
+                let c: Option<bool> = de(a, 1)?;
+                salida(envases::listar_envases(ctx, req(a, 0)?, c.unwrap_or(false)))
+            }
+            "comprobarEntradaEnvase" => {
+                let fin = a.first().and_then(|v| v.get("finPrevistoPeriodo")).and_then(Value::as_str);
+                salida(envases::comprobar_entrada_envase(ctx, &req(a, 0)?, fin))
+            }
+            "registrarEnvase" => {
+                let fin = a.first().and_then(|v| v.get("finPrevistoPeriodo")).and_then(Value::as_str);
+                salida(envases::registrar_envase(ctx, &req(a, 0)?, fin))
+            }
+            "cerrarEnvase" => {
+                let m: Option<String> = de(a, 2)?;
+                salida(envases::cerrar_envase(ctx, req(a, 0)?, req(a, 1)?, m.as_deref()))
+            }
+            "importarAlertaCalidad" => salida(envases::importar_alerta_calidad(ctx, &req(a, 0)?)),
             otro => Err(ErrorSpd::new(format!("método no portado: {otro}"), "NO_IMPLEMENTADO")),
         }
     }
