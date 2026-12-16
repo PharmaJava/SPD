@@ -1202,3 +1202,24 @@ fn validar_con_opciones_vacias_es_igual_que_sin_opciones() {
     ));
     assert_eq!(json(&v)["estado"], "validado");
 }
+
+#[test]
+fn entrega_sin_validar_la_frena_la_primera_barrera_y_no_deja_nada() {
+    // Prueba añadida: el `UPDATE … WHERE estado = 'validado'` es una segunda barrera con el mismo código; sin esta
+    // prueba, quitar la comprobación de estado no hacía fallar ninguna.
+    let t = montar_f();
+    let p = preparada(&t);
+    let e = ko(ciclo::registrar_entrega(
+        &t,
+        p.id as f64,
+        Some(&entrega("Ana", None, None)),
+    ));
+    assert_eq!(e.codigo, "ESTADO");
+    assert!(
+        e.mensaje
+            .contains("Sólo se entrega una preparación validada (está «preparado»)"),
+        "{}",
+        e.mensaje
+    );
+    assert_eq!(cuenta(&t, "entrega"), 0);
+}
