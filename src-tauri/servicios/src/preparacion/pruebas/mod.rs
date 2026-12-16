@@ -3,6 +3,7 @@
 //! Los datos clínicos se insertan con SQL directo (como en el TS): no dependen de los demás servicios.
 
 mod p_ciclo;
+mod p_vistas;
 
 use chrono::{DateTime, Utc};
 use rusqlite::params;
@@ -14,6 +15,7 @@ use crate::error::{ErrorSpd, ResultadoSpd};
 
 use super::ciclo;
 use super::documentos;
+use super::vistas;
 
 pub const DESDE: &str = "2026-11-03"; // martes; hoy = 2026-11-02 (reloj de pruebas)
 

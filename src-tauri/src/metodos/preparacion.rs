@@ -8,7 +8,8 @@ use serde_json::Value;
 use spd_servicios::contrato::{
     CrearPreparacionParams, EntregaEntrada, EvaluarPreparacionParams, FiltroPreparaciones, OpcionesValidacion,
 };
-use spd_servicios::preparacion::ciclo;
+use spd_servicios::contrato::TamanoMm;
+use spd_servicios::preparacion::{ciclo, vistas};
 
 use super::{arg, arg_opcional, con_contexto, no_implementado, responder};
 use crate::estado::EstadoApp;
@@ -84,9 +85,16 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
             con_contexto(estado, |ctx| ciclo::obtener_preparacion(ctx, id))
         }),
         // vistaEtiqueta(preparacionId: number, tamano?: { anchoMm: number; altoMm: number }) → VistaImprimible
-        "vistaEtiqueta" => no_implementado(),
+        "vistaEtiqueta" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            let tamano: Option<TamanoMm> = arg_opcional(args, 1)?;
+            con_contexto(estado, |ctx| vistas::vista_etiqueta(ctx, id, tamano.as_ref()))
+        }),
         // vistaHojaPaciente(preparacionId: number) → VistaImprimible
-        "vistaHojaPaciente" => no_implementado(),
+        "vistaHojaPaciente" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            con_contexto(estado, |ctx| vistas::vista_hoja_paciente(ctx, id))
+        }),
         // listarPlantillasDocumento() → PlantillaDocumentoDto[]
         "listarPlantillasDocumento" => no_implementado(),
         // vistaDocumento(codigo: string, pacienteId: number, firmante?: { nombre: string; dniNie?: string; calidad: 'paciente' | 'representante_legal' | 'guardador_de_hecho'; contactoId?: number }) → VistaDocumento

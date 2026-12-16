@@ -4,6 +4,7 @@ pub mod util;
 pub mod carga;
 pub mod ciclo;
 pub mod documentos;
+pub mod vistas;
 
 #[cfg(test)]
 mod pruebas;
