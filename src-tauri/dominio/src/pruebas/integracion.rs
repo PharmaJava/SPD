@@ -381,6 +381,8 @@ fn datos_etiqueta(p: &Preparacion, caducidad_spd: &str, tomas: Option<&[TomaEntr
         "prep": { "iniciales": "AB" }, "val": { "iniciales": "CD" },
         "tomas": serde_json::to_value(tomas.unwrap_or(&p.tomas_etiqueta)).unwrap(),
         "aparte": [],
+        // Lo que espera la PAUTA (todas las tomas del periodo), como hace el servicio: así una caja que no llega se ve.
+        "unidadesEsperadas": suma_unidades(p.tomas.iter().flatten().map(|t| t.unidades)),
     })
 }
 
@@ -1159,7 +1161,7 @@ fn d_falta_de_unidades_no_se_puede_marcar_validable_y_se_dice_cuantas_faltan() {
 }
 
 #[test]
-fn d_brecha_con_unidades_que_faltan_la_etiqueta_se_genera_imprimible_con_tomas_que_desaparecen() {
+fn d_con_unidades_que_faltan_la_etiqueta_no_es_imprimible() {
     let meds = vec![con_unidades_13(&escenario_a().metformina, 10.0)];
     let p = preparar(&CfgPrep::nueva(14, &meds));
     assert!(!p.validable);
@@ -1174,13 +1176,19 @@ fn d_brecha_con_unidades_que_faltan_la_etiqueta_se_genera_imprimible_con_tomas_q
         "la etiqueta lleva menos unidades que la pauta"
     );
     let r = render(&plantilla_a4(), &datos_etiqueta(&p, "2026-11-17", None));
-    // HOY imprimible == true aunque falten tomas: etiquetas no conoce lo esperado
-    assert!(r.imprimible);
+    // Cerrada en la migración: en el TS la etiqueta salía imprimible aunque faltaran tomas (no conocía lo esperado).
+    // Ahora recibe lo que espera la pauta y no es imprimible.
+    assert!(!r.imprimible);
+    assert!(
+        r.problemas.iter().any(|x| x.contains("faltan tomas")),
+        "{:?}",
+        r.problemas
+    );
 }
 
 /// `todo` del TS: describe lo que DEBERÍA pasar y hoy falla.
+/// Era un `todo` del TS; cerrado en la migración (la etiqueta recibe lo que espera la pauta).
 #[test]
-#[ignore = "todo (igual que en el TS): renderizar_etiqueta no recibe lo esperado; imprimible no detecta tomas ausentes"]
 fn d_la_etiqueta_deberia_rechazarse_si_lleva_menos_unidades_que_la_pauta() {
     let meds = vec![con_unidades_13(&escenario_a().metformina, 10.0)];
     let p = preparar(&CfgPrep::nueva(14, &meds));

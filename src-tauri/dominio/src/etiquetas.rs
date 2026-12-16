@@ -547,6 +547,30 @@ pub fn ajustar_texto(
 /// Una fila por medicamento y toma. Los lotes múltiples de un mismo
 /// medicamento (misma toma o distinta) son entradas distintas y se listan
 /// TODOS; no se fusionan ni se omite ninguno.
+/// Unidades que lleva la etiqueta: suma de las filas de la tabla de tomas (las unidades no válidas cuentan 0).
+/// Es lo que se compara con las `unidadesEsperadas` de la pauta. Única copia de esta cuenta.
+pub fn unidades_en_tomas(tomas: &[TomaEntrada]) -> f64 {
+    filas_tabla_tomas(tomas)
+        .iter()
+        .map(|f| {
+            if unidades_validas(f.unidades) {
+                f.unidades
+            } else {
+                0.0
+            }
+        })
+        .fold(0.0, |s, u| s + u)
+}
+
+/// `unidades_en_tomas` a partir de los `datos` JSON de una etiqueta (campo `tomas`). `None` si las tomas no
+/// tienen el formato esperado.
+pub fn unidades_en_datos(datos: &Value) -> Option<f64> {
+    match datos.get("tomas") {
+        Some(Value::Array(a)) => tomas_de_valor(a).ok().map(|t| unidades_en_tomas(&t)),
+        _ => Some(0.0),
+    }
+}
+
 pub fn filas_tabla_tomas(tomas: &[TomaEntrada]) -> Vec<FilaTomas> {
     let mut filas = Vec::new();
     for t in tomas {
@@ -1657,16 +1681,7 @@ fn render_fragmento(def: &Plantilla, datos: &Value) -> Result<Fragmento, String>
             }
             Some(esp) => {
                 let tomas = tomas_datos.clone()?;
-                let reales: f64 = filas_tabla_tomas(&tomas)
-                    .iter()
-                    .map(|f| {
-                        if unidades_validas(f.unidades) {
-                            f.unidades
-                        } else {
-                            0.0
-                        }
-                    })
-                    .fold(0.0, |s, u| s + u);
+                let reales = unidades_en_tomas(&tomas);
                 if (reales - esp).abs() > 1e-6 {
                     bloqueado = true;
                     problemas.push(format!(
@@ -1682,6 +1697,16 @@ fn render_fragmento(def: &Plantilla, datos: &Value) -> Result<Fragmento, String>
                 }
             }
         }
+    } else if hay_bloque_tomas {
+        // Añadido en la migración (seguridad del paciente, regla 1: ante la duda, bloquea). En el TS, sin
+        // `unidadesEsperadas` la etiqueta se daba por imprimible sin comprobar que llevara todas las tomas: una
+        // etiqueta a la que le faltaban unidades podía imprimirse. Ahora, si hay bloque de tomas y no llega lo
+        // que espera la pauta, no se puede comprobar y la etiqueta NO es imprimible.
+        bloqueado = true;
+        problemas.push(
+            "no se sabe cuántas unidades espera la pauta: no se puede comprobar que la etiqueta lleve todas las tomas"
+                .into(),
+        );
     }
     for f in &faltan {
         problemas.push(format!("falta el dato «{f}»"));

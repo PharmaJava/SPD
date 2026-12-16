@@ -178,10 +178,19 @@ Pendiente para la capa de sistema: el hash del PIN (en el TS, scrypt) no está p
 | Entradas imposibles (rol o disposición desconocidos, tipos equivocados) se rechazan al deserializar | Las ramas ENTRADA_INVALIDA del TS no se alcanzan; el efecto (rechazo) es el mismo |
 
 Pendientes de seguridad heredados del TS (copiados tal cual; para revisar):
-- **Se puede imprimir una etiqueta a la que le faltan unidades** (una prueba `todo` del propio TS ya lo describía; aquí `#[ignore]`).
+- ~~Se puede imprimir una etiqueta a la que le faltan unidades~~ → **corregido** (ver abajo).
 - Un consentimiento `{completo: true}` sin más campos cuenta como válido.
 - Si no llegan los medicamentos, la descripción física no se comprueba.
 - El bloqueo CAJA_CADUCA_EN_PERIODO no se alcanza nunca (el reparto ya evita esas cajas): es una segunda barrera.
+
+### Corrección: etiqueta a la que le faltan unidades
+
+| Decisión | Motivo |
+|---|---|
+| Si la plantilla tiene bloque de tomas y no llegan las `unidadesEsperadas` de la pauta, la etiqueta **no es imprimible** («no se puede comprobar que la etiqueta lleve todas las tomas») | En el TS, sin ese dato se daba por imprimible sin comprobar nada: una etiqueta con tomas ausentes podía imprimirse. Regla 1: ante la duda, bloquea. El servicio de producción ya lo pasaba; ahora olvidarlo bloquea en vez de dejar pasar |
+| Una sola cuenta de las unidades de la etiqueta: `etiquetas::unidades_en_tomas` (y `unidades_en_datos`) | La usan la comprobación y las pruebas; no hay dos copias |
+| Pruebas: la `todo` del TS («la etiqueta debería rechazarse si lleva menos unidades que la pauta») ya pasa; la prueba `BRECHA` que fijaba lo contrario exige ahora el bloqueo; la «retrocompatible» exige que sin lo esperado no sea imprimible | Comprobado con mutaciones: sin la regla nueva falla 1 prueba; sin la comparación con la pauta fallan 7 |
+| El servicio `vistaEtiqueta` (en Rust) debe pasar siempre `unidadesEsperadas`, como hacía el TS | Si no lo pasa, ahora la etiqueta sale no imprimible y se ve enseguida |
 
 ## Pendiente (no se resuelve en el dominio)
 

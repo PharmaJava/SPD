@@ -51,6 +51,8 @@ fn datos_ok() -> Value {
             { "fecha": "2026-11-01", "momentoNombre": "Desayuno",
               "medicamentos": [{ "nombre": "Metformina 850", "unidades": 1, "lote": "L123", "caducidad": "2027-05" }] },
         ],
+        // Lo que espera la pauta (como lo pasa el servicio): sin esto la etiqueta no es imprimible.
+        "unidadesEsperadas": 1,
     })
 }
 
@@ -448,7 +450,10 @@ fn etiquetas_varios_lotes_del_mismo_medicamento_todos_visibles_ninguno_fusionado
     ]);
     let r = renderizar_etiqueta(
         &plantilla_base(),
-        &con(&datos_ok(), json!({ "tomas": tomas })),
+        &con(
+            &datos_ok(),
+            json!({ "tomas": tomas, "unidadesEsperadas": 4 }),
+        ),
     );
     for l in [
         "LOTE-A", "LOTE-B", "LOTE-C", "2027-01", "2027-02", "2027-03",
