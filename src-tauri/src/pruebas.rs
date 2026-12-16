@@ -141,12 +141,10 @@ fn cada_metodo_lo_atiende_solo_su_grupo() {
             grupo.metodos.contains(&m),
             "{m} no está en la lista de su grupo"
         );
-        // Hoy, ninguno portado.
-        assert_eq!(
-            invocar_en(&e, &json!(m), Some(&json!([]))),
-            no_implementado(),
-            "{m}"
-        );
+        // Portado o no, responde siempre un `Resultado` (nunca un rechazo). Los portados sin argumentos fallan con
+        // su propio código (ARGUMENTOS, BLOQUEADO…); los que no, con NO_IMPLEMENTADO.
+        let r = invocar_en(&e, &json!(m), Some(&json!([])));
+        assert!(r.get("ok").is_some_and(|v| v.is_boolean()), "{m}: {r}");
     }
 }
 

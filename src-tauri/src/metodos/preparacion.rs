@@ -5,8 +5,12 @@
 //! uno, sustituye su `no_implementado()` (ver el ejemplo en `metodos/mod.rs`). Este fichero es sólo de este grupo.
 
 use serde_json::Value;
+use spd_servicios::contrato::{
+    CrearPreparacionParams, EntregaEntrada, EvaluarPreparacionParams, FiltroPreparaciones, OpcionesValidacion,
+};
+use spd_servicios::preparacion::ciclo;
 
-use super::no_implementado;
+use super::{arg, arg_opcional, con_contexto, no_implementado, responder};
 use crate::estado::EstadoApp;
 
 /// Métodos del grupo, en el orden de `src/servicios/metodos.ts`.
@@ -35,24 +39,50 @@ pub struct EstadoGrupo {}
 
 /// Atiende `metodo` si es de este grupo (`None` si no lo es).
 pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Value> {
-    let _ = (estado, args);
     Some(match metodo {
         // evaluarPreparacion(p: EvaluarPreparacionParams) → EvaluacionPreparacion
-        "evaluarPreparacion" => no_implementado(),
+        "evaluarPreparacion" => responder(|| {
+            let p: Option<EvaluarPreparacionParams> = arg_opcional(args, 0)?;
+            con_contexto(estado, |ctx| ciclo::evaluar_preparacion(ctx, p.as_ref()))
+        }),
         // crearPreparacion(p: EvaluarPreparacionParams & { temperatura?: number; humedad?: number; observaciones?: string }) → PreparacionDto
-        "crearPreparacion" => no_implementado(),
+        "crearPreparacion" => responder(|| {
+            let p: Option<CrearPreparacionParams> = arg_opcional(args, 0)?;
+            con_contexto(estado, |ctx| ciclo::crear_preparacion(ctx, p.as_ref()))
+        }),
         // marcarPreparada(id: number) → PreparacionDto
-        "marcarPreparada" => no_implementado(),
+        "marcarPreparada" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            con_contexto(estado, |ctx| ciclo::marcar_preparada(ctx, id))
+        }),
         // validarPreparacion(id: number, opciones?: { confirmarAlergias?: boolean; validadorId?: number }) → PreparacionDto
-        "validarPreparacion" => no_implementado(),
+        "validarPreparacion" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            let o: Option<OpcionesValidacion> = arg_opcional(args, 1)?;
+            con_contexto(estado, |ctx| ciclo::validar_preparacion(ctx, id, o.as_ref()))
+        }),
         // registrarEntrega(id: number, e: { entregadoA: string; contactoId?: number; observaciones?: string }) → PreparacionDto
-        "registrarEntrega" => no_implementado(),
+        "registrarEntrega" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            let e: Option<EntregaEntrada> = arg_opcional(args, 1)?;
+            con_contexto(estado, |ctx| ciclo::registrar_entrega(ctx, id, e.as_ref()))
+        }),
         // anularPreparacion(id: number, motivo: string) → PreparacionDto
-        "anularPreparacion" => no_implementado(),
+        "anularPreparacion" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            let motivo: Option<String> = arg_opcional(args, 1)?;
+            con_contexto(estado, |ctx| ciclo::anular_preparacion(ctx, id, motivo.as_deref().unwrap_or("")))
+        }),
         // listarPreparaciones(filtro?: { pacienteId?: number; estado?: EstadoPreparacion | 'todas' }) → PreparacionDto[]
-        "listarPreparaciones" => no_implementado(),
+        "listarPreparaciones" => responder(|| {
+            let f: Option<FiltroPreparaciones> = arg_opcional(args, 0)?;
+            con_contexto(estado, |ctx| ciclo::listar_preparaciones(ctx, f.as_ref()))
+        }),
         // obtenerPreparacion(id: number) → { preparacion: PreparacionDto; evaluacion: EvaluacionPreparacion }
-        "obtenerPreparacion" => no_implementado(),
+        "obtenerPreparacion" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            con_contexto(estado, |ctx| ciclo::obtener_preparacion(ctx, id))
+        }),
         // vistaEtiqueta(preparacionId: number, tamano?: { anchoMm: number; altoMm: number }) → VistaImprimible
         "vistaEtiqueta" => no_implementado(),
         // vistaHojaPaciente(preparacionId: number) → VistaImprimible
