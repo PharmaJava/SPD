@@ -652,7 +652,24 @@ impl Almacen {
         let tmp = self.ruta(NOMBRE_BD_RESTAURAR);
         borrar_bd(&tmp);
         escribir_atomico(&tmp, &copia.bd)?;
-        let r = self.abrir_copia(&tmp, copia, contrasena_copia);
+        let r = self
+            .abrir_copia(&tmp, copia, contrasena_copia)
+            .and_then(|(bd, k)| {
+                // SQLCipher sólo autentica las páginas que lee: antes de usar la copia se leen TODAS.
+                let mal: Option<String> = bd
+                    .query_row("PRAGMA cipher_integrity_check", [], |f| f.get(0))
+                    .ok();
+                let integra: String = bd
+                    .query_row("PRAGMA integrity_check", [], |f| f.get(0))
+                    .unwrap_or_default();
+                if mal.is_some() || integra != "ok" {
+                    return Err(ErrorSpd::new(
+                        "La copia está dañada o ha sido modificada: no se puede restaurar.",
+                        COD_FICHERO,
+                    ));
+                }
+                Ok((bd, k))
+            });
         match r {
             Ok((bd, clave)) => Ok(Restauracion {
                 clave_distinta: !mismo(&clave, actual),

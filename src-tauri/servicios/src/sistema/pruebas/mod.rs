@@ -3,6 +3,8 @@
 mod bloque1;
 mod bloque2;
 mod bloque3;
+mod bloque4;
+mod bloque5;
 
 use std::path::PathBuf;
 
