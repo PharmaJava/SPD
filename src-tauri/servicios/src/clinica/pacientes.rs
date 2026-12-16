@@ -282,8 +282,11 @@ pub const MS_ENTRE_AUDITORIAS_LISTADO: i64 = 60_000;
 /// por id de usuario). Vive en el estado del grupo clínica.
 #[derive(Debug, Default)]
 pub struct EstadoListado {
-    vistos: Mutex<HashMap<i64, (Option<i64>, Option<i64>)>>,
+    vistos: Mutex<HashMap<i64, UltimasAuditorias>>,
 }
+
+/// Instante (ms) del último listado auditado de cada tipo: (lista, búsqueda).
+type UltimasAuditorias = (Option<i64>, Option<i64>);
 
 fn auditar_listado(
     ctx: &dyn Contexto,

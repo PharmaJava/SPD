@@ -832,7 +832,7 @@ fn la_simulacion_dia_a_dia_coincide_con_dias_de_cobertura_en_una_pauta_diaria() 
     let d = super::super::cobertura::dias_cobertura;
     assert_eq!(
         d(&[ciclo], &envases, "2026-11-02"),
-        d(&[diaria.clone()], &envases, "2026-11-02")
+        d(std::slice::from_ref(&diaria), &envases, "2026-11-02")
     );
     assert!(d(&[diaria], &envases, "2026-11-02").unwrap().unwrap() > 10);
 }
