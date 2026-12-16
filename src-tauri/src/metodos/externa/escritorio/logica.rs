@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 use serde_json::Value;
-use spd_dominio::aptitud_spd::trim_js;
+use spd_dominio::js::trim_js;
 
 /// Tope del HTML a imprimir (bytes UTF-8).
 pub const MAX_HTML_BYTES: usize = 8 * 1024 * 1024;

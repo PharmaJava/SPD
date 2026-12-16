@@ -194,7 +194,7 @@ const VACIO: &str = "El PDF generado está vacío.";
 
 pub fn elegir_carpeta(d: &dyn Escritorio, titulo: Option<&Value>) -> Value {
     let t = match titulo {
-        Some(Value::String(s)) if !spd_dominio::aptitud_spd::trim_js(s).is_empty() => recortar_js(s, 120),
+        Some(Value::String(s)) if !spd_dominio::js::trim_js(s).is_empty() => recortar_js(s, 120),
         _ => "Elegir carpeta",
     };
     match d.mostrar_carpeta(t) {

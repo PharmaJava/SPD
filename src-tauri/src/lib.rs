@@ -1,15 +1,30 @@
-//! SPD — backend en Rust (Tauri 2). La interfaz Svelte sólo habla con el comando `invocar`.
+//! SPD — backend en Rust (Tauri 2). La interfaz Svelte sólo habla con los comandos `invocar` y `actividad`.
 
 pub mod arg;
 pub mod comandos;
 pub mod contexto_app;
 pub mod estado;
+pub mod inactividad;
 pub mod metodos;
+pub mod planificador;
+pub mod ventana;
 
 #[cfg(test)]
 mod pruebas;
 
-use tauri::Manager;
+use std::sync::Arc;
+
+use tauri::{Emitter, Manager};
+
+use crate::estado::EstadoApp;
+use crate::metodos::externa::escritorio::tauri_real::{purgar_temporales_impresion, EscritorioTauri};
+
+/// `bloqueoMinutos` de los ajustes (None si no se pueden leer: se queda el plazo que había).
+fn plazo_bloqueo(app: &tauri::AppHandle) -> Option<serde_json::Value> {
+    let estado = app.try_state::<EstadoApp>()?;
+    let r = metodos::despachar(&estado, "obtenerAjustes", &[])?;
+    (r["ok"] == true).then(|| r["datos"]["bloqueoMinutos"].clone())
+}
 
 /// Arranca la aplicación de escritorio.
 pub fn ejecutar() {
@@ -21,13 +36,57 @@ pub fn ejecutar() {
                 let _ = ventana.set_focus();
             }
         }))
+        // Diálogos de guardar y de carpeta: sólo los usa Rust; la capacidad no concede ningún permiso del plugin.
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let ruta = app.path().app_data_dir()?;
             let version = app.package_info().version.to_string();
-            app.manage(estado::EstadoApp::new(ruta, version));
+            app.manage(EstadoApp::new(ruta.clone(), version));
+
+            // Impresión: carpeta temporal propia dentro de los datos; se limpian los restos de un cierre a mitad.
+            let carpeta_impresion = ruta.join("impresion-tmp");
+            purgar_temporales_impresion(&carpeta_impresion);
+            app.state::<EstadoApp>().externa().escritorio.plataforma =
+                Some(Arc::new(EscritorioTauri::new(app.handle().clone(), carpeta_impresion)));
+
+            // Ventana principal, creada aquí (no desde la configuración) para engancharle la política de seguridad.
+            let conf = app
+                .config()
+                .app
+                .windows
+                .iter()
+                .find(|w| w.label == "principal")
+                .cloned()
+                .ok_or("falta la ventana «principal» en tauri.conf.json")?;
+            ventana::endurecer(
+                tauri::WebviewWindowBuilder::from_config(app.handle(), &conf)?,
+                ventana::url_base(app.handle()),
+            )
+            .build()?;
+
+            // Bloqueo por inactividad: bloquea y avisa a la interfaz (evento `spd:estado`).
+            let (h1, h2) = (app.handle().clone(), app.handle().clone());
+            app.manage(inactividad::arrancar(
+                move || plazo_bloqueo(&h1),
+                move || {
+                    if let Some(e) = h2.try_state::<EstadoApp>() {
+                        if let Err(err) = metodos::sistema::bloquear_por_inactividad(&e) {
+                            eprintln!("bloqueo por inactividad: {}", err.codigo);
+                        }
+                    }
+                    let _ = h2.emit_to("principal", inactividad::EVENTO_ESTADO, ());
+                },
+            ));
+
+            // Copia automática diaria (sólo si hay carpeta de copias configurada).
+            let h3 = app.handle().clone();
+            planificador::arrancar(move || match h3.try_state::<EstadoApp>() {
+                Some(e) => metodos::sistema::crear_copia_automatica(&e),
+                None => Err(spd_servicios::error::ErrorSpd::new("El programa aún no ha arrancado.", "COPIA")),
+            });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![comandos::invocar])
+        .invoke_handler(tauri::generate_handler![comandos::invocar, comandos::actividad])
         .run(tauri::generate_context!())
         .expect("no se pudo arrancar SPD");
 }

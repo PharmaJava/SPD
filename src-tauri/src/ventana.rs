@@ -73,7 +73,7 @@ fn analizar_https(v: &str) -> Option<Url> {
     if largo_js(v) > 600 {
         return None;
     }
-    let u = Url::parse(spd_dominio::aptitud_spd::trim_js(v)).ok()?;
+    let u = Url::parse(spd_dominio::js::trim_js(v)).ok()?;
     (u.scheme() == "https" && u.username().is_empty() && u.password().is_none()).then_some(u)
 }
 
