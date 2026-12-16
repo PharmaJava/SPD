@@ -18,7 +18,7 @@ use chrono::{Datelike, Duration, NaiveDate};
 use serde::{Deserialize, Serialize};
 
 use crate::alertas_calidad::{envases_afectados, AlertaCalidad};
-use crate::gs1::numero_js;
+use crate::js::{iso_fecha_js, numero_js, partes_fecha_ascii};
 use crate::tipos::{Envase, EstadoEnvase, TomaDia};
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -89,22 +89,8 @@ pub struct LineaConsumo {
 /// AAAA-MM-DD con fecha real (el TS lo comprueba con `Date.parse` + ida y vuelta por `toISOString`, que rechaza
 /// «2026-02-31»).
 fn a_fecha(s: &str) -> Option<NaiveDate> {
-    let b = s.as_bytes();
-    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
-        return None;
-    }
-    if !b
-        .iter()
-        .enumerate()
-        .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
-    {
-        return None;
-    }
-    NaiveDate::from_ymd_opt(
-        s[0..4].parse().ok()?,
-        s[5..7].parse().ok()?,
-        s[8..10].parse().ok()?,
-    )
+    let (a, m, d) = partes_fecha_ascii(s)?;
+    NaiveDate::from_ymd_opt(a as i32, m, d)
 }
 
 fn es_fecha(s: &str) -> bool {
@@ -113,16 +99,10 @@ fn es_fecha(s: &str) -> bool {
 
 /// `new Date(…).toISOString().slice(0, 10)`.
 fn iso_js(d: NaiveDate) -> String {
-    let y = d.year();
-    if (0..=9999).contains(&y) {
-        d.format("%Y-%m-%d").to_string()
-    } else {
-        let signo = if y < 0 { '-' } else { '+' };
-        format!("{signo}{:06}-{:02}-{:02}", y.abs(), d.month(), d.day())
-            .chars()
-            .take(10)
-            .collect()
-    }
+    iso_fecha_js(i64::from(d.year()), d.month(), d.day())
+        .chars()
+        .take(10)
+        .collect()
 }
 
 fn sumar_dias(fecha: &str, dias: i64) -> String {

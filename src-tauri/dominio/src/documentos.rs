@@ -26,10 +26,13 @@ use regex::{Captures, Regex};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::auditoria::{numero_js, sha256_hex};
-use crate::documentos_gestion::{colapsar_espacios_js, trim_end_js, trim_js};
+use crate::auditoria::sha256_hex;
 pub use crate::documentos_gestion::{
     texto_gestionado_sin_firma, OrigenDocumento, GESTIONABLES_SIN_FIRMA,
+};
+use crate::js::{
+    colapsar_espacios_js, cortar_utf16, longitud_js, numero_js, trim_end_js, trim_js,
+    CLASE_ESPACIO_JS,
 };
 
 /// Variables que el programa sabe rellenar (docs/09 §9.4). Una plantilla con otra, falla el test.
@@ -85,16 +88,13 @@ pub const TEXTO_OPCIONAL_VACIO: &str = "no indicado";
 /// igual que en el TS (no se imprime «[object Object]»).
 pub type ValorDocumento = Value;
 
-/// Espacio de JS (`\s`) como clase de `regex`.
-const S_JS: &str = r"[\t\n\x0B\x0C\r \x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}]";
-
 fn re_variable() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
     // /\{\{\s*([^{}\s][^{}]*?)\s*\}\}/g
     R.get_or_init(|| {
-        let no_s = S_JS.trim_start_matches('[');
+        let no_s = CLASE_ESPACIO_JS.trim_start_matches('[');
         Regex::new(&format!(
-            r"\{{\{{{S_JS}*([^{{}}{no_s}[^{{}}]*?){S_JS}*\}}\}}"
+            r"\{{\{{{CLASE_ESPACIO_JS}*([^{{}}{no_s}[^{{}}]*?){CLASE_ESPACIO_JS}*\}}\}}"
         ))
         .expect("regex")
     })
@@ -111,7 +111,7 @@ fn re_a_completar() -> &'static Regex {
     // /\[\s*A\s+COMPLETAR[^\]]*\]?/gi — `i` sin `u`: sólo casa las letras ASCII de cada caso.
     R.get_or_init(|| {
         Regex::new(&format!(
-            r"\[{S_JS}*[Aa]{S_JS}+[Cc][Oo][Mm][Pp][Ll][Ee][Tt][Aa][Rr][^\]]*\]?"
+            r"\[{CLASE_ESPACIO_JS}*[Aa]{CLASE_ESPACIO_JS}+[Cc][Oo][Mm][Pp][Ll][Ee][Tt][Aa][Rr][^\]]*\]?"
         ))
         .expect("regex")
     })
@@ -250,17 +250,6 @@ fn neutralizar_llaves(s: &str) -> String {
     out
 }
 
-fn longitud_utf16(s: &str) -> usize {
-    s.encode_utf16().count()
-}
-
-/// `s.slice(0, n)` de JS en unidades UTF-16. Un par sustituto partido (que en JS dejaría un sustituto suelto)
-/// sale como U+FFFD, que es lo que daría al codificarlo a UTF-8.
-fn cortar_utf16(s: &str, n: usize) -> String {
-    let u: Vec<u16> = s.encode_utf16().take(n).collect();
-    String::from_utf16_lossy(&u)
-}
-
 fn limpiar_valor(
     ruta: &str,
     bruto: &str,
@@ -309,7 +298,7 @@ fn limpiar_valor(
     } else {
         LIMITE_VALOR
     };
-    let largo = longitud_utf16(&v);
+    let largo = longitud_js(&v);
     if largo > limite {
         avisos.push(format!(
             "«{ruta}»: el valor tenía {largo} caracteres y se ha recortado a {limite}."
