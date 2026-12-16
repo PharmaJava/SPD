@@ -15,8 +15,9 @@ use serde_json::{json, Value};
 use spd_servicios::contrato::{fallo, ok};
 
 use super::logica::{
-    argumentos_pdf, argumentos_print, impresora_instalada, largo_js, motivo_html_invalido,
-    nombre_fichero_seguro, normalizar_opciones, recortar_js, ArgumentosImpresion, ArgumentosPdf,
+    argumentos_pdf, argumentos_print, documento_con_csp, impresora_instalada, largo_js,
+    motivo_html_invalido, nombre_fichero_seguro, normalizar_opciones, recortar_js,
+    ArgumentosImpresion, ArgumentosPdf,
 };
 
 pub const TIEMPO_IMPRESION: Duration = Duration::from_secs(60);
@@ -84,7 +85,8 @@ fn con_documento<T>(
     let mut ventana: Option<Box<dyn VentanaImpresion + '_>> = None;
     let r = (|| {
         let fichero = carpeta.join("documento.html");
-        d.escribir(&fichero, html.as_bytes())?;
+        // La CSP de impresión va dentro del documento (un `file://` no lleva cabeceras).
+        d.escribir(&fichero, documento_con_csp(html).as_bytes())?;
         let v = ventana.insert(d.crear_ventana_impresion()?);
         v.cargar_archivo(&fichero, TIEMPO_CARGA)?;
         f(v.as_mut())

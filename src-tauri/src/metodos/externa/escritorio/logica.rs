@@ -229,6 +229,26 @@ pub fn impresora_instalada<'a>(nombre: &str, lista: impl IntoIterator<Item = &'a
     lista.into_iter().any(|i| i == nombre)
 }
 
+/// Para la página oculta de impresión: sin scripts, sin red; sólo estilos propios e imágenes incrustadas.
+pub const CSP_IMPRESION: &str =
+    "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:";
+
+/// Documento que se escribe para imprimir: la CSP de impresión como `<meta>` delante de todo (en Electron iba como
+/// cabecera de la sesión de impresión; un `file://` no tiene cabeceras). Si el documento empieza por `<!doctype>`,
+/// la meta va detrás, para no sacar la página del modo estándar.
+pub fn documento_con_csp(html: &str) -> String {
+    let meta = format!("<meta http-equiv=\"Content-Security-Policy\" content=\"{CSP_IMPRESION}\">");
+    let sin_espacio = html.trim_start();
+    let inicio = html.len() - sin_espacio.len();
+    if sin_espacio.len() >= 9 && sin_espacio.as_bytes()[..9].eq_ignore_ascii_case(b"<!doctype") {
+        if let Some(fin) = sin_espacio.find('>') {
+            let corte = inicio + fin + 1;
+            return format!("{}{meta}{}", &html[..corte], &html[corte..]);
+        }
+    }
+    format!("{meta}{html}")
+}
+
 #[cfg(test)]
 #[path = "pruebas_impresion.rs"]
 mod pruebas;

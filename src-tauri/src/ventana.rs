@@ -14,25 +14,7 @@ use tauri::Url;
 /// una prueba compara las dos y fija sus diferencias.
 pub const CSP_INTERFAZ_ELECTRON: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'self'; frame-ancestors 'none'";
 
-/// Para la página oculta de impresión: sin scripts, sin red; sólo estilos propios e imágenes incrustadas.
-pub const CSP_IMPRESION: &str =
-    "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:";
-
-/// Documento que se escribe para imprimir: la CSP de impresión como `<meta>` delante de todo (en Electron iba como
-/// cabecera de la sesión de impresión; un `file://` no tiene cabeceras). Si el documento empieza por `<!doctype>`,
-/// la meta va detrás, para no sacar la página del modo estándar.
-pub fn documento_con_csp(html: &str) -> String {
-    let meta = format!("<meta http-equiv=\"Content-Security-Policy\" content=\"{CSP_IMPRESION}\">");
-    let sin_espacio = html.trim_start();
-    let inicio = html.len() - sin_espacio.len();
-    if sin_espacio.len() >= 9 && sin_espacio.as_bytes()[..9].eq_ignore_ascii_case(b"<!doctype") {
-        if let Some(fin) = sin_espacio.find('>') {
-            let corte = inicio + fin + 1;
-            return format!("{}{meta}{}", &html[..corte], &html[corte..]);
-        }
-    }
-    format!("{meta}{html}")
-}
+pub use crate::metodos::externa::escritorio::logica::{documento_con_csp, CSP_IMPRESION};
 
 /// ¿Es `url` la propia página de la interfaz? `base` es la URL de la app (`http://tauri.localhost/` en Windows,
 /// `tauri://localhost/` en el resto, o la de desarrollo). Mismo esquema, servidor y puerto, y la página de inicio

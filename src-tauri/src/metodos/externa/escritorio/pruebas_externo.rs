@@ -185,10 +185,16 @@ fn imprimir_html_escribe_el_temporal_imprime_con_los_argumentos_correctos_y_borr
     );
     assert_eq!(r, json!({ "ok": true, "datos": null }));
     let t = d.t.lock().unwrap();
+    // En Electron se escribía el HTML tal cual y la CSP iba en la cabecera de la sesión de impresión; aquí va delante.
     assert_eq!(
         t.escritos[Path::new("/tmp/spd-impresion-x/documento.html")],
-        b"<p>Etiqueta</p>"
+        crate::ventana::documento_con_csp("<p>Etiqueta</p>").into_bytes()
     );
+    let escrito =
+        String::from_utf8(t.escritos[Path::new("/tmp/spd-impresion-x/documento.html")].clone())
+            .unwrap();
+    assert!(escrito
+        .starts_with("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'"));
     let a = &t.impresiones[0];
     assert!(a.silenciosa && a.fondos && a.sin_margenes);
     assert_eq!(a.impresora.as_deref(), Some("Zebra ZD220"));
