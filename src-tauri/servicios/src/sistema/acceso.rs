@@ -117,7 +117,7 @@ impl Sistema<'_> {
                 bd.run(
                     "INSERT INTO momento_toma(nombre,hora,orden) VALUES (?,?,?)",
                     params![
-                        spd_dominio::aptitud_spd::trim_js(&m.nombre),
+                        spd_dominio::js::trim_js(&m.nombre),
                         m.hora.clone().filter(|h| !h.is_empty()),
                         (i + 1) as i64
                     ],
@@ -150,7 +150,7 @@ impl Sistema<'_> {
             let nombres: Vec<&str> = datos
                 .momentos
                 .iter()
-                .map(|m| spd_dominio::aptitud_spd::trim_js(&m.nombre))
+                .map(|m| spd_dominio::js::trim_js(&m.nombre))
                 .collect();
             this.auditar(DatosAuditoria::new("crear", "momentos_toma").con_despues(json!(nombres)), u)?;
             if sin_contrasena {

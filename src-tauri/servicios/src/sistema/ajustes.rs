@@ -6,10 +6,10 @@ use std::path::Path;
 
 use rusqlite::{params, OptionalExtension};
 use serde_json::{json, Map, Value};
-use spd_dominio::aptitud_spd::es_espacio_js;
 use spd_dominio::etiquetas_hoja::{
     config_impresion_por_defecto, normalizar_config_impresion, validar_config_impresion,
 };
+use spd_dominio::js::es_espacio_js;
 
 use super::{err, largo, texto, Sistema};
 use crate::bd::Bd;
@@ -212,7 +212,7 @@ pub fn validar_momentos(m: &[MomentoAValidar]) -> ResultadoSpd<()> {
             ));
         }
         if x.activo != Some(false) {
-            let t = spd_dominio::aptitud_spd::trim_js(x.nombre);
+            let t = spd_dominio::js::trim_js(x.nombre);
             if !activos.insert(t.to_lowercase()) {
                 return Err(mal(format!("El momento «{t}» está repetido.")));
             }
@@ -275,7 +275,7 @@ fn lector_por_defecto() -> AjusteLector {
 
 /// `Number(s)` de JS para los textos que guarda la tabla (vacío = 0).
 fn numero_js(s: &str) -> f64 {
-    let t = spd_dominio::aptitud_spd::trim_js(s);
+    let t = spd_dominio::js::trim_js(s);
     if t.is_empty() {
         return 0.0;
     }
@@ -685,7 +685,7 @@ impl Sistema<'_> {
             let mut en_lista = HashSet::new();
             for x in m {
                 let hora = x.hora.clone().filter(|h| !h.is_empty());
-                let nombre = spd_dominio::aptitud_spd::trim_js(&x.nombre).to_string();
+                let nombre = spd_dominio::js::trim_js(&x.nombre).to_string();
                 let activo = i64::from(x.activo != Some(false));
                 let orden = x.orden as i64;
                 match x.id {
