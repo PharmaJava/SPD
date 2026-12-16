@@ -10,6 +10,7 @@
 
 pub mod acceso;
 pub mod ajustes;
+pub mod auditoria;
 pub mod usuarios;
 
 #[cfg(test)]
@@ -150,7 +151,10 @@ impl<'a> Sistema<'a> {
 
     pub fn exigir_sesion(&self, roles: &[RolUsuario]) -> ResultadoSpd<UsuarioPublico> {
         let Some(s) = self.sesion.as_ref() else {
-            return Err(err("Inicia sesión con tu PIN para hacer esto.", "SIN_SESION"));
+            return Err(err(
+                "Inicia sesión con tu PIN para hacer esto.",
+                "SIN_SESION",
+            ));
         };
         if !roles.is_empty() && !roles.contains(&s.rol) {
             return Err(err("Tu rol no permite hacer esto.", "SIN_PERMISO"));

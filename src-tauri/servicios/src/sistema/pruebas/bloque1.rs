@@ -32,12 +32,21 @@ fn primer_uso_completo_clave_uri_base_desbloqueada_y_titular_con_sesion() {
     let grupos: Vec<&str> = r.clave_recuperacion.split('-').collect();
     assert_eq!(grupos.len(), 14);
     assert!(grupos[..13].iter().all(|g| g.len() == 4) && grupos[13].len() == 2);
-    assert!(r.uri_autenticador.starts_with("otpauth://totp/") && r.uri_autenticador.contains("&issuer=SPD"));
+    assert!(
+        r.uri_autenticador.starts_with("otpauth://totp/")
+            && r.uri_autenticador.contains("&issuer=SPD")
+    );
     let s = e.s().estado();
     assert!(s.inicializado && s.desbloqueado);
     let ses = s.sesion.unwrap();
-    assert_eq!((ses.rol, ses.iniciales.as_str()), (RolUsuario::Titular, "ME"));
-    assert_eq!(e.s().obtener_farmacia().unwrap().nombre, "Farmacia Luz del Sur");
+    assert_eq!(
+        (ses.rol, ses.iniciales.as_str()),
+        (RolUsuario::Titular, "ME")
+    );
+    assert_eq!(
+        e.s().obtener_farmacia().unwrap().nombre,
+        "Farmacia Luz del Sur"
+    );
     let m: Vec<(String, Option<String>, i64, bool)> = e
         .s()
         .listar_momentos()
@@ -66,23 +75,40 @@ fn primer_uso_validaciones_y_si_falla_no_deja_nada_creado() {
         (|p| p.titular.pin = "12".into(), "PIN_INVALIDO"),
         (|p| p.titular.pin = "abcd".into(), "PIN_INVALIDO"),
         (|p| p.titular.nombre = " ".into(), "TITULAR_INVALIDO"),
-        (|p| p.titular.iniciales = "ABCDEF".into(), "TITULAR_INVALIDO"),
+        (
+            |p| p.titular.iniciales = "ABCDEF".into(),
+            "TITULAR_INVALIDO",
+        ),
         (|p| p.momentos.clear(), "MOMENTOS_INVALIDOS"),
         (
             |p| {
                 p.momentos = vec![
-                    MomentoPrimerUso { nombre: "Desayuno".into(), hora: None },
-                    MomentoPrimerUso { nombre: "desayuno".into(), hora: None },
+                    MomentoPrimerUso {
+                        nombre: "Desayuno".into(),
+                        hora: None,
+                    },
+                    MomentoPrimerUso {
+                        nombre: "desayuno".into(),
+                        hora: None,
+                    },
                 ]
             },
             "MOMENTOS_INVALIDOS",
         ),
         (
-            |p| p.momentos = vec![MomentoPrimerUso { nombre: "Desayuno".into(), hora: Some("25:00".into()) }],
+            |p| {
+                p.momentos = vec![MomentoPrimerUso {
+                    nombre: "Desayuno".into(),
+                    hora: Some("25:00".into()),
+                }]
+            },
             "MOMENTOS_INVALIDOS",
         ),
         (|p| p.farmacia.nombre = String::new(), "FARMACIA_INVALIDA"),
-        (|p| p.farmacia.email = Some("sin-arroba".into()), "FARMACIA_INVALIDA"),
+        (
+            |p| p.farmacia.email = Some("sin-arroba".into()),
+            "FARMACIA_INVALIDA",
+        ),
     ];
     for (parche, codigo) in casos {
         let mut p = primer_uso();
@@ -105,8 +131,19 @@ fn primer_uso_deja_la_auditoria_encadenada_y_valida() {
     let s = e.s();
     let a = leer_auditoria(s.bd().unwrap()).unwrap();
     assert!(verificar_cadena(&a).ok);
-    let l: Vec<String> = a.iter().map(|x| format!("{}:{}", x.accion, x.entidad)).collect();
-    assert_eq!(l, ["crear:farmacia", "crear:usuario", "crear:momentos_toma", "login:usuario"]);
+    let l: Vec<String> = a
+        .iter()
+        .map(|x| format!("{}:{}", x.accion, x.entidad))
+        .collect();
+    assert_eq!(
+        l,
+        [
+            "crear:farmacia",
+            "crear:usuario",
+            "crear:momentos_toma",
+            "login:usuario"
+        ]
+    );
 }
 
 #[test]
@@ -128,9 +165,25 @@ fn nada_en_claro_en_los_ficheros() {
             continue;
         }
         let b = std::fs::read(&f).unwrap();
-        for secreto in ["Luz del Sur", "Etxeberria", "Vitoria", "Desayuno", "Urrutia", PASS, "SQLite format", "farmacia"] {
-            for bytes in [secreto.as_bytes().to_vec(), secreto.chars().map(|c| c as u8).collect()] {
-                assert!(!b.windows(bytes.len()).any(|w| w == bytes), "{} contiene «{secreto}»", f.display());
+        for secreto in [
+            "Luz del Sur",
+            "Etxeberria",
+            "Vitoria",
+            "Desayuno",
+            "Urrutia",
+            PASS,
+            "SQLite format",
+            "farmacia",
+        ] {
+            for bytes in [
+                secreto.as_bytes().to_vec(),
+                secreto.chars().map(|c| c as u8).collect(),
+            ] {
+                assert!(
+                    !b.windows(bytes.len()).any(|w| w == bytes),
+                    "{} contiene «{secreto}»",
+                    f.display()
+                );
             }
         }
     }
@@ -146,8 +199,17 @@ fn cerrar_reabrir_y_desbloquear_estan_los_datos_sin_sesion_hasta_el_pin() {
     mal(e.s().listar_usuarios(), "BLOQUEADO");
     let d = e.s().desbloqueo(PASS).unwrap().estado;
     assert!(d.desbloqueado && d.sesion.is_none());
-    assert_eq!(e.s().obtener_farmacia().unwrap().titular, "Marta Etxeberria");
-    let ini: Vec<String> = e.s().listar_usuarios().unwrap().into_iter().map(|u| u.iniciales).collect();
+    assert_eq!(
+        e.s().obtener_farmacia().unwrap().titular,
+        "Marta Etxeberria"
+    );
+    let ini: Vec<String> = e
+        .s()
+        .listar_usuarios()
+        .unwrap()
+        .into_iter()
+        .map(|u| u.iniciales)
+        .collect();
     assert_eq!(ini, ["ME"]);
     assert_eq!(e.s().listar_momentos().unwrap().len(), 4);
 }
@@ -195,15 +257,24 @@ fn desbloquear_sin_datos_creados() {
 fn bloquear_descarta_la_base_cierra_la_sesion_y_guarda() {
     let mut e = con_primer_uso();
     e.s()
-        .guardar_ajustes(&AjustesParciales { bloqueo_minutos: Some(9.0), ..Default::default() })
+        .guardar_ajustes(&AjustesParciales {
+            bloqueo_minutos: Some(9.0),
+            ..Default::default()
+        })
         .unwrap();
     assert!(e.s().bd().is_ok());
     let b = e.s().bloqueo(None, false).unwrap();
     assert!(!b.desbloqueado && b.sesion.is_none());
-    assert_eq!(mal(e.s().bd(), "BLOQUEADO").mensaje.contains("bloqueado"), true);
+    assert_eq!(
+        mal(e.s().bd(), "BLOQUEADO").mensaje.contains("bloqueado"),
+        true
+    );
     assert!(e.sesion.is_none());
     mal(
-        e.s().guardar_ajustes(&AjustesParciales { bloqueo_minutos: Some(3.0), ..Default::default() }),
+        e.s().guardar_ajustes(&AjustesParciales {
+            bloqueo_minutos: Some(3.0),
+            ..Default::default()
+        }),
         "BLOQUEADO",
     );
     e.s().bloqueo(None, false).unwrap(); // dos veces no es un error
@@ -223,16 +294,24 @@ fn recuperar_con_la_clave_contrasena_nueva_y_la_vieja_deja_de_valer() {
     e.s().bloqueo(None, false).unwrap();
     let r = e
         .s()
-        .recuperacion(&clave.to_lowercase().replace('-', " "), Some("mi-contraseña-nueva-1"))
+        .recuperacion(
+            &clave.to_lowercase().replace('-', " "),
+            Some("mi-contraseña-nueva-1"),
+        )
         .unwrap();
     assert!(r.estado.desbloqueado);
-    assert_eq!(e.s().obtener_farmacia().unwrap().nombre, "Farmacia Luz del Sur");
+    assert_eq!(
+        e.s().obtener_farmacia().unwrap().nombre,
+        "Farmacia Luz del Sur"
+    );
     e.s().bloqueo(None, false).unwrap();
     mal(e.s().desbloqueo(PASS), "CONTRASENA_INCORRECTA");
     e.avanzar_ms(5000);
     e.s().desbloqueo("mi-contraseña-nueva-1").unwrap();
     let a = leer_auditoria(e.s().bd().unwrap()).unwrap();
-    assert!(a.iter().any(|x| x.accion == "recuperar" && x.entidad == "sistema"));
+    assert!(a
+        .iter()
+        .any(|x| x.accion == "recuperar" && x.entidad == "sistema"));
 }
 
 #[test]
@@ -243,8 +322,15 @@ fn recuperar_con_una_errata_clave_invalida_y_sigue_bloqueado() {
     let i = c.iter().position(|x| x.is_ascii_uppercase()).unwrap();
     c[i] = if c[i] == 'A' { 'B' } else { 'A' };
     let c: String = c.into_iter().collect();
-    mal(e.s().recuperacion(&c, Some("mi-contraseña-nueva-1")), "CLAVE_RECUPERACION_INVALIDA");
-    mal(e.s().recuperacion(&clave[..20], Some("mi-contraseña-nueva-1")), "CLAVE_RECUPERACION_INVALIDA");
+    mal(
+        e.s().recuperacion(&c, Some("mi-contraseña-nueva-1")),
+        "CLAVE_RECUPERACION_INVALIDA",
+    );
+    mal(
+        e.s()
+            .recuperacion(&clave[..20], Some("mi-contraseña-nueva-1")),
+        "CLAVE_RECUPERACION_INVALIDA",
+    );
     assert!(!e.s().estado().desbloqueado);
     e.s().desbloqueo(PASS).unwrap();
 }
@@ -254,7 +340,10 @@ fn recuperar_con_la_clave_de_otra_farmacia_cuenta_como_fallo() {
     let mut a = con_primer_uso();
     let (_otra, ajena) = entorno_con_clave();
     a.s().bloqueo(None, false).unwrap();
-    mal(a.s().recuperacion(&ajena, Some("mi-contraseña-nueva-1")), "CLAVE_RECUPERACION_INCORRECTA");
+    mal(
+        a.s().recuperacion(&ajena, Some("mi-contraseña-nueva-1")),
+        "CLAVE_RECUPERACION_INCORRECTA",
+    );
     assert_eq!(a.s().estado().espera_intento, 1.0);
     assert!(!a.s().estado().desbloqueado);
 }

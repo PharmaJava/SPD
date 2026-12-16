@@ -15,7 +15,7 @@
 //! Rotación: 7 diarias, 4 semanales, 12 mensuales (sólo automáticas); las manuales y las «antes de…» tienen su propia
 //! regla. Sólo se tocan (y borran) ficheros con ESE patrón.
 
-use std::collections::{HashSet, BTreeSet};
+use std::collections::{BTreeSet, HashSet};
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
@@ -139,10 +139,9 @@ pub fn fecha_de_nombre(nombre: &str) -> Option<DateTime<Utc>> {
     }
     let dig = |i: usize, n: usize| -> Option<u32> {
         let s = &b[i..i + n];
-        s.iter().all(u8::is_ascii_digit).then(|| {
-            s.iter()
-                .fold(0u32, |acc, c| acc * 10 + u32::from(c - b'0'))
-        })
+        s.iter()
+            .all(u8::is_ascii_digit)
+            .then(|| s.iter().fold(0u32, |acc, c| acc * 10 + u32::from(c - b'0')))
     };
     let (a, mes, d) = (dig(0, 4)?, dig(4, 2)?, dig(6, 2)?);
     let (h, mi, s) = (dig(9, 2)?, dig(11, 2)?, dig(13, 2)?);
@@ -261,7 +260,11 @@ pub fn rotar_copias(carpeta: &Path, proteger: &[String], ahora: DateTime<Utc>) -
     let copias = listar_copias_validas(carpeta, ahora);
     let automaticas: Vec<CopiaInfo> = copias
         .iter()
-        .filter(|c| c.meta.as_ref().is_none_or(|m| m.origen == OrigenCopia::Automatica))
+        .filter(|c| {
+            c.meta
+                .as_ref()
+                .is_none_or(|m| m.origen == OrigenCopia::Automatica)
+        })
         .cloned()
         .collect();
     let mut conservar = seleccionar_conservar(&automaticas);
@@ -475,7 +478,9 @@ pub fn ruta_de_copia(carpeta: &Path, nombre: &str) -> ResultadoSpd<PathBuf> {
         return Err(no_encontrada("Esa copia no existe."));
     }
     let rel = Path::new(nombre);
-    if rel.components().count() != 1 || !matches!(rel.components().next(), Some(Component::Normal(_))) {
+    if rel.components().count() != 1
+        || !matches!(rel.components().next(), Some(Component::Normal(_)))
+    {
         return Err(no_encontrada("Esa copia no existe."));
     }
     let ruta = carpeta.join(nombre);

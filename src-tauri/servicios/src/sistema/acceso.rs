@@ -40,23 +40,35 @@ impl Sistema<'_> {
 
     fn fallar_contrasena(&mut self) -> ErrorSpd {
         let s = self.acceso.lim_contrasena.registrar_fallo();
-        err(format!("Contraseña incorrecta. {}", texto_espera(s)), COD_CONTRASENA)
+        err(
+            format!("Contraseña incorrecta. {}", texto_espera(s)),
+            COD_CONTRASENA,
+        )
     }
 
     // ───────────────────────────── primer uso ─────────────────────────────
 
     pub fn primer_uso(&mut self, datos: &PrimerUso) -> ResultadoSpd<ResultadoPrimerUso> {
         if self.almacen.existe() {
-            return Err(err("Ya hay datos creados en esta carpeta.", COD_YA_INICIALIZADO));
+            return Err(err(
+                "Ya hay datos creados en esta carpeta.",
+                COD_YA_INICIALIZADO,
+            ));
         }
         let farmacia = normalizar_farmacia(&datos.farmacia)?;
         let nombre = texto(Some(&datos.titular.nombre));
         let iniciales = texto(Some(&datos.titular.iniciales)).map(|s| s.to_uppercase());
         let (Some(nombre), Some(iniciales)) = (nombre, iniciales) else {
-            return Err(err("Faltan el nombre y las iniciales del titular.", "TITULAR_INVALIDO"));
+            return Err(err(
+                "Faltan el nombre y las iniciales del titular.",
+                "TITULAR_INVALIDO",
+            ));
         };
         if largo(&iniciales) > 4 {
-            return Err(err("Las iniciales pueden tener como máximo 4 letras.", "TITULAR_INVALIDO"));
+            return Err(err(
+                "Las iniciales pueden tener como máximo 4 letras.",
+                "TITULAR_INVALIDO",
+            ));
         }
         let pin = validar_pin(&datos.titular.pin)?;
         let sin_contrasena = datos.sin_contrasena == Some(true);
@@ -179,7 +191,10 @@ impl Sistema<'_> {
         *self.aviso_seguridad = aviso.clone();
         if let Some(a) = aviso {
             // Se avisa una vez y queda en la auditoría; si no se puede auditar, el aviso se enseña igual.
-            let _ = self.auditar(DatosAuditoria::new("alerta_seguridad", "sistema").con_motivo(a), None);
+            let _ = self.auditar(
+                DatosAuditoria::new("alerta_seguridad", "sistema").con_motivo(a),
+                None,
+            );
             let _ = self.almacen.fijar_estado(true);
         } else {
             let _ = self.almacen.fijar_estado(false);
@@ -200,9 +215,11 @@ impl Sistema<'_> {
         };
         *self.sesion = Some(u.clone());
         self.auditar_y_guardar(
-            DatosAuditoria::new("login", "usuario").con_id(u.id).con_motivo(
-                "Inicio automático: el titular ha desactivado pedir usuario al arrancar",
-            ),
+            DatosAuditoria::new("login", "usuario")
+                .con_id(u.id)
+                .con_motivo(
+                    "Inicio automático: el titular ha desactivado pedir usuario al arrancar",
+                ),
             Some(Some(u.id)),
         )
     }
@@ -223,24 +240,42 @@ impl Sistema<'_> {
     /// Abre unos datos «sin contraseña de arranque» con el almacén de claves del sistema. No cuenta intentos.
     pub fn desbloqueo_sistema(&mut self) -> ResultadoSpd<Abierto> {
         if self.almacen.esta_desbloqueado() {
-            return Ok(Abierto { estado: self.estado(), aviso: None });
+            return Ok(Abierto {
+                estado: self.estado(),
+                aviso: None,
+            });
         }
         if !self.almacen.existe() {
-            return Err(err("Todavía no hay datos: haz el primer uso.", COD_NO_INICIALIZADO));
+            return Err(err(
+                "Todavía no hay datos: haz el primer uso.",
+                COD_NO_INICIALIZADO,
+            ));
         }
         if self.almacen.modo_acceso() != Some(Modo::Sistema) {
-            return Err(err("Estos datos tienen contraseña de arranque: escríbela para abrirlos.", COD_CON_CONTRASENA));
+            return Err(err(
+                "Estos datos tienen contraseña de arranque: escríbela para abrirlos.",
+                COD_CON_CONTRASENA,
+            ));
         }
         self.almacen.desbloquear_con_sistema()?;
-        self.tras_abrir("desbloquear", Some("Apertura sin contraseña de arranque (usuario de Windows)"))
+        self.tras_abrir(
+            "desbloquear",
+            Some("Apertura sin contraseña de arranque (usuario de Windows)"),
+        )
     }
 
     pub fn desbloqueo(&mut self, contrasena: &str) -> ResultadoSpd<Abierto> {
         if self.almacen.esta_desbloqueado() {
-            return Ok(Abierto { estado: self.estado(), aviso: None });
+            return Ok(Abierto {
+                estado: self.estado(),
+                aviso: None,
+            });
         }
         if !self.almacen.existe() {
-            return Err(err("Todavía no hay datos: haz el primer uso.", COD_NO_INICIALIZADO));
+            return Err(err(
+                "Todavía no hay datos: haz el primer uso.",
+                COD_NO_INICIALIZADO,
+            ));
         }
         if self.almacen.modo_acceso() == Some(Modo::Sistema) {
             return self.desbloqueo_sistema();
@@ -258,10 +293,16 @@ impl Sistema<'_> {
 
     pub fn recuperacion(&mut self, clave: &str, nueva: Option<&str>) -> ResultadoSpd<Abierto> {
         if self.almacen.esta_desbloqueado() {
-            return Err(err("El programa ya está desbloqueado: usa «cambiar contraseña».", COD_YA_DESBLOQUEADO));
+            return Err(err(
+                "El programa ya está desbloqueado: usa «cambiar contraseña».",
+                COD_YA_DESBLOQUEADO,
+            ));
         }
         if !self.almacen.existe() {
-            return Err(err("Todavía no hay datos: haz el primer uso.", COD_NO_INICIALIZADO));
+            return Err(err(
+                "Todavía no hay datos: haz el primer uso.",
+                COD_NO_INICIALIZADO,
+            ));
         }
         // Con contraseña de arranque hace falta una nueva; sin ella es opcional.
         let modo = self.almacen.modo_acceso();
@@ -308,7 +349,13 @@ impl Sistema<'_> {
                 "{} (sin contraseña de arranque: se cierra la sesión del usuario)",
                 motivo.unwrap_or("manual")
             );
-            if self.auditar(DatosAuditoria::new("bloquear", "sistema").con_motivo(m), usuario).is_ok() {
+            if self
+                .auditar(
+                    DatosAuditoria::new("bloquear", "sistema").con_motivo(m),
+                    usuario,
+                )
+                .is_ok()
+            {
                 self.persistir();
             }
             *self.sesion = None;

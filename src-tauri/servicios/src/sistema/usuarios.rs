@@ -43,7 +43,8 @@ fn derivar(pin: &str, sal: &[u8], k: &ParametrosKdf) -> Option<Zeroizing<[u8; 32
 pub fn hash_pin(pin: &str, k: &ParametrosKdf) -> ResultadoSpd<String> {
     let mut sal = [0u8; 16];
     getrandom::getrandom(&mut sal).map_err(|e| err(e.to_string(), "ERROR_INTERNO"))?;
-    let h = derivar(pin, &sal, k).ok_or_else(|| err("No se pudo proteger el PIN.", "ERROR_INTERNO"))?;
+    let h =
+        derivar(pin, &sal, k).ok_or_else(|| err("No se pudo proteger el PIN.", "ERROR_INTERNO"))?;
     Ok(format!(
         "argon2id$19${}${}${}${}${}",
         k.m,
@@ -80,25 +81,30 @@ pub fn verificar_pin(pin: &str, almacenado: &str) -> bool {
     h.iter().zip(&esperado).fold(0u8, |d, (x, y)| d | (x ^ y)) == 0
 }
 
-const SQL_USUARIO: &str = "SELECT id, nombre, iniciales, rol FROM usuario WHERE id = ? AND activo = 1";
+const SQL_USUARIO: &str =
+    "SELECT id, nombre, iniciales, rol FROM usuario WHERE id = ? AND activo = 1";
 
-pub(crate) fn usuario_activo(
-    bd: &crate::bd::Bd,
-    id: i64,
-) -> ResultadoSpd<Option<UsuarioPublico>> {
+pub(crate) fn usuario_activo(bd: &crate::bd::Bd, id: i64) -> ResultadoSpd<Option<UsuarioPublico>> {
     Ok(bd.query_row(SQL_USUARIO, [id], a_publico).optional()?)
 }
 
 impl Sistema<'_> {
     pub fn listar_usuarios(&self) -> ResultadoSpd<Vec<UsuarioPublico>> {
         let bd = self.bd()?;
-        let mut st =
-            bd.prepare("SELECT id, nombre, iniciales, rol FROM usuario WHERE activo = 1 ORDER BY id")?;
-        let v = st.query_map([], a_publico)?.collect::<Result<Vec<_>, _>>()?;
+        let mut st = bd.prepare(
+            "SELECT id, nombre, iniciales, rol FROM usuario WHERE activo = 1 ORDER BY id",
+        )?;
+        let v = st
+            .query_map([], a_publico)?
+            .collect::<Result<Vec<_>, _>>()?;
         Ok(v)
     }
 
-    pub fn iniciar_sesion(&mut self, usuario_id: f64, pin: Option<&str>) -> ResultadoSpd<UsuarioPublico> {
+    pub fn iniciar_sesion(
+        &mut self,
+        usuario_id: f64,
+        pin: Option<&str>,
+    ) -> ResultadoSpd<UsuarioPublico> {
         let bd = self.bd()?;
         let fila = bd
             .query_row(
@@ -145,14 +151,20 @@ impl Sistema<'_> {
         }
         self.acceso.lim_pin(u.id).reiniciar();
         *self.sesion = Some(u.clone());
-        self.auditar_y_guardar(DatosAuditoria::new("login", "usuario").con_id(u.id), Some(Some(u.id)))?;
+        self.auditar_y_guardar(
+            DatosAuditoria::new("login", "usuario").con_id(u.id),
+            Some(Some(u.id)),
+        )?;
         Ok(u)
     }
 
     pub fn cerrar_sesion(&mut self) -> ResultadoSpd<()> {
         if let Some(s) = self.sesion.clone() {
             if self.almacen.esta_desbloqueado() {
-                self.auditar_y_guardar(DatosAuditoria::new("logout", "usuario").con_id(s.id), None)?;
+                self.auditar_y_guardar(
+                    DatosAuditoria::new("logout", "usuario").con_id(s.id),
+                    None,
+                )?;
             }
         }
         *self.sesion = None;

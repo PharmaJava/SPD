@@ -178,7 +178,9 @@ fn hora_valida(h: &str) -> bool {
     let b = h.as_bytes();
     b.len() == 5
         && b[2] == b':'
-        && b.iter().enumerate().all(|(i, c)| i == 2 || c.is_ascii_digit())
+        && b.iter()
+            .enumerate()
+            .all(|(i, c)| i == 2 || c.is_ascii_digit())
         && ((b[0] <= b'1') || (b[0] == b'2' && b[1] <= b'3'))
         && b[0] <= b'2'
         && b[3] <= b'5'
@@ -206,7 +208,7 @@ pub fn validar_momentos(m: &[MomentoAValidar]) -> ResultadoSpd<()> {
         }
         if !(x.orden.is_finite() && x.orden.fract() == 0.0) {
             return Err(mal(
-                "El orden de cada momento debe ser un número entero.".into(),
+                "El orden de cada momento debe ser un número entero.".into()
             ));
         }
         if x.activo != Some(false) {
@@ -277,7 +279,9 @@ fn numero_js(s: &str) -> f64 {
     if t.is_empty() {
         return 0.0;
     }
-    if t.chars().any(|c| c.is_ascii_alphabetic() && c != 'e' && c != 'E') {
+    if t.chars()
+        .any(|c| c.is_ascii_alphabetic() && c != 'e' && c != 'E')
+    {
         return f64::NAN;
     }
     t.parse().unwrap_or(f64::NAN)
@@ -297,7 +301,10 @@ pub fn leer_ajustes(bd: &Bd) -> ResultadoSpd<Ajustes> {
         serde_json::from_value(Value::String(mapa.get(k)?.clone())).ok()
     }
     let mut lector = serde_json::to_value(lector_por_defecto()).expect("JSON");
-    if let Some(Value::Object(l)) = mapa.get("lector").and_then(|t| serde_json::from_str(t).ok()) {
+    if let Some(Value::Object(l)) = mapa
+        .get("lector")
+        .and_then(|t| serde_json::from_str(t).ok())
+    {
         for (k, v) in l {
             lector[k] = v;
         }
@@ -389,9 +396,7 @@ pub fn validar_ajustes(a: &AjustesParciales) -> ResultadoSpd<()> {
     if let Some(l) = &a.lector {
         let modo = l.get("modo").and_then(Value::as_str);
         if !l.is_object() || (modo != Some("teclado") && modo != Some("serie")) {
-            return Err(invalido(
-                "El modo del lector debe ser «teclado» o «serie».",
-            ));
+            return Err(invalido("El modo del lector debe ser «teclado» o «serie»."));
         }
         match l.get("separadorGs") {
             Some(Value::String(s)) if largo(s) <= 4 => {}
@@ -498,9 +503,16 @@ impl Sistema<'_> {
         let r = bd.transaccion(|bd| {
             let antes = leer_farmacia(bd)?;
             escribir_farmacia(bd, &nueva)?;
-            let mut a = DatosAuditoria::new(if antes.is_some() { "modificar" } else { "crear" }, "farmacia")
-                .con_id(1)
-                .con_despues(farmacia_json(&nueva));
+            let mut a = DatosAuditoria::new(
+                if antes.is_some() {
+                    "modificar"
+                } else {
+                    "crear"
+                },
+                "farmacia",
+            )
+            .con_id(1)
+            .con_despues(farmacia_json(&nueva));
             a = a.con_antes(antes.as_ref().map(farmacia_json).unwrap_or(Value::Null));
             this.auditar(a, this.sesion.as_ref().map(|s| s.id))?;
             leer_farmacia(bd)?.ok_or_else(|| err("No se guardó la farmacia.", "ERROR_INTERNO"))
@@ -569,7 +581,10 @@ impl Sistema<'_> {
         }
         if despues.exigir_consentimientos != antes.exigir_consentimientos {
             if !es_titular {
-                return Err(err("Sólo el titular puede cambiar si se exigen los consentimientos para validar.", "SIN_PERMISO"));
+                return Err(err(
+                    "Sólo el titular puede cambiar si se exigen los consentimientos para validar.",
+                    "SIN_PERMISO",
+                ));
             }
             if !motivo_ok {
                 return Err(err("Cambiar si se exigen los consentimientos exige un motivo escrito: queda en el historial.", "MOTIVO_OBLIGATORIO"));
@@ -580,7 +595,10 @@ impl Sistema<'_> {
             || despues.usuario_predeterminado_id != antes.usuario_predeterminado_id
         {
             if !es_titular {
-                return Err(err("Sólo el titular puede cambiar si se pide el PIN o elegir usuario al arrancar.", "SIN_PERMISO"));
+                return Err(err(
+                    "Sólo el titular puede cambiar si se pide el PIN o elegir usuario al arrancar.",
+                    "SIN_PERMISO",
+                ));
             }
             if !motivo_ok {
                 return Err(err("Cambiar cómo se identifica quien trabaja exige un motivo escrito: queda en el historial.", "MOTIVO_OBLIGATORIO"));

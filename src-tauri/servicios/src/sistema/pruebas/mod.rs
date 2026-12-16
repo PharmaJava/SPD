@@ -1,6 +1,7 @@
 //! Traducción de `tests/sistema.test.ts` (y de la parte de sistema de las demás pruebas) sobre una carpeta temporal.
 
 mod bloque1;
+mod bloque2;
 
 use std::path::PathBuf;
 
@@ -37,8 +38,13 @@ pub fn primer_uso() -> PrimerUso {
         momentos: ["Desayuno|08:00", "Comida|14:00", "Cena|21:00", "Acostarse"]
             .iter()
             .map(|m| {
-                let (n, h) = m.split_once('|').map_or((*m, None), |(n, h)| (n, Some(h.to_string())));
-                MomentoPrimerUso { nombre: n.into(), hora: h }
+                let (n, h) = m
+                    .split_once('|')
+                    .map_or((*m, None), |(n, h)| (n, Some(h.to_string())));
+                MomentoPrimerUso {
+                    nombre: n.into(),
+                    hora: h,
+                }
             })
             .collect(),
     }
