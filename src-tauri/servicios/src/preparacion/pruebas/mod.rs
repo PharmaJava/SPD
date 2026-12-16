@@ -4,6 +4,9 @@
 
 mod p_ciclo;
 mod p_vistas;
+mod p_documentos;
+mod p_consentimientos;
+mod p_correcciones;
 
 use chrono::{DateTime, Utc};
 use rusqlite::params;
