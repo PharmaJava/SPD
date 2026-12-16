@@ -35,6 +35,8 @@ fn datos() -> Value {
         "prep": { "iniciales": "AB" }, "val": { "iniciales": "CD" },
         "tomas": [{ "fecha": "2026-11-02", "momentoNombre": "Desayuno", "medicamentos": [{ "nombre": "Enalapril 5 mg", "unidades": 1, "lote": "L123", "caducidad": "2027-05" }] }],
         "aparte": ["Insulina"],
+        // Lo que espera la pauta (como lo pasa el servicio): sin esto la etiqueta no es imprimible.
+        "unidadesEsperadas": 1,
     })
 }
 
@@ -185,7 +187,10 @@ fn sin_primera_libre_se_empieza_en_el_hueco_1() {
 
 #[test]
 fn renderizar_plancha_una_etiqueta_en_el_hueco_primera_libre() {
-    let r = renderizar_plancha(&plantilla_plancha(), &[datos()], &con_primera(3.0));
+    // La plantilla de plancha no tiene bloque de tomas: no se comprueban unidades (no se pasan).
+    let mut d = datos();
+    d.as_object_mut().unwrap().remove("unidadesEsperadas");
+    let r = renderizar_plancha(&plantilla_plancha(), &[d], &con_primera(3.0));
     assert_eq!(r.hojas, 1);
     assert_eq!(r.etiquetas, 1);
     assert!(re(r"left:4\.65mm;top:53\.2mm;").is_match(&r.html));

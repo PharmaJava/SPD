@@ -178,10 +178,7 @@ fn demasiados_argumentos() {
         "ARGUMENTOS"
     );
     let ocho = Value::Array(vec![json!(1); MAX_ARGUMENTOS]);
-    assert_eq!(
-        invocar_en(&e, &json!("estado"), Some(&ocho)),
-        no_implementado()
-    );
+    assert_eq!(invocar_en(&e, &json!("estado"), Some(&ocho))["ok"], true);
     assert_eq!(
         invocar_en(&e, &json!("estado"), Some(&json!({"a": 1})))["codigo"],
         "ARGUMENTOS"
@@ -207,7 +204,7 @@ fn un_panico_se_convierte_en_error_interno() {
     }));
     assert!(r.is_err());
     assert!(e.nucleo.is_poisoned());
-    assert_eq!(invocar_en(&e, &json!("estado"), None), no_implementado());
+    assert_eq!(invocar_en(&e, &json!("estado"), None)["ok"], true);
     assert!(e.nucleo().sesion.is_none());
     // Y un servicio que entra en pánico dentro de `con_contexto` responde ERROR_INTERNO.
     let v = proteger(|| {
@@ -275,7 +272,11 @@ fn contexto_real_bloqueado_y_desbloqueado() {
     let r = con_contexto(&e, |ctx| {
         assert_eq!(ctx.ahora().to_rfc3339(), "2026-11-02T09:00:00+00:00");
         assert!(ctx.sesion().is_none());
-        assert!(ctx.identificar_validador(None).is_none());
+        // Sin sesión, identificar a quien valida falla (SIN_SESION), igual que en el TS.
+        assert_eq!(
+            ctx.identificar_validador(None).unwrap().unwrap_err().codigo,
+            "SIN_SESION"
+        );
         ctx.bd()?
             .transaccion(|_| ctx.auditar(DatosAuditoria::new("crear", "farmacia").con_id(1)))?;
         ctx.auditar(DatosAuditoria::new("ver", "paciente").a_nombre_de(Some(1)))?;
