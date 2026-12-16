@@ -30,10 +30,10 @@ pub fn describir_copia(c: &CopiaInfo, carpeta: &Path) -> CopiaDto {
     let tope = version_esquema();
     let aviso = if tamano == 0 {
         Some("La copia está vacía: no se puede restaurar.".to_string())
-    } else if let Some(e) = esquema.filter(|e| *e > tope) {
-        Some(format!("Es de una versión más nueva del programa (esquema {e}; este programa llega al {tope}). Actualiza SPD para restaurarla."))
     } else {
-        None
+        esquema.filter(|e| *e > tope).map(|e| {
+            format!("Es de una versión más nueva del programa (esquema {e}; este programa llega al {tope}). Actualiza SPD para restaurarla.")
+        })
     };
     let no_vacio = |s: &str| (!s.is_empty()).then(|| s.to_string());
     CopiaDto {
