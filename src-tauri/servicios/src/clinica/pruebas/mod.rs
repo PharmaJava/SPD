@@ -2,6 +2,7 @@
 //! ficheros. Llaman a los servicios con argumentos JSON (como la interfaz) a través de [`Api::llamar`].
 
 mod clinica_base;
+mod clinica_base_clinico;
 
 use chrono::{DateTime, Utc};
 use serde::de::DeserializeOwned;
