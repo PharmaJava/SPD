@@ -7,10 +7,10 @@
 use std::sync::Arc;
 
 use serde_json::Value;
-use spd_servicios::clinica::{medicamentos, pacientes};
+use spd_servicios::clinica::{medicamentos, pacientes, tratamientos};
 use spd_servicios::contrato::{
     CentroEntrada, CentroNombreTipo, EstadoBajaPaciente, FiltroPacientes, MedicamentoParcial,
-    NuevoPaciente,
+    NuevoPaciente, PautaDto, TratamientoEntrada,
 };
 
 use super::{arg, arg_opcional, con_contexto, no_implementado, responder};
@@ -136,13 +136,28 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
         // fichasIncompletas() → MedicamentoDto[]
         "fichasIncompletas" => responder(|| con_contexto(estado, medicamentos::fichas_incompletas)),
         // listarTratamientos(pacienteId: number, incluirFinalizados?: boolean) → TratamientoDto[]
-        "listarTratamientos" => no_implementado(),
+        "listarTratamientos" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            let fin: Option<bool> = arg_opcional(args, 1)?;
+            con_contexto(estado, |ctx| tratamientos::listar_tratamientos(ctx, id, fin.unwrap_or(false)))
+        }),
         // guardarTratamiento(t: { id?: number; pacienteId: number; principioActivo: string; dosisTexto?: string; cnPreferente?: string; indicacion?: string; emblistable: boolean; motivoNoEmblistable?: string; notaFarmaceutico?: string }) → TratamientoDto
-        "guardarTratamiento" => no_implementado(),
+        "guardarTratamiento" => responder(|| {
+            let t: TratamientoEntrada = arg(args, 0)?;
+            con_contexto(estado, |ctx| tratamientos::guardar_tratamiento(ctx, &t))
+        }),
         // guardarPauta(tratamientoId: number, pauta: PautaDto) → TratamientoDto
-        "guardarPauta" => no_implementado(),
+        "guardarPauta" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            let p: PautaDto = arg(args, 1)?;
+            con_contexto(estado, |ctx| tratamientos::guardar_pauta(ctx, id, &p))
+        }),
         // finalizarTratamiento(id: number, motivo: string) → TratamientoDto
-        "finalizarTratamiento" => no_implementado(),
+        "finalizarTratamiento" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            let m: Option<String> = arg_opcional(args, 1)?;
+            con_contexto(estado, |ctx| tratamientos::finalizar_tratamiento(ctx, id, m.as_deref()))
+        }),
         // listarEnvases(pacienteId: number, incluirCerrados?: boolean) → EnvaseDto[]
         "listarEnvases" => no_implementado(),
         // comprobarEntradaEnvase(e: EntradaEnvaseParams) → ResultadoEntradaEnvase

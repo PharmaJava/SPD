@@ -7,7 +7,7 @@ use chrono::{DateTime, Utc};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use super::medicamentos;
+use super::{medicamentos, tratamientos};
 use super::pacientes::{self, EstadoListado};
 use crate::bd::Bd;
 use crate::contexto::{Contexto, DatosAuditoria};
@@ -162,6 +162,16 @@ impl Api<'_> {
                 salida(medicamentos::analizar_ficha_tecnica(ctx, &t, n.as_deref(), f.as_deref()))
             }
             "fichasIncompletas" => salida(medicamentos::fichas_incompletas(ctx)),
+            "listarTratamientos" => {
+                let f: Option<bool> = de(a, 1)?;
+                salida(tratamientos::listar_tratamientos(ctx, req(a, 0)?, f.unwrap_or(false)))
+            }
+            "guardarTratamiento" => salida(tratamientos::guardar_tratamiento(ctx, &req(a, 0)?)),
+            "guardarPauta" => salida(tratamientos::guardar_pauta(ctx, req(a, 0)?, &req(a, 1)?)),
+            "finalizarTratamiento" => {
+                let m: Option<String> = de(a, 1)?;
+                salida(tratamientos::finalizar_tratamiento(ctx, req(a, 0)?, m.as_deref()))
+            }
             otro => Err(ErrorSpd::new(format!("método no portado: {otro}"), "NO_IMPLEMENTADO")),
         }
     }

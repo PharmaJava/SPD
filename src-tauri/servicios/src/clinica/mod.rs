@@ -9,6 +9,7 @@ pub mod comun;
 pub mod medicamentos;
 pub mod pacientes;
 pub mod pautas;
+pub mod tratamientos;
 
 #[cfg(test)]
 mod pruebas;
