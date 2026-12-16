@@ -796,7 +796,7 @@ pub fn listar_centros(ctx: &dyn Contexto) -> ResultadoSpd<Vec<CentroDto>> {
 }
 
 fn centro_igual(bd: &Bd, nombre: &str, excluir_id: Option<i64>) -> ResultadoSpd<Option<CentroDto>> {
-    let centros = todas(bd, "SELECT id, nombre, tipo, activo FROM centro", [], centro_dto)?;
+    let centros = todas(bd, "SELECT * FROM centro", [], centro_dto)?;
     let basicos: Vec<CentroBasico> = centros
         .iter()
         .map(|c| CentroBasico { id: c.id, nombre: c.nombre.clone() })

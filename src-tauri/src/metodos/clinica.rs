@@ -4,9 +4,15 @@
 //! Cada método tiene UNA entrada en `despachar`; mientras no esté portado responde `NO_IMPLEMENTADO`. Para portar
 //! uno, sustituye su `no_implementado()` (ver el ejemplo en `metodos/mod.rs`). Este fichero es sólo de este grupo.
 
-use serde_json::Value;
+use std::sync::Arc;
 
-use super::no_implementado;
+use serde_json::Value;
+use spd_servicios::clinica::pacientes;
+use spd_servicios::contrato::{
+    CentroEntrada, CentroNombreTipo, EstadoBajaPaciente, FiltroPacientes, NuevoPaciente,
+};
+
+use super::{arg, arg_opcional, con_contexto, no_implementado, responder};
 use crate::estado::EstadoApp;
 
 /// Métodos del grupo, en el orden de `src/servicios/metodos.ts`.
@@ -40,30 +46,62 @@ pub const METODOS: &[&str] = &[
     "importarAlertaCalidad",
 ];
 
-/// Estado propio del grupo. Lo que el grupo necesite guardar entre llamadas (hoy, nada).
+/// Estado propio del grupo: cuándo se auditó por última vez un listado de pacientes de cada sesión (una vez por
+/// minuto y tipo, como el TS).
 #[derive(Default)]
-pub struct EstadoGrupo {}
+pub struct EstadoGrupo {
+    pub listado: Arc<pacientes::EstadoListado>,
+}
+
+/// `estado` que trae el objeto de `guardarPaciente` (no está en `NuevoPaciente`, pero el TS lo lee para reactivar).
+fn estado_pedido(args: &[Value]) -> Option<String> {
+    args.first()
+        .and_then(|v| v.get("estado"))
+        .and_then(Value::as_str)
+        .map(str::to_string)
+}
 
 /// Atiende `metodo` si es de este grupo (`None` si no lo es).
 pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Value> {
-    let _ = (estado, args);
     Some(match metodo {
         // panelHoy() → PanelHoy
         "panelHoy" => no_implementado(),
         // listarPacientes(filtro?: { texto?: string; estado?: EstadoPaciente | 'todos'; centroId?: number; origen?: OrigenPaciente; centroTipo?: TipoCentro }) → PacienteResumen[]
-        "listarPacientes" => no_implementado(),
+        "listarPacientes" => responder(|| {
+            let f: Option<FiltroPacientes> = arg_opcional(args, 0)?;
+            let listado = estado.nucleo().clinica.listado.clone();
+            con_contexto(estado, |ctx| pacientes::listar_pacientes(ctx, &listado, f.as_ref()))
+        }),
         // obtenerPaciente(id: number) → PacienteDto
-        "obtenerPaciente" => no_implementado(),
+        "obtenerPaciente" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            con_contexto(estado, |ctx| pacientes::obtener_paciente(ctx, id))
+        }),
         // guardarPaciente(p: NuevoPaciente) → PacienteDto
-        "guardarPaciente" => no_implementado(),
+        "guardarPaciente" => responder(|| {
+            let p: NuevoPaciente = arg(args, 0)?;
+            let e = estado_pedido(args);
+            con_contexto(estado, |ctx| pacientes::guardar_paciente(ctx, &p, e.as_deref()))
+        }),
         // darDeBajaPaciente(id: number, motivo: string, estado: Exclude<EstadoPaciente, 'activo'>) → PacienteDto
-        "darDeBajaPaciente" => no_implementado(),
+        "darDeBajaPaciente" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            let motivo: Option<String> = arg_opcional(args, 1)?;
+            let e: EstadoBajaPaciente = arg(args, 2)?;
+            con_contexto(estado, |ctx| pacientes::dar_de_baja_paciente(ctx, id, motivo.as_deref(), e))
+        }),
         // listarCentros() → CentroDto[]
-        "listarCentros" => no_implementado(),
+        "listarCentros" => responder(|| con_contexto(estado, pacientes::listar_centros)),
         // guardarCentro(c: Omit<CentroDto, 'id' | 'tipo' | 'activo'> & { id?: number; tipo?: TipoCentro; activo?: boolean }) → CentroDto
-        "guardarCentro" => no_implementado(),
+        "guardarCentro" => responder(|| {
+            let c: CentroEntrada = arg(args, 0)?;
+            con_contexto(estado, |ctx| pacientes::guardar_centro(ctx, &c))
+        }),
         // obtenerOCrearCentro(c: { nombre: string; tipo: TipoCentro }) → { centro: CentroDto; creado: boolean }
-        "obtenerOCrearCentro" => no_implementado(),
+        "obtenerOCrearCentro" => responder(|| {
+            let c: CentroNombreTipo = arg(args, 0)?;
+            con_contexto(estado, |ctx| pacientes::obtener_o_crear_centro(ctx, &c))
+        }),
         // resumenOrigen() → ResumenOrigen
         "resumenOrigen" => no_implementado(),
         // listarContactos(pacienteId: number) → ContactoDto[]
