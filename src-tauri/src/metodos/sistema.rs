@@ -9,7 +9,7 @@ use spd_servicios::contrato::*;
 use spd_servicios::error::ResultadoSpd;
 use spd_servicios::sistema::{EstadoAcceso, Sistema};
 
-use super::{arg, arg_opcional, no_implementado, responder};
+use super::{arg, arg_opcional, responder};
 use crate::estado::{EstadoApp, Nucleo};
 
 /// Métodos del grupo, en el orden de `src/servicios/metodos.ts`.
@@ -111,20 +111,12 @@ pub fn identificar_validador(
 pub fn bloquear_por_inactividad(
     estado: &EstadoApp,
 ) -> spd_servicios::error::ResultadoSpd<spd_servicios::contrato::EstadoSistema> {
-    let _ = estado;
-    Err(spd_servicios::error::ErrorSpd::new(
-        "Función no disponible en esta versión.",
-        "NO_IMPLEMENTADO",
-    ))
+    con_sistema(estado, |s| s.bloqueo(Some("inactividad"), false))
 }
 
 /// `crearCopiaAutomatica` del TS: copia programada en la carpeta de copias. Devuelve la ruta.
 pub fn crear_copia_automatica(estado: &EstadoApp) -> spd_servicios::error::ResultadoSpd<String> {
-    let _ = estado;
-    Err(spd_servicios::error::ErrorSpd::new(
-        "Función no disponible en esta versión.",
-        "NO_IMPLEMENTADO",
-    ))
+    con_sistema(estado, |s| s.crear_copia_automatica().map(|r| r.ruta))
 }
 
 /// `crearCopiaPreActualizacion` del TS: copia «antes de actualizar a vX». `None` si no hay datos que copiar.
@@ -132,11 +124,10 @@ pub fn crear_copia_pre_actualizacion(
     estado: &EstadoApp,
     version: &str,
 ) -> spd_servicios::error::ResultadoSpd<Option<String>> {
-    let _ = (estado, version);
-    Err(spd_servicios::error::ErrorSpd::new(
-        "Función no disponible en esta versión.",
-        "NO_IMPLEMENTADO",
-    ))
+    con_sistema(estado, |s| {
+        s.crear_copia_pre_actualizacion(version)
+            .map(|r| r.map(|r| r.ruta))
+    })
 }
 
 /// Atiende `metodo` si es de este grupo (`None` si no lo es).
@@ -155,11 +146,24 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
             con_sistema(estado, |s| s.desbloqueo(&c).map(|r| r.estado))
         }),
         // desbloquearConSistema() → EstadoSistema
-        "desbloquearConSistema" => no_implementado(),
+        "desbloquearConSistema" => {
+            responder(|| con_sistema(estado, |s| s.desbloqueo_sistema().map(|r| r.estado)))
+        }
         // quitarContrasenaArranque(contrasenaActual: string, motivo: string, confirmo: boolean) → EstadoSistema
-        "quitarContrasenaArranque" => no_implementado(),
+        "quitarContrasenaArranque" => responder(|| {
+            let c: String = arg_opcional(args, 0)?.unwrap_or_default();
+            let m: Option<String> = arg_opcional(args, 1)?;
+            let confirmo: Option<bool> = arg_opcional(args, 2)?;
+            con_sistema(estado, |s| {
+                s.quitar_contrasena_arranque(&c, m.as_deref(), confirmo == Some(true))
+            })
+        }),
         // ponerContrasenaArranque(nueva: string, motivo: string) → ResultadoPrimerUso
-        "ponerContrasenaArranque" => no_implementado(),
+        "ponerContrasenaArranque" => responder(|| {
+            let n: String = arg_opcional(args, 0)?.unwrap_or_default();
+            let m: Option<String> = arg_opcional(args, 1)?;
+            con_sistema(estado, |s| s.poner_contrasena_arranque(&n, m.as_deref()))
+        }),
         // recuperar(claveRecuperacion: string, nuevaContrasena?: string) → EstadoSistema
         "recuperar" => responder(|| {
             let c: String = arg_opcional(args, 0)?.unwrap_or_default();
@@ -171,7 +175,11 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
         // bloquear() → EstadoSistema
         "bloquear" => responder(|| con_sistema(estado, |s| s.bloqueo(None, false))),
         // cambiarContrasena(actual: string, nueva: string) → ResultadoPrimerUso
-        "cambiarContrasena" => no_implementado(),
+        "cambiarContrasena" => responder(|| {
+            let a: String = arg_opcional(args, 0)?.unwrap_or_default();
+            let n: String = arg_opcional(args, 1)?.unwrap_or_default();
+            con_sistema(estado, |s| s.cambiar_contrasena(&a, &n))
+        }),
         // listarUsuarios() → UsuarioPublico[]
         "listarUsuarios" => responder(|| con_sistema(estado, |s| s.listar_usuarios())),
         // iniciarSesion(usuarioId: number, pin?: string) → UsuarioPublico
@@ -211,19 +219,36 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
             con_sistema(estado, |s| s.guardar_momentos(&m))
         }),
         // listarAuditoria(filtro: { entidad?: string; entidadId?: string; limite?: number }) → EntradaAuditoriaDto[]
-        "listarAuditoria" => no_implementado(),
+        "listarAuditoria" => responder(|| {
+            let f: FiltroAuditoria = arg_opcional(args, 0)?.unwrap_or_default();
+            con_sistema(estado, |s| s.listar_auditoria(&f))
+        }),
         // verificarAuditoria() → { ok: boolean; entradas: number; primerError?: string }
-        "verificarAuditoria" => no_implementado(),
+        "verificarAuditoria" => responder(|| con_sistema(estado, |s| s.verificar_auditoria())),
         // estadoCopias() → EstadoCopias
-        "estadoCopias" => no_implementado(),
+        "estadoCopias" => responder(|| con_sistema(estado, |s| s.estado_copias())),
         // crearCopia(carpeta?: string) → { ruta: string }
-        "crearCopia" => no_implementado(),
+        "crearCopia" => responder(|| con_sistema(estado, |s| s.crear_copia())),
         // desbloquearConCopia(contrasena: string) → EstadoSistema & { aviso: string }
-        "desbloquearConCopia" => no_implementado(),
+        "desbloquearConCopia" => responder(|| {
+            // Sin `spd.datos.bak` en el diseño nuevo: abre los datos actuales y no hay aviso de copia usada.
+            let c: String = arg_opcional(args, 0)?.unwrap_or_default();
+            con_sistema(estado, |s| {
+                s.desbloqueo(&c).map(|r| EstadoSistemaConAviso {
+                    estado: r.estado,
+                    aviso: r.aviso.unwrap_or_default(),
+                })
+            })
+        }),
         // listarCopias() → CopiaDto[]
-        "listarCopias" => no_implementado(),
+        "listarCopias" => responder(|| con_sistema(estado, |s| s.listar_copias())),
         // restaurarCopia(nombre: string, contrasena: string, contrasenaCopia?: string) → ResultadoRestauracion
-        "restaurarCopia" => no_implementado(),
+        "restaurarCopia" => responder(|| {
+            let n: String = arg_opcional(args, 0)?.unwrap_or_default();
+            let c: String = arg_opcional(args, 1)?.unwrap_or_default();
+            let cc: Option<String> = arg_opcional(args, 2)?;
+            con_sistema(estado, |s| s.restaurar_copia(&n, &c, cc.as_deref()))
+        }),
         _ => return None,
     })
 }
