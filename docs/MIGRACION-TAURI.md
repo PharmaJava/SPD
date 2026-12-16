@@ -211,3 +211,17 @@ Pendiente de revisar (copiado del TS o efecto del port):
 - En modo sin contraseña basta ser titular para restaurar; la confirmación la pide sólo la interfaz.
 - `guardarAjustes` con `lector: null` se acepta (el TS lo rechazaba) y el lector guardado pierde claves desconocidas.
 - Faltan por traducir `endurecimiento.test.ts`, `correcciones-funcionales.test.ts` y unas 9 pruebas de `sistema.test.ts`.
+
+## Servicios de clínica y preparación (27 + 16 métodos, integrados)
+
+- Enumeraciones inválidas (sexo, estado, tipo…) dan ARGUMENTOS y no VALIDACION: el contrato tipado las rechaza al leer los argumentos.
+- La hora de Madrid se calcula con la regla europea del cambio de hora (último domingo de marzo/octubre, 01:00 UTC), sin `chrono-tz`: idéntico al TS desde 1996.
+- Las plantillas de consentimiento se incrustan al compilar desde `plantillas/consentimientos/*.md`: no hay copia generada que se desvíe.
+- `vistaEtiqueta` pasa siempre `unidadesEsperadas` (las unidades que pide la pauta); sin ellas, la etiqueta no es imprimible.
+- Hay consultas repetidas entre clínica y preparación (tratamientos activos, envases con medicamento, momentos, alertas, consentimientos): pendiente unificarlas.
+
+Pendiente de revisar (copiado del TS):
+- Una corrección del mismo día cierra la versión errónea con `vigente_hasta = vigente_desde`.
+- Una caja duplicada se admite con `confirmarDuplicado`; sólo queda el motivo en la auditoría.
+- La entrega está protegida dos veces con el mismo código ESTADO.
+- Sin ajuste, la validez del SPD es 14 días (configuración, no dato clínico).

@@ -141,9 +141,13 @@ fn cada_metodo_lo_atiende_solo_su_grupo() {
             grupo.metodos.contains(&m),
             "{m} no está en la lista de su grupo"
         );
-        // Los grupos portados responden; los demás, todavía no.
+        // Siempre un `Resultado` (nunca un rechazo); los grupos portados no dicen NO_IMPLEMENTADO.
         let resultado = invocar_en(&e, &json!(m), Some(&json!([])));
-        if ["sistema", "clinica"].contains(&grupo.nombre) {
+        assert!(
+            resultado.get("ok").is_some_and(|v| v.is_boolean()),
+            "{m}: {resultado}"
+        );
+        if ["sistema", "clinica", "preparacion"].contains(&grupo.nombre) {
             assert_ne!(resultado, no_implementado(), "{m}");
         } else {
             assert_eq!(resultado, no_implementado(), "{m}");

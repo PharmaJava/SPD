@@ -14,6 +14,8 @@ pub mod error;
 pub mod estado_local;
 pub mod fs_atomico;
 pub mod llave;
+pub mod plantillas;
+pub mod preparacion;
 pub mod protector;
 pub mod sistema;
 

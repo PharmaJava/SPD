@@ -1,12 +1,19 @@
 //! Grupo «Preparación y documentos» del contrato: `ApiClinica` de `evaluarPreparacion` en adelante: preparaciones,
 //! vistas imprimibles, documentos y consentimientos.
 //!
-//! Cada método tiene UNA entrada en `despachar`; mientras no esté portado responde `NO_IMPLEMENTADO`. Para portar
-//! uno, sustituye su `no_implementado()` (ver el ejemplo en `metodos/mod.rs`). Este fichero es sólo de este grupo.
+//! Los 16 métodos están portados: aquí sólo se leen los argumentos y se llama a `spd_servicios::preparacion`.
 
 use serde_json::Value;
+use spd_servicios::contrato::{
+    CrearPreparacionParams, EntregaEntrada, EvaluarPreparacionParams, FiltroPreparaciones,
+    OpcionesValidacion,
+};
+use spd_servicios::contrato::{
+    FirmanteEntrada, OpcionesRegistroDocumento, PeticionGestionSinFirma, TamanoMm,
+};
+use spd_servicios::preparacion::{ciclo, documentos, vistas};
 
-use super::no_implementado;
+use super::{arg, arg_opcional, con_contexto, responder};
 use crate::estado::EstadoApp;
 
 /// Métodos del grupo, en el orden de `src/servicios/metodos.ts`.
@@ -35,40 +42,118 @@ pub struct EstadoGrupo {}
 
 /// Atiende `metodo` si es de este grupo (`None` si no lo es).
 pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Value> {
-    let _ = (estado, args);
     Some(match metodo {
         // evaluarPreparacion(p: EvaluarPreparacionParams) → EvaluacionPreparacion
-        "evaluarPreparacion" => no_implementado(),
+        "evaluarPreparacion" => responder(|| {
+            let p: Option<EvaluarPreparacionParams> = arg_opcional(args, 0)?;
+            con_contexto(estado, |ctx| ciclo::evaluar_preparacion(ctx, p.as_ref()))
+        }),
         // crearPreparacion(p: EvaluarPreparacionParams & { temperatura?: number; humedad?: number; observaciones?: string }) → PreparacionDto
-        "crearPreparacion" => no_implementado(),
+        "crearPreparacion" => responder(|| {
+            let p: Option<CrearPreparacionParams> = arg_opcional(args, 0)?;
+            con_contexto(estado, |ctx| ciclo::crear_preparacion(ctx, p.as_ref()))
+        }),
         // marcarPreparada(id: number) → PreparacionDto
-        "marcarPreparada" => no_implementado(),
+        "marcarPreparada" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            con_contexto(estado, |ctx| ciclo::marcar_preparada(ctx, id))
+        }),
         // validarPreparacion(id: number, opciones?: { confirmarAlergias?: boolean; validadorId?: number }) → PreparacionDto
-        "validarPreparacion" => no_implementado(),
+        "validarPreparacion" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            let o: Option<OpcionesValidacion> = arg_opcional(args, 1)?;
+            con_contexto(estado, |ctx| {
+                ciclo::validar_preparacion(ctx, id, o.as_ref())
+            })
+        }),
         // registrarEntrega(id: number, e: { entregadoA: string; contactoId?: number; observaciones?: string }) → PreparacionDto
-        "registrarEntrega" => no_implementado(),
+        "registrarEntrega" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            let e: Option<EntregaEntrada> = arg_opcional(args, 1)?;
+            con_contexto(estado, |ctx| ciclo::registrar_entrega(ctx, id, e.as_ref()))
+        }),
         // anularPreparacion(id: number, motivo: string) → PreparacionDto
-        "anularPreparacion" => no_implementado(),
+        "anularPreparacion" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            let motivo: Option<String> = arg_opcional(args, 1)?;
+            con_contexto(estado, |ctx| {
+                ciclo::anular_preparacion(ctx, id, motivo.as_deref().unwrap_or(""))
+            })
+        }),
         // listarPreparaciones(filtro?: { pacienteId?: number; estado?: EstadoPreparacion | 'todas' }) → PreparacionDto[]
-        "listarPreparaciones" => no_implementado(),
+        "listarPreparaciones" => responder(|| {
+            let f: Option<FiltroPreparaciones> = arg_opcional(args, 0)?;
+            con_contexto(estado, |ctx| ciclo::listar_preparaciones(ctx, f.as_ref()))
+        }),
         // obtenerPreparacion(id: number) → { preparacion: PreparacionDto; evaluacion: EvaluacionPreparacion }
-        "obtenerPreparacion" => no_implementado(),
+        "obtenerPreparacion" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            con_contexto(estado, |ctx| ciclo::obtener_preparacion(ctx, id))
+        }),
         // vistaEtiqueta(preparacionId: number, tamano?: { anchoMm: number; altoMm: number }) → VistaImprimible
-        "vistaEtiqueta" => no_implementado(),
+        "vistaEtiqueta" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            let tamano: Option<TamanoMm> = arg_opcional(args, 1)?;
+            con_contexto(estado, |ctx| {
+                vistas::vista_etiqueta(ctx, id, tamano.as_ref())
+            })
+        }),
         // vistaHojaPaciente(preparacionId: number) → VistaImprimible
-        "vistaHojaPaciente" => no_implementado(),
+        "vistaHojaPaciente" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            con_contexto(estado, |ctx| vistas::vista_hoja_paciente(ctx, id))
+        }),
         // listarPlantillasDocumento() → PlantillaDocumentoDto[]
-        "listarPlantillasDocumento" => no_implementado(),
+        "listarPlantillasDocumento" => {
+            responder(|| con_contexto(estado, documentos::listar_plantillas))
+        }
         // vistaDocumento(codigo: string, pacienteId: number, firmante?: { nombre: string; dniNie?: string; calidad: 'paciente' | 'representante_legal' | 'guardador_de_hecho'; contactoId?: number }) → VistaDocumento
-        "vistaDocumento" => no_implementado(),
+        "vistaDocumento" => responder(|| {
+            let codigo: String = arg(args, 0)?;
+            let paciente_id: f64 = arg(args, 1)?;
+            let firmante: Option<FirmanteEntrada> = arg_opcional(args, 2)?;
+            con_contexto(estado, |ctx| {
+                documentos::vista_documento(ctx, &codigo, paciente_id, firmante.as_ref())
+            })
+        }),
         // registrarDocumentoFirmado(codigo: string, pacienteId: number, firmante: { nombre: string; dniNie?: string; calidad: 'paciente' | 'representante_legal' | 'guardador_de_hecho'; contactoId?: number }, opciones?: { sustituir?: boolean; motivo?: string }) → { id: number }
-        "registrarDocumentoFirmado" => no_implementado(),
+        "registrarDocumentoFirmado" => responder(|| {
+            let codigo: String = arg(args, 0)?;
+            let paciente_id: f64 = arg(args, 1)?;
+            let firmante: Option<FirmanteEntrada> = arg_opcional(args, 2)?;
+            let opciones: Option<OpcionesRegistroDocumento> = arg_opcional(args, 3)?;
+            con_contexto(estado, |ctx| {
+                documentos::registrar_firmado(
+                    ctx,
+                    &codigo,
+                    paciente_id,
+                    firmante.as_ref(),
+                    opciones.as_ref(),
+                )
+            })
+        }),
         // revocarDocumento(id: number, motivo: string) → null
-        "revocarDocumento" => no_implementado(),
+        "revocarDocumento" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            let motivo: Option<String> = arg_opcional(args, 1)?;
+            con_contexto(estado, |ctx| {
+                documentos::revocar(ctx, id, motivo.as_deref().unwrap_or(""))
+            })
+        }),
         // estadoConsentimientos(pacienteId: number) → EstadoConsentimientosDto
-        "estadoConsentimientos" => no_implementado(),
+        "estadoConsentimientos" => responder(|| {
+            let paciente_id: f64 = arg(args, 0)?;
+            con_contexto(estado, |ctx| {
+                documentos::estado_consentimientos_dto(ctx, paciente_id)
+            })
+        }),
         // gestionarDocumentosSinFirma(p: PeticionGestionSinFirma) → ResultadoGestionSinFirma
-        "gestionarDocumentosSinFirma" => no_implementado(),
+        "gestionarDocumentosSinFirma" => responder(|| {
+            let p: Option<PeticionGestionSinFirma> = arg_opcional(args, 0)?;
+            con_contexto(estado, |ctx| {
+                documentos::gestionar_sin_firma(ctx, p.as_ref())
+            })
+        }),
         _ => return None,
     })
 }
