@@ -198,7 +198,9 @@
         limpiarCaja();
         cn = l.cn ?? ''; lote = l.lote ?? ''; caducidad = l.caducidad ?? ''; serie = l.serie ?? '';
         if (l.ambiguo) { ambiguas = l.candidatas; lectura = ''; pita(); }
-        else lectura = bruto;
+        // Se guarda con el separador ya cambiado por GS: el servidor la vuelve a leer sin conocer el carácter del lector,
+        // y con el «~» (u otro) dentro la daba por ambigua y no dejaba guardar ninguna caja.
+        else lectura = sep ? bruto.split(sep).join(GS) : bruto;
         if (!l.cn) errorEscaneo = 'Ese código no es de un envase español: escribe el código nacional a mano.';
       }
     } else {
