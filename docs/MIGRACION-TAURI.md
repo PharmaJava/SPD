@@ -349,7 +349,7 @@ esas copias no existe.
 | Cambio | Motivo |
 |---|---|
 | Panel «Hoy»: sin carpeta, tarea `sin_carpeta_copias` de gravedad **bloqueo**, la primera de `ORDEN_TIPO`, con la acción `elegirCarpetaCopias` (botón «Elegir carpeta» → Ajustes → Copias de seguridad) | Al ser bloqueo, la interfaz no deja marcarla como vista ni quitarla (`esAvisoProtegido`) |
-| Con carpeta y sin ninguna copia en ella, `sin_copias` (**atención**). Con copias, `copia_atrasada` si la última tiene más de 7 días (sin cambios) | — |
+| Con carpeta y sin ninguna copia en ella, `sin_copias` (**atención**). Con copias, `copia_atrasada` si la última tiene más de **30 días** | Antes eran 7 en el panel y 2 en la barra superior; ahora un solo umbral (`copias::DIAS_COPIA_ATRASADA`) y menos avisos que estorben. Los dos son ámbar y se pueden quitar |
 | `estado_copias_panel` lee las copias que **hay** en la carpeta (`copias::estado_de_copias`, la misma fuente que `estadoCopias`), no `ultima_copia` | Un dato que nadie escribe no puede decidir un aviso. Sólo cuentan las copias con nombre propio, fecha no futura y cabecera; una carpeta que no existe (USB desconectado) cuenta como «sin copias» |
 | No se copia a escondidas en el mismo disco: la copia manual y la automática siguen dando `SIN_CARPETA_COPIAS`. El planificador no lo anota como fallo ni da el día por hecho: al elegir carpeta, el siguiente turno copia | El aviso lo da el panel, no el planificador |
 | La copia previa a una actualización y la de antes de cambiar la contraseña siguen usando la carpeta del programa si no hay otra (`carpeta_de_copias()`, `carpeta_copias_por_defecto`) | Sirven para deshacer ese cambio, no son copias de seguridad, y no cuentan para el panel |

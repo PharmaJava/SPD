@@ -1,6 +1,6 @@
 # SPD · Manual de usuario
 
-Guía rápida para el personal de la farmacia. Versión 0.1 · Programa gratuito para Windows.
+Guía rápida para el personal de la farmacia. Versión 2.0 · Programa gratuito para Windows.
 
 > **Importante.** SPD organiza, registra e imprime. **No decide dosis ni tratamientos** y no sustituye al farmacéutico ni a la ficha técnica. La farmacia es responsable de comprobar cada preparación y de los datos de sus pacientes.
 
@@ -11,6 +11,8 @@ Guía rápida para el personal de la farmacia. Versión 0.1 · Programa gratuito
 3. Acepta la licencia y sigue el instalador. Al terminar, abre **SPD** desde el escritorio o el menú Inicio.
 
 Junto a cada versión se publica su suma de comprobación (SHA-256) por si quieres verificar el fichero descargado.
+
+**Si ya usabas la versión 1.x**: la 2.0 es un programa renovado que **no trae los datos de la 1.x**; empieza vacía y se instala aparte, sin tocar la 1.x. La 1.x no se actualiza sola a la 2.0: hay que descargarla e instalarla a mano. Da de alta de nuevo farmacia, usuarios y pacientes en la 2.0 y **no desinstales la 1.x hasta haberlo hecho**.
 
 ## 2. Primer uso: contraseña y clave de recuperación
 
@@ -122,7 +124,7 @@ Solo pueden hacerlo el titular y los farmacéuticos. En cada paciente el documen
 
 Los datos están **solo en este ordenador**. Una avería o un robo sin copia significa perderlo todo.
 
-**Ajustes → Copias de seguridad**: elige una carpeta (mejor un disco externo, un USB o la nube de la farmacia) y pulsa **Crear copia ahora**. Las copias van **cifradas**. Haz una al terminar cada jornada o al menos cada semana; si se atrasa, aparece un aviso arriba.
+**Ajustes → Copias de seguridad**: elige una carpeta (mejor un disco externo, un USB o la nube de la farmacia) y pulsa **Crear copia ahora**. Las copias van **cifradas**. Además, con la carpeta elegida, el programa hace una copia automática cada día. Si la última copia tiene **más de 30 días**, aparece un aviso ámbar arriba y en **Hoy**; puedes quitarlo si te molesta.
 
 **Mientras no elijas una carpeta no se hace ninguna copia**: ni la que pides con **Crear copia ahora** ni la automática diaria. El programa no guarda copias por su cuenta en el mismo disco, porque una avería del ordenador se las llevaría con los datos. Por eso, hasta que la elijas, la pantalla **Hoy** muestra en rojo «No se está haciendo ninguna copia de seguridad», que no se puede quitar, y en Ajustes la carpeta aparece como «Ninguna: no se están haciendo copias». Con la carpeta elegida, si aún no hay ninguna copia, **Hoy** también lo avisa. La copia que se hace antes de instalar una actualización o de cambiar la contraseña sí se guarda, si no hay carpeta, en la carpeta de datos del programa: sirve para deshacer ese cambio, no como copia de seguridad.
 

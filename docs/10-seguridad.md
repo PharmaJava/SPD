@@ -157,12 +157,14 @@ datos**; el cifrado de la base es el mismo en los dos modos.
 - **Sin carpeta elegida no hay copia** (ni manual ni automática) y no se
   copia a escondidas en el mismo disco: el panel «Hoy» lo muestra como
   bloqueo, que no se puede ocultar, hasta que se elige una carpeta. Con
-  carpeta y sin ninguna copia, aviso; con la última de hace más de 7 días,
-  aviso.
+  carpeta y sin ninguna copia, aviso; con la última de hace más de 30 días,
+  aviso. Estos dos avisos son ámbar y se pueden quitar (no estorban el
+  trabajo); el de «sin carpeta» no.
 - Copia obligatoria **antes de cada migración** de versión.
 - **Prueba de restauración** guiada desde Ajustes (una copia que nunca se ha
   restaurado no se sabe si sirve).
-- Aviso en el panel si la última copia tiene más de 2 días.
+- Un único umbral de «copia atrasada», **30 días** (`DIAS_COPIA_ATRASADA` en
+  `servicios/src/copias.rs`), para la barra superior, el panel «Hoy» y Ajustes.
 - Copia en la nube: **no** por defecto. Si la farmacia la quiere, cifrada en
   el puesto antes de subirla, y con contrato con el proveedor.
 
