@@ -150,7 +150,8 @@
   $effect(() => { if (activa === 'copias' && !copias) spd.estadoCopias().then(r => { if (r.ok) copias = r.datos; }); });
   async function hacerCopia() {
     haciendo = true; const r = await spd.crearCopia(); haciendo = false;
-    if (r.ok) { avisar('Copia de seguridad creada.'); copias = null; alcambiar(); } else avisar(r.error, 'bloqueo', 7000);
+    // La lista de copias también se vuelve a pedir: si no, sigue diciendo «Todavía no hay copias».
+    if (r.ok) { avisar('Copia de seguridad creada.'); copias = null; lista = null; errLista = null; alcambiar(); } else avisar(r.error, 'bloqueo', 7000);
   }
   const ORIGEN: Record<string, string> = { automatica: 'Automática', manual: 'Manual', antes_actualizar: 'Antes de actualizar', antes_restaurar: 'Antes de restaurar', antes_cambio_acceso: 'Antes de cambiar el acceso', desconocido: 'Sin ficha' };
   let lista = $state<CopiaDto[] | null>(null); let errLista = $state<string | null>(null);
@@ -166,12 +167,15 @@
     if (!sinContrasenaArranque && !rc.pass) { errRc = 'Escribe la contraseña de la farmacia.'; return; }
     restaurando = true; errRc = null;
     const r = await spd.restaurarCopia(resC.nombre, rc.pass, rc.passCopia || undefined); restaurando = false;
-    if (r.ok) { resC = null; avisar(r.datos.aviso, 'ok', 15000); lista = null; copias = null; alcambiar(); }
+    // Restaurar cierra la sesión en el programa («Vuelve a iniciar sesión con tu PIN»): se relee el estado para que la
+    // interfaz no siga mostrando a la persona como dentro y pida el PIN, en vez de fallar cada llamada con SIN_SESION.
+    // (Las listas se piden de nuevo al volver a entrar: pedirlas ahora fallaría sin sesión.)
+    if (r.ok) { resC = null; avisar(r.datos.aviso, 'ok', 15000); alcambiar(); window.dispatchEvent(new CustomEvent('spd:estado')); }
     else { errRc = r.error; if (r.codigo === 'CONTRASENA_COPIA' || r.codigo === 'COPIA_SISTEMA_AJENA') pedirPassCopia = true; }
   }
   async function elegirCarpeta() {
     const r = await spd.elegirCarpeta('Carpeta para las copias de seguridad');
-    if (r.ok && r.datos) { if (await guardarAj({ carpetaCopias: r.datos }, 'Carpeta guardada.')) copias = null; } else if (!r.ok) avisar(r.error, 'bloqueo', 6000);
+    if (r.ok && r.datos) { if (await guardarAj({ carpetaCopias: r.datos }, 'Carpeta guardada.')) { copias = null; lista = null; errLista = null; } } else if (!r.ok) avisar(r.error, 'bloqueo', 6000);
   }
 
   // ───── Seguridad ─────
