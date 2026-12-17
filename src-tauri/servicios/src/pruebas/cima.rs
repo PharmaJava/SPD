@@ -48,7 +48,10 @@ fn simular(
         if url.contains("/medicamento?") {
             medicamento()
         } else if url.contains("docSegmentado") {
-            seccion.as_ref().map(|s| s()).unwrap_or_else(|| resp(404, ""))
+            seccion
+                .as_ref()
+                .map(|s| s())
+                .unwrap_or_else(|| resp(404, ""))
         } else {
             panic!("ruta inesperada {url}")
         }
@@ -102,8 +105,14 @@ fn exito_completo_ficha_y_seccion_3_propuesta_de_descripcion_y_aptitud() {
         .unwrap()
         .colores
         .contains(&"blanco".to_string()));
-    assert_eq!(m.ranurado, None, "la divisibilidad la marca el farmacéutico");
-    assert_eq!(m.spd_aptitud, None, "la aptitud propuesta no se aplica sola");
+    assert_eq!(
+        m.ranurado, None,
+        "la divisibilidad la marca el farmacéutico"
+    );
+    assert_eq!(
+        m.spd_aptitud, None,
+        "la aptitud propuesta no se aplica sola"
+    );
     assert_eq!(
         m.url_ficha_tecnica.as_deref(),
         Some("https://cima.aemps.es/cima/pdfs/ft/65432/FT_65432.pdf")
@@ -193,7 +202,12 @@ fn json_invalido_disponible_false() {
 #[test]
 fn respuesta_html_pagina_de_error_disponible_false() {
     let (_, r) = cima_con(
-        || resp(200, "<!doctype html><html><body>Mantenimiento</body></html>"),
+        || {
+            resp(
+                200,
+                "<!doctype html><html><body>Mantenimiento</body></html>",
+            )
+        },
         None,
     );
     assert!(!r.disponible);
@@ -201,7 +215,14 @@ fn respuesta_html_pagina_de_error_disponible_false() {
 
 #[test]
 fn json_que_no_es_objeto_disponible_false() {
-    for c in ["[]", "[{\"nombre\":\"X\"}]", "5", "null", "\"hola\"", "true"] {
+    for c in [
+        "[]",
+        "[{\"nombre\":\"X\"}]",
+        "5",
+        "null",
+        "\"hola\"",
+        "true",
+    ] {
         let (_, r) = cima_con(move || resp(200, c), None);
         assert!(!r.disponible, "{c}");
     }
@@ -405,7 +426,10 @@ fn seccion_3_en_json() {
         json!({ "contenido": SECCION3 }).to_string(),
         json!([{ "contenido": SECCION3 }]).to_string(),
     ] {
-        let (_, r) = cima_con(json_ok(ficha()), Some(Box::new(move || resp(200, c.clone()))));
+        let (_, r) = cima_con(
+            json_ok(ficha()),
+            Some(Box::new(move || resp(200, c.clone()))),
+        );
         assert_eq!(
             r.medicamento.unwrap().descripcion_estado,
             DescripcionEstado::Propuesta
@@ -428,7 +452,9 @@ fn seccion_3_sin_informacion_de_aspecto_no_se_inventa_nada() {
 fn seccion_3_con_html_hostil_solo_texto() {
     let (_, r) = cima_con(
         json_ok(ficha()),
-        seccion("<script>alert(1)</script><p>Comprimidos blancos, redondos.</p><img src=x onerror=1>"),
+        seccion(
+            "<script>alert(1)</script><p>Comprimidos blancos, redondos.</p><img src=x onerror=1>",
+        ),
     );
     let d = r.descripcion.unwrap();
     assert!(!d.texto_original.contains('<') && !d.texto_original.contains("alert"));
@@ -489,7 +515,10 @@ fn estupefaciente_psicotropo_se_leen_de_las_condiciones_de_prescripcion() {
     );
     assert!(e.medicamento.unwrap().estupefaciente);
     let (_, p) = cima_con(
-        json_ok(con(ficha(), json!({ "cpresc": "Receta. Psicótropo (Lista IV)" }))),
+        json_ok(con(
+            ficha(),
+            json!({ "cpresc": "Receta. Psicótropo (Lista IV)" }),
+        )),
         None,
     );
     assert!(p.medicamento.unwrap().psicotropo);
@@ -526,7 +555,10 @@ fn unidades_de_presentacion_solo_si_es_inequivoco() {
         unidades_de_presentacion(Some("Algo 5 mg, 2 blísteres de 14 comprimidos")),
         None
     );
-    assert_eq!(unidades_de_presentacion(Some("Algo 5 mg comprimidos")), None);
+    assert_eq!(
+        unidades_de_presentacion(Some("Algo 5 mg comprimidos")),
+        None
+    );
     assert_eq!(unidades_de_presentacion(None), None);
 }
 
@@ -546,7 +578,10 @@ fn utilidades() {
         html_a_texto("<p>A&nbsp;&amp;&#233;</p><script>x()</script>B"),
         "A &é\nB"
     );
-    assert_eq!(normalizar_cn_cima(&json!(" 654321 ")).as_deref(), Some("654321"));
+    assert_eq!(
+        normalizar_cn_cima(&json!(" 654321 ")).as_deref(),
+        Some("654321")
+    );
     assert_eq!(texto_seccion3("<p></p>"), None);
     assert_eq!(texto_seccion3("{roto"), None);
     assert_eq!(TIEMPO_LIMITE_CIMA_MS, 8000);

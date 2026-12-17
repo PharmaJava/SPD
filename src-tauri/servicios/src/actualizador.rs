@@ -34,7 +34,9 @@ use crate::contrato::{
     ResultadoBusquedaActualizacion,
 };
 use crate::error::{ErrorSpd, ResultadoSpd};
-use crate::http::{leer_por_trozos, leer_todo, ClienteHttp, ErrorHttp, ErrorLectura, RespuestaHttp};
+use crate::http::{
+    leer_por_trozos, leer_todo, ClienteHttp, ErrorHttp, ErrorLectura, RespuestaHttp,
+};
 
 pub const TIEMPO_PETICION_MS: u64 = 10_000;
 pub const TIEMPO_DESCARGA_MS: u64 = 15 * 60_000;
@@ -124,10 +126,9 @@ impl From<ErrorRed> for Fallo {
 fn a_error(f: Fallo) -> ErrorSpd {
     match f {
         Fallo::Red(e) => ErrorSpd::new(e.mensaje, e.codigo),
-        Fallo::Generico => ErrorSpd::new(
-            "No se pudo completar la operación.",
-            "ERROR_ACTUALIZACION",
-        ),
+        Fallo::Generico => {
+            ErrorSpd::new("No se pudo completar la operación.", "ERROR_ACTUALIZACION")
+        }
     }
 }
 
@@ -137,7 +138,6 @@ fn codigo_de(f: &Fallo) -> &'static str {
         Fallo::Generico => "ERROR_ACTUALIZACION",
     }
 }
-
 
 /// Libera `ocupado` al salir (también si algo entra en pánico).
 struct Ocupado<'a>(&'a AtomicBool);
@@ -217,7 +217,10 @@ impl<'a> Actualizador<'a> {
                     let cola = if detalle.is_empty() {
                         ".".to_string()
                     } else {
-                        format!(" Detalle técnico: {}", spd_dominio::js::cortar_utf16(&detalle, 120))
+                        format!(
+                            " Detalle técnico: {}",
+                            spd_dominio::js::cortar_utf16(&detalle, 120)
+                        )
                     };
                     return Err(er(
                         format!("No se pudo conectar con el servidor de actualizaciones (¿sin conexión a internet?){cola}"),
@@ -418,11 +421,12 @@ impl<'a> Actualizador<'a> {
     }
 
     fn buscar_dentro(&self, manual: bool) -> Result<ResultadoBusquedaActualizacion, Fallo> {
-        let ok = |estado, version: Option<String>, mensaje: String| ResultadoBusquedaActualizacion {
-            estado,
-            version_nueva: version,
-            mensaje,
-        };
+        let ok =
+            |estado, version: Option<String>, mensaje: String| ResultadoBusquedaActualizacion {
+                estado,
+                version_nueva: version,
+                mensaje,
+            };
         let prefs = self.cargar_prefs();
         let release: Option<ReleasePublicada> = match self.json(URL_API_ULTIMA) {
             Ok(v) => interpretar_release(&v).map_err(|_| Fallo::Generico)?,

@@ -18,11 +18,13 @@ use std::time::Duration;
 use regex::Regex;
 use serde_json::{Map, Value};
 use spd_dominio::aptitud_spd::{clasificar_medicamento, EntradaMedicamento};
+use spd_dominio::descripcion_fisica::{
+    analizar_descripcion, resumen_descripcion, PropuestaDescripcion,
+};
 use spd_dominio::js::{
     cortar_utf16 as slice16, es_espacio_js as es_s_js, longitud_js as len16, numero_js, trim_js,
     CLASE_ESPACIO_JS as S_JS,
 };
-use spd_dominio::descripcion_fisica::{analizar_descripcion, resumen_descripcion, PropuestaDescripcion};
 use unicode_normalization::UnicodeNormalization;
 
 use crate::contrato::{DescripcionEstado, MedicamentoDto, RespuestaCima};
@@ -61,7 +63,9 @@ fn es_control(c: char) -> bool {
 }
 
 fn quitar_control(s: &str) -> String {
-    s.chars().map(|c| if es_control(c) { ' ' } else { c }).collect()
+    s.chars()
+        .map(|c| if es_control(c) { ' ' } else { c })
+        .collect()
 }
 
 fn texto_numero(n: &serde_json::Number) -> String {
@@ -319,7 +323,10 @@ fn pedir_una_vez(
     })?;
     // `text()` de fetch: UTF-8 con reemplazo y sin BOM inicial.
     let cuerpo = String::from_utf8_lossy(&bytes);
-    let cuerpo = cuerpo.strip_prefix('\u{feff}').unwrap_or(&cuerpo).to_string();
+    let cuerpo = cuerpo
+        .strip_prefix('\u{feff}')
+        .unwrap_or(&cuerpo)
+        .to_string();
     if len16(&cuerpo) > MAX_CUERPO {
         return Err(TipoFallo::Grande);
     }
@@ -384,7 +391,9 @@ pub fn unidades_de_presentacion(nombre: Option<&str>) -> Option<f64> {
     let nombre = nombre?;
     let cola = trim_js(nombre.rsplit(',').next().unwrap_or(""));
     let m = COLA
-        .get_or_init(|| Regex::new(&format!(r"^([0-9]{{1,4}}){S_JS}+\p{{L}}[\p{{L}} ]*$")).expect("regex"))
+        .get_or_init(|| {
+            Regex::new(&format!(r"^([0-9]{{1,4}}){S_JS}+\p{{L}}[\p{{L}} ]*$")).expect("regex")
+        })
         .captures(cola)?;
     if re(
         r"(?i)(?-u:\b)(blisteres?|blísteres?|envases?|viales?|x)(?-u:\b)",
@@ -439,7 +448,9 @@ fn leer_ficha(cn: &str, bruto: &Value) -> Result<FichaLeida, String> {
             }
         }
     } else {
-        avisos.push("No se pudo comprobar que la presentación coincide con el CN pedido: revisar.".into());
+        avisos.push(
+            "No se pudo comprobar que la presentación coincide con el CN pedido: revisar.".into(),
+        );
     }
 
     let nregistro = match b.get("nregistro") {
@@ -607,13 +618,17 @@ pub fn consultar_cima(
 
     let respuesta = match pedir(cliente, &format!("{BASE_CIMA}medicamento?cn={cn_ok}"), o) {
         Ok(r) => r,
-        Err(t) => {
-            return no_disponible(match t {
-                TipoFallo::Tiempo => "CIMA no respondió a tiempo. Se puede dar de alta el medicamento a mano.",
-                TipoFallo::Grande => "CIMA devolvió una respuesta anómala (demasiado grande): no se usa.",
-                _ => "No hay conexión con CIMA ahora mismo. Se puede dar de alta el medicamento a mano.",
-            })
-        }
+        Err(t) => return no_disponible(match t {
+            TipoFallo::Tiempo => {
+                "CIMA no respondió a tiempo. Se puede dar de alta el medicamento a mano."
+            }
+            TipoFallo::Grande => {
+                "CIMA devolvió una respuesta anómala (demasiado grande): no se usa."
+            }
+            _ => {
+                "No hay conexión con CIMA ahora mismo. Se puede dar de alta el medicamento a mano."
+            }
+        }),
     };
 
     if respuesta.status == 404
@@ -709,4 +724,3 @@ pub fn consultar_cima(
         aviso: (!avisos.is_empty()).then(|| avisos.join(" · ")),
     })
 }
-

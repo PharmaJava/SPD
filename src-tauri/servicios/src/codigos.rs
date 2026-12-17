@@ -62,15 +62,13 @@ pub fn generar_codigo_svg(texto: &Value, simbologia: &Value) -> ResultadoSpd<Str
         Simbologia::Qrcode => matriz_qr(texto),
         Simbologia::Datamatrix => matriz_datamatrix(texto),
     }
-    .map_err(|e| {
-        ErrorSpd::new(
-            format!("No se pudo generar el código: {e}"),
-            "CODIGO_ERROR",
-        )
-    })?;
+    .map_err(|e| ErrorSpd::new(format!("No se pudo generar el código: {e}"), "CODIGO_ERROR"))?;
     let svg = svg_de(&matriz);
     if !svg.starts_with("<svg") {
-        return Err(ErrorSpd::new("No se pudo generar el código.", "CODIGO_ERROR"));
+        return Err(ErrorSpd::new(
+            "No se pudo generar el código.",
+            "CODIGO_ERROR",
+        ));
     }
     Ok(svg)
 }
@@ -107,11 +105,7 @@ fn matriz_datamatrix(texto: &str) -> Result<Matriz, String> {
     for (x, y) in b.pixels() {
         negro[y * ancho + x] = true;
     }
-    Ok(Matriz {
-        ancho,
-        alto,
-        negro,
-    })
+    Ok(Matriz { ancho, alto, negro })
 }
 
 /// SVG determinista: una tira horizontal por cada racha de módulos negros de una fila.
@@ -201,7 +195,13 @@ mod pruebas {
 
     #[test]
     fn simbologia_no_admitida_fallo() {
-        for s in [json!("code128"), json!(""), Value::Null, json!(3), json!("QRCODE")] {
+        for s in [
+            json!("code128"),
+            json!(""),
+            Value::Null,
+            json!(3),
+            json!("QRCODE"),
+        ] {
             let e = generar_codigo_svg(&json!("x"), &s).unwrap_err();
             assert_eq!(e.codigo, "CODIGO_SIMBOLOGIA");
         }

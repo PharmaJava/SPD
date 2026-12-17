@@ -115,7 +115,9 @@ impl ClienteReqwest {
     /// Un cliente por proceso (construirlo carga los certificados del sistema).
     pub fn compartido() -> Result<&'static ClienteReqwest, String> {
         static C: OnceLock<Result<ClienteReqwest, String>> = OnceLock::new();
-        C.get_or_init(ClienteReqwest::new).as_ref().map_err(Clone::clone)
+        C.get_or_init(ClienteReqwest::new)
+            .as_ref()
+            .map_err(Clone::clone)
     }
 }
 
