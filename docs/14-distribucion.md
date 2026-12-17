@@ -49,3 +49,17 @@ programa solo en mitad de una preparación.
 El instalador muestra `LICENSE.txt` y exige aceptarla. La primera ejecución
 repite el aviso de que el programa no es un producto sanitario y de que la
 farmacia es responsable de sus datos y de verificar cada preparación.
+
+## Paso de la 1.x (Electron) a la 2.0 (Tauri)
+
+Decisión del farmacéutico: la 2.0 se publica **sin importar los datos de la 1.x**. La 2.0 guarda los datos en
+SQLCipher, con otra envoltura de la clave y en otra carpeta (`%APPDATA%\es.spd.gestion`; la 1.x usaba
+`%APPDATA%\SPD\datos`), y no sabe leer los de la 1.x.
+
+| Medida | Motivo |
+|---|---|
+| El instalador de la 2.x se llama `SPD-<versión>-x64-setup.exe` (antes `SPD-<versión>-win-x64.exe`) | El actualizador de una 1.x instalada sólo instala un fichero con el nombre antiguo exacto. Con el nombre nuevo la 1.x no encuentra instalador («aún no tiene instalador verificable») y **no instala la 2.0 por su cuenta**, que abriría vacía |
+| Las notas de la release avisan a quien venga de la 1.x | Tiene que volver a dar de alta los datos y no desinstalar la 1.x hasta haberlo hecho |
+| La 2.0 se instala aparte de la 1.x (otra carpeta de programa y de datos) | Instalar la 2.0 no toca la 1.x ni sus datos |
+
+Pendiente de comprobar en Windows: que los dos programas convivan (accesos directos con el mismo nombre «SPD»).
