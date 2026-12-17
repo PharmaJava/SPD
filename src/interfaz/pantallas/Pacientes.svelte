@@ -106,8 +106,8 @@
           <tr class="clicable" onclick={(e) => { if (!(e.target as HTMLElement).closest('a,button')) ir(`pacientes/${p.id}`); }}>
             <td class="nombre"><a class="enlace-fila" href="#/pacientes/{p.id}" onkeydown={(e) => { if (e.key === ' ') { e.preventDefault(); ir(`pacientes/${p.id}`); } }}>{p.nombreCompleto}</a>{#if p.estado !== 'activo'} <span class="etiqueta atencion">{ESTADOS_PACIENTE[p.estado]}</span>{/if}</td>
             <td>{#if p.origen === 'centro'}{p.centro}{#if p.centroTipo} <span class="etiqueta info">{constantes().etiquetaTipoCentro[p.centroTipo]}</span>{/if}{:else}<span class="etiqueta">Individual</span>{/if}{#if p.habitacion} · {p.habitacion}{/if}</td>
-            <td>{#if p.alergias.length}<div class="etiquetas">{#each p.alergias as a}<span class="etiqueta alergia">{a}</span>{/each}</div>{:else}<span class="suave">—</span>{/if}</td>
-            <td>{#if p.consentimientoGestionado}<span class="etiqueta info" title="Gestionado sin firma individual">Gestionado, sin firma</span>{:else if p.consentimientoSpd}<span class="etiqueta ok">Firmado</span>{:else}<span class="etiqueta atencion">Falta</span>{/if}</td>
+            <td>{#if p.alergias.length}<div class="etiquetas">{#each p.alergias as a}<span class="etiqueta alergia con-icono"><Icono n="alerta" tam={13} /> {a}</span>{/each}</div>{:else}<span class="suave">—</span>{/if}</td>
+            <td>{#if p.consentimientoGestionado}<span class="etiqueta info con-icono" title="Gestionado sin firma individual"><Icono n="info" tam={13} /> Gestionado, sin firma</span>{:else if p.consentimientoSpd}<span class="etiqueta ok con-icono"><Icono n="ok" tam={13} /> Firmado</span>{:else}<span class="etiqueta atencion con-icono"><Icono n="alerta" tam={13} /> Falta</span>{/if}</td>
             <td><Cobertura dias={p.coberturaDias} /></td>
             <td>{fecha(p.proximaPreparacion)}</td>
           </tr>

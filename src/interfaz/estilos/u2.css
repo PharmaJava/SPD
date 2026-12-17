@@ -34,7 +34,7 @@
 .paso { flex: 1; display: flex; align-items: center; gap: .7rem; padding: .7rem 1rem; border-radius: var(--radio); background: var(--superficie-2); color: var(--texto-suave); font-weight: 600; border: 2px solid transparent; }
 .paso .num { width: 2rem; height: 2rem; border-radius: 50%; display: grid; place-items: center; background: var(--superficie); border: 2px solid var(--borde); font-weight: 800; flex: none; }
 .paso.activo { background: var(--acento-fondo); color: var(--acento-fuerte); border-color: var(--acento); }
-.paso.activo .num { background: var(--acento); border-color: var(--acento); color: #fff; }
+.paso.activo .num { background: var(--acento); border-color: var(--acento); color: var(--sobre-acento); }
 .paso.hecho { color: var(--ok); } .paso.hecho .num { background: var(--ok-fondo); border-color: var(--ok); color: var(--ok); }
 .barra-acciones { display: flex; gap: .8rem; align-items: center; justify-content: flex-end; flex-wrap: wrap; margin-top: 1.2rem; padding-top: 1rem; border-top: 1px solid var(--borde); }
 .barra-acciones .espacio { flex: 1; }
