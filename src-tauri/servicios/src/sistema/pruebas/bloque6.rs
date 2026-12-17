@@ -115,11 +115,10 @@ fn impresion_de_etiquetas_se_guarda_por_farmacia_se_valida_y_lo_invalido_no_camb
     modo["modo"] = json!("otro");
     for mala in [columnas, escala, modo] {
         // Lo que no deserializa lo rechaza la lectura del argumento (ARGUMENTOS); lo demás, la validación.
-        match serde_json::from_value::<AjustesParciales>(json!({ "impresionEtiquetas": mala })) {
-            Ok(a) => {
-                mal(e.s().guardar_ajustes(&a), "AJUSTE_INVALIDO");
-            }
-            Err(_) => {}
+        if let Ok(a) =
+            serde_json::from_value::<AjustesParciales>(json!({ "impresionEtiquetas": mala }))
+        {
+            mal(e.s().guardar_ajustes(&a), "AJUSTE_INVALIDO");
         }
     }
     assert_eq!(

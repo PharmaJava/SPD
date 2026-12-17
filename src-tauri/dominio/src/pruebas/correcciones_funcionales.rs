@@ -31,7 +31,7 @@ fn codigos(e: &EntradaPreparacion) -> Vec<String> {
         .bloqueos
         .iter()
         .map(|b| {
-            serde_json::to_value(&b.codigo)
+            serde_json::to_value(b.codigo)
                 .unwrap()
                 .as_str()
                 .unwrap()
