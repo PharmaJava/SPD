@@ -90,9 +90,9 @@ export async function crearServidorDev(opciones = {}) {
   mkdirSync(rutaDatos, { recursive: true });
   const carpetaImpresos = opciones.carpetaImpresos ?? join(RAIZ, 'capturas', 'impresos');
 
-  const [sis, base, prep, cima, codigos] = await Promise.all([
+  const [sis, base, prep, cima, codigos, dom] = await Promise.all([
     cargar('src/servicios/sistema.ts'), cargar('src/servicios/clinica-base.ts'), cargar('src/servicios/clinica-preparacion.ts'),
-    cargar('src/servicios/cima.ts'), cargar('src/servicios/codigos.ts'),
+    cargar('src/servicios/cima.ts'), cargar('src/servicios/codigos.ts'), cargar('src/servicios/dominio-api.ts'),
   ]);
   const estadoModulo = (m, nombre) => m.mod ? null : m.pendiente ? `Módulo ${nombre} pendiente` : `Módulo ${nombre} no se pudo cargar: ${m.error}`;
 
@@ -104,8 +104,8 @@ export async function crearServidorDev(opciones = {}) {
   const externo = crearExternoDev({ cima: cima.mod, codigos: codigos.mod, carpetaImpresos });
 
   // Una sola API fusionada. Cada método sabe de qué módulo viene para decir cuál falta.
-  const fuentes = { sistema: sistema?.api ?? null, clinicaBase: null, clinicaPrep: null, externa: externo };
-  const errores = { sistema: errorSistema, clinicaBase: estadoModulo(base, 'clinica-base'), clinicaPrep: estadoModulo(prep, 'clinica-preparacion') };
+  const fuentes = { sistema: sistema?.api ?? null, clinicaBase: null, clinicaPrep: null, externa: externo, dominio: dom.mod ? dom.mod.crearDominio() : null };
+  const errores = { dominio: estadoModulo(dom, 'dominio'), sistema: errorSistema, clinicaBase: estadoModulo(base, 'clinica-base'), clinicaPrep: estadoModulo(prep, 'clinica-preparacion') };
   if (sistema && base.mod) { try { fuentes.clinicaBase = base.mod.crearClinicaBase(sistema.ctx); } catch (e) { errores.clinicaBase = 'Módulo clinica-base no arrancó: ' + (e instanceof Error ? e.message : String(e)); } }
   if (sistema && prep.mod) { try { fuentes.clinicaPrep = prep.mod.crearClinicaPreparacion(sistema.ctx); } catch (e) { errores.clinicaPrep = 'Módulo clinica-preparacion no arrancó: ' + (e instanceof Error ? e.message : String(e)); } }
   if (!sistema && !errores.clinicaBase) errores.clinicaBase = 'Módulo clinica-base pendiente (necesita el sistema)';
@@ -115,6 +115,7 @@ export async function crearServidorDev(opciones = {}) {
     const grupo = GRUPO_DE_METODO[metodo];
     const candidatos = grupo === 'sistema' ? [['sistema', fuentes.sistema]]
       : grupo === 'externa' ? [['externa', fuentes.externa]]
+      : grupo === 'dominio' ? [['dominio', fuentes.dominio]]
       : [['clinicaBase', fuentes.clinicaBase], ['clinicaPrep', fuentes.clinicaPrep]];
     for (const [, fuente] of candidatos) {
       if (fuente && Object.hasOwn(fuente, metodo) && typeof fuente[metodo] === 'function') {
@@ -123,7 +124,7 @@ export async function crearServidorDev(opciones = {}) {
       }
     }
     // Ningún módulo lo implementa: se dice cuál falta (no se inventa una respuesta).
-    const clave = grupo === 'sistema' ? 'sistema' : grupo === 'externa' ? 'externa' : null;
+    const clave = grupo === 'sistema' ? 'sistema' : grupo === 'externa' ? 'externa' : grupo === 'dominio' ? 'dominio' : null;
     const msj = clave ? errores[clave] : (errores.clinicaBase || errores.clinicaPrep);
     return fallo(msj ?? `Método «${metodo}» no implementado todavía`, 'PENDIENTE');
   }

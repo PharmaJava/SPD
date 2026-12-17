@@ -11,7 +11,7 @@
  */
 import type { NombreMetodo } from './api.ts';
 
-export type GrupoMetodo = 'sistema' | 'clinica' | 'externa';
+export type GrupoMetodo = 'sistema' | 'clinica' | 'externa' | 'dominio';
 
 export const GRUPO_DE_METODO: Record<NombreMetodo, GrupoMetodo> = {
   // ApiSistema
@@ -37,6 +37,10 @@ export const GRUPO_DE_METODO: Record<NombreMetodo, GrupoMetodo> = {
   consultarCima: 'externa', listarImpresoras: 'externa', imprimirHtml: 'externa', exportarPdf: 'externa',
   elegirCarpeta: 'externa', codigoSvg: 'externa', copiarAlPortapapeles: 'externa',
   estadoActualizaciones: 'externa', guardarPreferenciasActualizaciones: 'externa', buscarActualizaciones: 'externa', listarVersiones: 'externa',
+  // ApiDominio (reglas puras: en Tauri las sirve spd_dominio)
+  constantesDominio: 'dominio', parsearGS1: 'dominio', normalizarCN: 'dominio', tomasDelPeriodo: 'dominio', avisosPauta: 'dominio',
+  normalizarConfigImpresion: 'dominio', tamanoDeEtiqueta: 'dominio', componerImpresion: 'dominio', hojaDePrueba: 'dominio',
+  bloqueosParaMostrar: 'dominio', ordenLlenado: 'dominio', sugerirCentros: 'dominio', buscarCentroIgual: 'dominio', resumenDescripcion: 'dominio',
 };
 
 /** Nombres de todos los métodos del contrato. */

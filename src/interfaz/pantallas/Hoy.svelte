@@ -7,7 +7,7 @@
   import Icono from '../componentes/Icono.svelte';
   import Aviso from '../componentes/Aviso.svelte';
   import { mensajeError } from '../componentes/util.ts';
-  import { aplicarEstado } from '../../dominio/avisos.ts';
+  import { aplicarEstado } from '../lib/reglas-avisos.ts';
   import { estadoAvisos, mostrarQuitados, sacarAviso, sacarVistos, verAviso } from '../lib/avisos.ts';
 
   let panel = $state<PanelHoy | null>(null); let error = $state<string | null>(null);

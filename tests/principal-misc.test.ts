@@ -115,7 +115,7 @@ test('ensamblar: cada método viene de su grupo; no falta ninguno', async () => 
   const mitad = clin.length >> 1;
   const base = Object.fromEntries(clin.slice(0, mitad).map(m => [m, fnOk()]));
   const prep = Object.fromEntries(clin.slice(mitad).map(m => [m, fnOk()]));
-  const { api, faltan } = ensamblarApi({ sistema: pieza('sistema') as any, clinicaBase: base as any, clinicaPreparacion: prep as any, externo: pieza('externa') as any });
+  const { api, faltan } = ensamblarApi({ sistema: pieza('sistema') as any, clinicaBase: base as any, clinicaPreparacion: prep as any, externo: pieza('externa') as any, dominio: pieza('dominio') as any });
   assert.deepEqual(faltan, []);
   for (const m of METODOS) assert.equal(typeof (api as any)[m], 'function', m);
   assert.deepEqual(await (api as any).estado(), { ok: true, datos: null });

@@ -13,8 +13,8 @@ import {
 import {
   aplicarEstado, claveAviso, ESTADO_AVISOS_VACIO, esAvisoProtegido, marcarVisto, quitarAviso, quitarVistos, restaurarAvisos,
   tiposGuardadosValidos, TIPOS_DE_SEGURIDAD,
-} from '../src/dominio/avisos.ts';
-import type { AvisoBasico } from '../src/dominio/avisos.ts';
+} from '../src/interfaz/lib/reglas-avisos.ts';
+import type { AvisoBasico } from '../src/interfaz/lib/reglas-avisos.ts';
 
 const lista = () => get(tostadas);
 

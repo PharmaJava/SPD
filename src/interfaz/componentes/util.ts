@@ -1,6 +1,6 @@
 /** Utilidades comunes de la interfaz de base (U1). Sin DOM salvo aplicarAspecto/copiar. */
 import { get, writable } from 'svelte/store';
-import { tiposGuardadosValidos } from '../../dominio/avisos.ts';
+import { tiposGuardadosValidos } from '../lib/reglas-avisos.ts';
 
 /** Texto para la persona cuando el servicio sólo manda el código (o un mensaje que es un código en bruto). */
 const TEXTO_POR_CODIGO: Record<string, string> = {
