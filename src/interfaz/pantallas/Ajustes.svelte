@@ -269,9 +269,9 @@
   }
 
   // ───── Actualizaciones ─────
-  let prefAct = $state<PreferenciasActualizaciones | null>(null); let buscandoAct = $state(false); let msgAct = $state<{ tipo: 'info' | 'ok' | 'atencion' | 'bloqueo'; texto: string } | null>(null);
+  let prefAct = $state<PreferenciasActualizaciones | null>(null); let errAct = $state<string | null>(null); let buscandoAct = $state(false); let msgAct = $state<{ tipo: 'info' | 'ok' | 'atencion' | 'bloqueo'; texto: string } | null>(null);
   let versiones = $state<VersionPublicada[] | null>(null); let errVer = $state<string | null>(null); let cargandoVer = $state(false);
-  $effect(() => { if (activa === 'actualizaciones' && !prefAct) spd.estadoActualizaciones().then(r => { if (r.ok) prefAct = r.datos; }); });
+  $effect(() => { if (activa === 'actualizaciones' && !prefAct) { errAct = null; spd.estadoActualizaciones().then(r => { if (r.ok) prefAct = r.datos; else errAct = r.error; }); } });
   async function guardarPrefAct(p: { comprobarAlArrancar?: boolean; versionIgnorada?: string | null }) { const r = await spd.guardarPreferenciasActualizaciones(p); if (r.ok) prefAct = r.datos; else avisar(r.error, 'bloqueo', 6000); }
   async function buscarAct() {
     buscandoAct = true; msgAct = null; const r = await spd.buscarActualizaciones(); buscandoAct = false;
@@ -447,7 +447,7 @@
 
     {:else if activa === 'actualizaciones'}
       <div class="tarjeta apilado"><h2>Actualizaciones</h2>
-        {#if !prefAct}<Cargando />{:else}
+        {#if errAct && !prefAct}<Aviso tipo="atencion" titulo="No se ha podido leer el estado de las actualizaciones">{errAct}</Aviso>{:else if !prefAct}<Cargando />{:else}
           <dl class="par"><dt>Versión instalada</dt><dd>{prefAct.versionActual}</dd><dt>Última comprobación</dt><dd>{prefAct.ultimaComprobacion ? fechaHora(prefAct.ultimaComprobacion) : 'Nunca'}</dd></dl>
           <label class="marca"><input type="checkbox" checked={prefAct.comprobarAlArrancar} onchange={(e) => guardarPrefAct({ comprobarAlArrancar: e.currentTarget.checked })} />Buscar actualizaciones al abrir el programa</label>
           {#if prefAct.versionIgnorada}<p class="suave pequeno sin-margen">No se avisa de la versión {prefAct.versionIgnorada}. <button class="btn" onclick={() => guardarPrefAct({ versionIgnorada: null })}>Volver a avisar</button></p>{/if}
