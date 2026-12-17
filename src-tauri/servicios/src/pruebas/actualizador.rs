@@ -551,6 +551,11 @@ fn redirecciones_con_credenciales_o_a_un_host_parecido_se_cancelan() {
         let m = con_saltos(move |u| (u == dl("SPD-1.1.0-x64-setup.exe")).then(|| redir(302, &d)));
         let e = act(&m, &o).buscar(true).unwrap_err();
         assert_eq!(e.codigo, "URL_NO_PERMITIDA", "{dest}");
+        // Se corta en la propia redirección (mensaje del TS), no sólo al ir a pedir el salto.
+        assert_eq!(
+            e.mensaje, "El servidor intentó redirigir a una dirección no permitida: se cancela.",
+            "{dest}"
+        );
         assert!(!m.lanzado(), "{dest}");
         assert!(
             !m.http
