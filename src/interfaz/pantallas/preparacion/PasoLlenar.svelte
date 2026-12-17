@@ -132,8 +132,10 @@
     const l = r.datos;
     if (l.gtin === undefined) { pita(); aviso = { g: 'atencion', t: 'No he podido leer ese código. Escanea el DataMatrix de la caja o elige el medicamento en la lista.' }; return; }
     if (l.ambiguo || !l.lote) { aviso = { g: 'atencion', t: 'El lector no ha enviado el separador: no puedo saber el lote. Elige el medicamento en la lista y comprueba el lote en la caja.' }; return; }
+    // Sin CN no se sabe qué medicamento es: el lote solo no basta (dos laboratorios pueden usar el mismo).
+    if (!l.cn) { pita(); aviso = { g: 'atencion', t: 'No puedo saber el código nacional de esta caja: elige el medicamento en la lista y comprueba la caja.' }; return; }
     const lote = l.lote.toLowerCase();
-    const coinciden = evaluacion.lineasReparto.filter(x => x.lote.toLowerCase() === lote && (!l.caducidad || x.caducidad === l.caducidad));
+    const coinciden = evaluacion.lineasReparto.filter(x => x.lote.toLowerCase() === lote && (!l.caducidad || x.caducidad === l.caducidad) && x.cn === l.cn);
     const ids = [...new Set(coinciden.map(x => x.tratamientoId))];
     if (!ids.length) {
       pita();

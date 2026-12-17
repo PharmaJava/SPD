@@ -42,6 +42,8 @@ export interface LineaReparto {
   unidades: number;
   lote: string;
   caducidad: string;
+  /** CN de la caja. Lo añade `evaluarPreparacion` (no está en el dominio). */
+  cn?: string;
 }
 
 // ── caducidad-spd.ts: ResultadoCaducidad
