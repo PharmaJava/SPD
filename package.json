@@ -15,7 +15,9 @@
     "build:interfaz": "vite build --config vite.config.ts",
     "build": "npm run gen:esquema && npm run gen:plantillas && npm run build:principal && npm run build:interfaz && node scripts/copiar-recursos.mjs",
     "start": "npm run build && electron .",
-    "dev:servidor": "node scripts/dev-servidor.mjs",
+    "dev:servidor": "npm run dev:servidor-rust",
+    "dev:servidor-rust": "cargo run --quiet --manifest-path src-tauri/Cargo.toml -p spd-dev-servidor --bin spd-dev-servidor",
+    "dev:servidor-ts": "node scripts/dev-servidor.mjs",
     "dev:interfaz": "vite --config vite.config.ts",
     "dist:win": "npm run build && electron-builder --win --publish never",
     "gen:plantillas": "node scripts/gen-plantillas.mjs"

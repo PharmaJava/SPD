@@ -1,0 +1,23 @@
+[package]
+name = "spd-dev-servidor"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.92"
+publish = false
+description = "Servidor HTTP de DESARROLLO del contrato (POST /api/<metodo>) sobre el mismo despacho que `invocar`. No entra en el instalador."
+
+[lib]
+name = "spd_dev_servidor"
+path = "src/lib.rs"
+
+[[bin]]
+name = "spd-dev-servidor"
+path = "src/main.rs"
+
+[dependencies]
+spd = { path = ".." }
+spd-servicios = { path = "../servicios" }
+serde_json = { version = "1", features = ["preserve_order"] }
+# Servidor HTTP pequeño y síncrono, sólo para esta herramienta (ni `spd` ni el instalador dependen de él).
+tiny_http = { version = "0.12", default-features = false }
+tempfile = "3"

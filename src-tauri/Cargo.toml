@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "dominio", "servicios"]
+members = [".", "dominio", "servicios", "dev-servidor"]
 resolver = "2"
 
 [package]
