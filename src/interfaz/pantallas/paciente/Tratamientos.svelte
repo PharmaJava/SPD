@@ -6,9 +6,11 @@
   import Aviso from '../../componentes/Aviso.svelte';
   import Confirmar from '../../componentes/Confirmar.svelte';
   import Cargando from '../../componentes/Cargando.svelte';
+  import Icono from '../../componentes/Icono.svelte';
+  import Cobertura from '../../componentes/Cobertura.svelte';
   import EditorPauta from './EditorPauta.svelte';
   import { fecha } from '../../lib/formato.ts';
-  import { avisar, coberturaVista } from '../../componentes/util.ts';
+  import { avisar } from '../../componentes/util.ts';
   import { ORIGENES, textoPauta } from './constantes.ts';
   import { ir } from '../../router.ts';
 
@@ -69,7 +71,6 @@
 {/if}
 
 {#each [...activos, ...(verFinalizados ? finalizados : [])] as t (t.id)}
-  {@const cob = coberturaVista(t.coberturaDias)}
   <article class="tarjeta tratamiento" class:finalizado={!!t.finalizadoEn}>
     <div class="cabecera">
       <div style="flex:1">
@@ -79,9 +80,9 @@
       </div>
       {#if t.finalizadoEn}<span class="etiqueta">Finalizado {fecha(t.finalizadoEn)}</span>
       {:else if !t.emblistable}<span class="etiqueta info">Va aparte del blíster</span>
-      {:else}<div class="derecha"><div class="suave pequeno">Cobertura</div><div class={cob.clase}>{cob.texto}</div></div>{/if}
+      {:else}<div class="derecha"><div class="suave pequeno">Cobertura</div><div><Cobertura dias={t.coberturaDias} /></div></div>{/if}
     </div>
-    <div class="pauta-texto">{#if t.pautaVigenteTexto}{t.pautaVigenteTexto}{:else}<span class="cobertura-baja">Sin pauta definida</span>{/if}</div>
+    <div class="pauta-texto">{#if t.pautaVigenteTexto}{t.pautaVigenteTexto}{:else}<span class="cobertura-baja cobertura-vista"><Icono n="alerta" tam={15} />Sin pauta definida</span>{/if}</div>
     {#if !t.emblistable && t.motivoNoEmblistable}<div class="pequeno suave">Motivo: {t.motivoNoEmblistable}</div>{/if}
     {#if t.notaFarmaceutico}<Aviso tipo="info" titulo="Nota del farmacéutico">{t.notaFarmaceutico}</Aviso>{/if}
     {#if sinAspecto(t)}<Aviso tipo="atencion" titulo="Aspecto sin confirmar">El aspecto de {t.medicamento?.nombre} no está confirmado. <button class="btn enlace" onclick={() => ir('medicamentos')}>Confirmarlo en Medicamentos</button></Aviso>{/if}

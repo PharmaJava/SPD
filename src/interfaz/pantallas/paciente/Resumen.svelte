@@ -3,9 +3,9 @@
   import { constantes } from '../../lib/dominio.ts';
   import type { PacienteDto, TratamientoDto, EstadoConsentimientosDto, ContactoDto, MomentoTomaDto, CentroDto } from '../../../servicios/api.ts';
   import Aviso from '../../componentes/Aviso.svelte';
+  import Cobertura from '../../componentes/Cobertura.svelte';
   import { ir } from '../../router.ts';
   import { fecha } from '../../lib/formato.ts';
-  import { coberturaVista } from '../../componentes/util.ts';
   import { CONTACTO_TIPOS } from './constantes.ts';
 
   let { paciente, tratamientos, consent, contactos, momentos, centros, irA }: {
@@ -46,9 +46,9 @@
       <h2>Tratamientos en curso</h2>
       {#if !activos.length}<p class="suave">Ninguno todavía.</p>{:else}
         <table class="tabla"><thead><tr><th>Medicamento</th><th>Pauta</th><th>Cobertura</th></tr></thead><tbody>
-          {#each activos as t (t.id)}{@const c = coberturaVista(t.coberturaDias)}
+          {#each activos as t (t.id)}
             <tr><td class="negrita">{t.principioActivo} <span class="suave" style="font-weight:400">{t.dosisTexto ?? ''}</span></td>
-              <td>{t.emblistable ? (t.pautaVigenteTexto || '—') : 'Va aparte del blíster'}</td><td class={c.clase}>{t.emblistable ? c.texto : '—'}</td></tr>
+              <td>{t.emblistable ? (t.pautaVigenteTexto || '—') : 'Va aparte del blíster'}</td><td>{#if t.emblistable}<Cobertura dias={t.coberturaDias} />{:else}—{/if}</td></tr>
           {/each}</tbody></table>
         <button class="btn enlace" onclick={() => irA('tratamiento')}>Ver y editar tratamiento</button>
       {/if}

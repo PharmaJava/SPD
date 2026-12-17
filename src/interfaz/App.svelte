@@ -15,6 +15,7 @@
   import Aviso from './componentes/Aviso.svelte';
   import Cargando from './componentes/Cargando.svelte';
   import Tostadas from './componentes/Tostadas.svelte';
+  import Dialogo from './componentes/Dialogo.svelte';
   import InicioSesion from './componentes/InicioSesion.svelte';
   import PrimerUso from './pantallas/PrimerUso.svelte';
   import Desbloqueo from './pantallas/Desbloqueo.svelte';
@@ -215,8 +216,14 @@
   function atajos(e: KeyboardEvent) {
     const t = e.target as HTMLElement;
     const escribiendo = ['INPUT', 'TEXTAREA', 'SELECT'].includes(t?.tagName);
-    if ((e.ctrlKey && e.key.toLowerCase() === 'k') || (e.key === '/' && !escribiendo)) { e.preventDefault(); cajaBuscar?.focus(); }
+    if ((e.ctrlKey && e.key.toLowerCase() === 'k') || (e.key === '/' && !escribiendo)) { e.preventDefault(); cajaBuscar?.focus(); return; }
+    // Alt+1…7: ir a cada sección del menú (se ve en el menú y en «Atajos de teclado»). Con un diálogo abierto, no.
+    if (e.altKey && !e.ctrlKey && !e.metaKey && /^[1-7]$/.test(e.key) && enSesion && !document.querySelector('dialog[open]')) {
+      const n = NAV[Number(e.key) - 1]; if (n) { e.preventDefault(); ir(n.id); }
+    }
+    if (e.key === 'F1' && enSesion) { e.preventDefault(); verAtajos = true; }
   }
+  let verAtajos = $state(false);
   function alternarTema() { aspecto = { ...aspecto, tema: oscuro ? 'claro' : 'oscuro' }; }
   function cambiaAspecto(a: Aspecto) { aspecto = a; }
 </script>
@@ -261,11 +268,11 @@
     <aside class="lateral" aria-label="Menú principal">
       <div class="marca">SPD</div>
       <nav class="apilado" style="display:flex;flex-direction:column;gap:.25rem">
-        {#each NAV as n (n.id)}
-          <a class="nav" class:activo={activa === n.id} href="#/{n.id}" aria-current={activa === n.id ? 'page' : undefined}><Icono n={n.icono} />{n.texto}</a>
+        {#each NAV as n, i (n.id)}
+          <a class="nav" class:activo={activa === n.id} href="#/{n.id}" aria-current={activa === n.id ? 'page' : undefined} aria-keyshortcuts="Alt+{i + 1}" title="{n.texto} (Alt+{i + 1})"><Icono n={n.icono} /><span class="espacio">{n.texto}</span><kbd class="tecla-nav" aria-hidden="true">Alt {i + 1}</kbd></a>
         {/each}
       </nav>
-      <div class="pie-lateral">Versión {estado.version}<br>Atajo de búsqueda: <kbd>/</kbd></div>
+      <div class="pie-lateral"><button class="btn enlace pequeno" type="button" onclick={() => (verAtajos = true)} data-prueba="ver-atajos"><Icono n="teclado" tam={16} />Atajos de teclado <kbd>F1</kbd></button><br>Versión {estado.version}</div>
     </aside>
     <div class="principal">
       <header class="barra">
@@ -332,6 +339,21 @@
           {/key}
         </div>
       </main>
+      <Dialogo abierto={verAtajos} titulo="Atajos de teclado" onclose={() => (verAtajos = false)}>
+        <table class="tabla atajos" data-prueba="tabla-atajos">
+          <tbody>
+            <tr><td><kbd>/</kbd> o <kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>Buscar un paciente o un medicamento</td></tr>
+            <tr><td><kbd>Alt</kbd>+<kbd>1</kbd> … <kbd>7</kbd></td><td>Ir a {NAV.map(n => n.texto).join(', ')}</td></tr>
+            <tr><td><kbd>Esc</kbd></td><td>Cerrar un diálogo o la lista de resultados</td></tr>
+            <tr><td><kbd>Intro</kbd></td><td>En «Entrada de cajas»: leer el código y pasar al campo siguiente</td></tr>
+            <tr><td><kbd>Intro</kbd> o <kbd>Espacio</kbd></td><td>Al llenar el blíster: «Ya está puesto» (el alvéolo indicado)</td></tr>
+            <tr><td><kbd>1</kbd> … <kbd>9</kbd></td><td>Al llenar el blíster: elegir el medicamento de la lista</td></tr>
+            <tr><td><kbd>Retroceso</kbd></td><td>Al llenar el blíster: deshacer el último alvéolo marcado</td></tr>
+            <tr><td><kbd>F1</kbd></td><td>Ver esta lista</td></tr>
+          </tbody>
+        </table>
+        {#snippet pie()}<button class="btn principal" type="button" onclick={() => (verAtajos = false)}>Entendido</button>{/snippet}
+      </Dialogo>
     </div>
   </div>
 {/if}

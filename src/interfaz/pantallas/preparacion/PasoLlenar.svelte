@@ -149,6 +149,7 @@
   function teclaGlobal(e: KeyboardEvent) {
     const t = e.target as HTMLElement | null;
     if (t && t.closest('input,textarea,select,button,a,dialog')) return;
+    if (e.altKey || e.ctrlKey || e.metaKey) return;   // Alt+número es cambiar de sección (atajo global), no elegir medicamento
     if (/^[1-9]$/.test(e.key)) { const m = evaluacion.leyenda[+e.key - 1]; if (m) { e.preventDefault(); elegir(m.tratamientoId); } }
     else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); marcarSiguiente(e); }
     else if (e.key === 'Backspace') { e.preventDefault(); deshacer(); }

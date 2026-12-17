@@ -8,6 +8,7 @@
   import Aviso from '../componentes/Aviso.svelte';
   import Pestanas from '../componentes/Pestanas.svelte';
   import Icono from '../componentes/Icono.svelte';
+  import Cobertura from '../componentes/Cobertura.svelte';
   import NoEncontrado from './NoEncontrado.svelte';
   import Resumen from './paciente/Resumen.svelte';
   import Datos from './paciente/Datos.svelte';
@@ -73,7 +74,7 @@
       </div>
       <div class="dato"><span class="rotulo">Consentimiento</span>
         {#if !consent}<span class="suave">…</span>{:else if consent.completo}<span class="etiqueta ok">Completo</span>{:else if !consent.exigido}<span class="etiqueta info" title="La farmacia no exige los consentimientos para validar">Pendientes (no exigidos)</span>{:else}<span class="etiqueta atencion">Faltan documentos</span>{/if}</div>
-      <div class="dato"><span class="rotulo">Cobertura</span><span class={cob.clase}>{cob.texto}</span></div>
+      <div class="dato"><span class="rotulo">Cobertura</span><Cobertura dias={cobertura} /></div>
     </div>
   </div>
 

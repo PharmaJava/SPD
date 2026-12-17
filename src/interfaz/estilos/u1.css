@@ -107,11 +107,37 @@ dialog.dialogo[open] { display: flex; flex-direction: column; }
 
 /* Hoy */
 .cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1rem; margin-bottom: 1.4rem; }
-.cifra { display: block; text-align: left; font: inherit; color: var(--texto); cursor: pointer; }
+.cifra { display: flex; flex-direction: column; align-items: flex-start; gap: .15rem; text-align: left; font: inherit; color: var(--texto); cursor: pointer; min-height: 9.5rem; }
 .cifra .valor { font-size: 2.1rem; font-weight: 800; line-height: 1.1; }
-.cifra .rotulo { color: var(--texto-suave); font-size: .9rem; }
+.cifra .rotulo { color: var(--texto-suave); font-size: .9rem; line-height: 1.25; }
 .cifra.alerta .valor { color: var(--atencion); }
+.cifra.tono-bloqueo .valor { color: var(--bloqueo); }
 .cifra:hover { border-color: var(--acento); }
+.cifra-icono { width: 2.2rem; height: 2.2rem; border-radius: 50%; display: grid; place-items: center; background: var(--acento-fondo); color: var(--acento-fuerte); margin-bottom: .2rem; }
+.cifra.tono-atencion .cifra-icono { background: var(--atencion-fondo); color: var(--atencion); }
+.cifra.tono-bloqueo .cifra-icono { background: var(--bloqueo-fondo); color: var(--bloqueo); }
+.cifra.tono-ok .cifra-icono { background: var(--ok-fondo); color: var(--ok); }
+.cifra-estado { margin-top: auto; padding-top: .35rem; display: inline-flex; align-items: center; gap: .3rem; font-size: .8rem; font-weight: 700; color: var(--texto-suave); }
+.cifra.tono-ok .cifra-estado { color: var(--ok); } .cifra.tono-atencion .cifra-estado { color: var(--atencion); } .cifra.tono-bloqueo .cifra-estado { color: var(--bloqueo); }
+.resumen-hoy { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: -.4rem 0 1rem; }
+.resumen-hoy .etiqueta { display: inline-flex; align-items: center; gap: .3rem; }
+/* Tablero «Blísteres en curso»: llenar → validar → entregar */
+.tablero { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; }
+.columna-tablero { background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); padding: .8rem 1rem; border-top: 4px solid var(--acento); }
+.columna-tablero h3 { display: flex; align-items: center; gap: .4rem; font-size: .95rem; margin-bottom: .5rem; }
+.columna-tablero .paso-n { width: 1.4rem; height: 1.4rem; border-radius: 50%; background: var(--acento-fondo); color: var(--acento-fuerte); display: grid; place-items: center; font-size: .75rem; font-weight: 800; flex: none; }
+.columna-tablero .lista-plana li { padding: .45rem 0; }
+@media (max-width: 1100px) { .tablero { grid-template-columns: minmax(0, 1fr); } }
+/* Primeros pasos (Hoy sin pacientes) */
+.pasos-lista { list-style: none; margin: .8rem 0 0; padding: 0; display: flex; flex-direction: column; gap: .5rem; }
+.pasos-lista li { display: flex; align-items: center; gap: .8rem; padding: .55rem .7rem; border: 1px solid var(--borde); border-radius: var(--radio-s); background: var(--superficie); }
+.pasos-lista .num { width: 1.9rem; height: 1.9rem; border-radius: 50%; display: grid; place-items: center; flex: none; font-weight: 800; background: var(--acento-fondo); color: var(--acento-fuerte); }
+.pasos-lista .txt { flex: 1; }
+.pasos-lista li.hecho { background: var(--ok-fondo); border-color: var(--ok); }
+.pasos-lista li.hecho .num { background: var(--ok); color: var(--superficie); }
+.pasos-lista .etiqueta { display: inline-flex; align-items: center; gap: .25rem; }
+.primeros-pasos { border-color: var(--acento); }
+a.btn { text-decoration: none; }
 .tarea { display: flex; align-items: center; gap: .9rem; padding: .8rem 1rem; border: 1px solid var(--borde); border-left-width: 6px; border-radius: var(--radio-s); background: var(--superficie); margin-bottom: .55rem; }
 .tarea.bloqueo { border-left-color: var(--bloqueo); } .tarea.atencion { border-left-color: var(--atencion); } .tarea.info { border-left-color: var(--info); }
 .tarea .txt { flex: 1; }
@@ -216,4 +242,24 @@ dialog.dialogo[open] { display: flex; flex-direction: column; }
   .chips-dias label { min-height: 44px; min-width: 52px; }
   .enlace-fila { display: inline-flex; align-items: center; }
   input[type="checkbox"], input[type="radio"] { width: 1.5rem; height: 1.5rem; }
+}
+.cobertura-vista { display: inline-flex; align-items: center; gap: .3rem; white-space: nowrap; }
+
+/* Teclas: atajos visibles */
+kbd { font: 600 .78em ui-monospace, "Cascadia Mono", Consolas, monospace; padding: .05rem .35rem; border: 1px solid var(--borde); border-bottom-width: 2px; border-radius: 4px; background: var(--superficie-2); color: var(--texto); white-space: nowrap; }
+.lateral a.nav .tecla-nav { font-size: .68rem; opacity: 0; transition: opacity .15s; color: var(--texto-suave); }
+.lateral a.nav:hover .tecla-nav, .lateral a.nav:focus-visible .tecla-nav, .lateral:focus-within .tecla-nav { opacity: 1; }
+.pie-lateral .btn.enlace { padding: 0; min-height: 28px; font-size: .8rem; color: var(--texto-suave); gap: .35rem; }
+.pie-lateral .btn.enlace:hover { color: var(--acento); }
+.tabla.atajos td:first-child { white-space: nowrap; width: 1%; padding-right: 1.2rem; }
+/* Barra lateral de datos (ficha): la columna del rótulo se ajusta a su texto */
+aside .par { grid-template-columns: max-content minmax(0, 1fr); }
+/* Ventana pequeña (1024 px): la barra lateral ocupa menos */
+@media (max-width: 1100px) {
+  :root { --lateral: 196px; }
+  .lateral a.nav { padding: .6rem .6rem; gap: .55rem; }
+}
+@media (max-width: 1100px) and (min-width: 901px) {
+  .contenido { padding: 1.2rem 1.2rem 2.5rem; }
+  .barra { padding: .6rem 1.2rem; gap: .7rem; }
 }

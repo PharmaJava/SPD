@@ -118,8 +118,19 @@
   const puedeIr = (p: Paso) => p === 'revisar' ? !preparacion || preparacion.estado === 'borrador' || preparacion.estado === 'preparado'
     : p === 'llenar' ? !!evaluacion && (!preparacion || preparacion.estado === 'borrador' || preparacion.estado === 'preparado')
     : !!preparacion && preparacion.estado !== 'borrador';
-  const PASOS: { id: Paso; nombre: string }[] = [{ id: 'revisar', nombre: 'Revisar' }, { id: 'llenar', nombre: 'Llenar' }, { id: 'validar', nombre: 'Validar' }];
-  const orden = (p: Paso) => PASOS.findIndex(x => x.id === p);
+  // Cuatro pasos a la vista; «Etiqueta y entrega» vive en la misma pantalla que «Validar» y se enciende al validar.
+  type PasoVisual = Paso | 'etiqueta';
+  const PASOS: { id: PasoVisual; nombre: string; ayuda: string }[] = [
+    { id: 'revisar', nombre: 'Revisar', ayuda: 'Paciente, días y lo que impide preparar' },
+    { id: 'llenar', nombre: 'Llenar', ayuda: 'Alvéolo a alvéolo, con el mapa' },
+    { id: 'validar', nombre: 'Validar', ayuda: 'El farmacéutico compara con el mapa' },
+    { id: 'etiqueta', nombre: 'Etiqueta y entrega', ayuda: 'Imprimir y registrar quién lo recoge' },
+  ];
+  const validada = $derived(preparacion?.estado === 'validado' || preparacion?.estado === 'entregado');
+  const pasoVisual = $derived<PasoVisual>(paso === 'validar' && validada ? 'etiqueta' : paso);
+  const orden = (p: PasoVisual) => PASOS.findIndex(x => x.id === p);
+  const hecho = (i: number) => preparacion?.estado === 'entregado' || orden(pasoVisual) > i;
+  const puedeIrVisual = (p: PasoVisual) => p === 'etiqueta' ? validada : puedeIr(p);
 
   const hojaVista = $derived(evaluacion ? { html: hojaTrabajoHtml(evaluacion, { desde: entrada.desde, dias: entrada.dias }), imprimible: true, problemas: [], faltan: [] } : null);
 </script>
@@ -135,9 +146,11 @@
 
 <nav class="pasos" aria-label="Pasos para preparar">
   {#each PASOS as p, i (p.id)}
-    <button type="button" class="paso" class:activo={paso === p.id} class:hecho={orden(paso) > i} aria-current={paso === p.id ? 'step' : undefined}
-      disabled={!puedeIr(p.id)} onclick={() => (paso = p.id)} style="cursor:{puedeIr(p.id) ? 'pointer' : 'default'};font:inherit;text-align:left" data-prueba="paso-{p.id}">
-      <span class="num">{orden(paso) > i ? '✓' : i + 1}</span><span class="txt">{p.nombre}</span>
+    <button type="button" class="paso" class:activo={pasoVisual === p.id && !hecho(i)} class:hecho={hecho(i)} aria-current={pasoVisual === p.id ? 'step' : undefined}
+      disabled={!puedeIrVisual(p.id)} onclick={() => (paso = p.id === 'etiqueta' ? 'validar' : p.id)} style="cursor:{puedeIrVisual(p.id) ? 'pointer' : 'default'};font:inherit;text-align:left" data-prueba="paso-{p.id}"
+      title={p.ayuda}>
+      <span class="num" aria-hidden="true">{hecho(i) ? '✓' : i + 1}</span><span class="txt">{p.nombre}<small class="ayuda-paso">{p.ayuda}</small></span>
+      <span class="solo-lectores">{hecho(i) ? '(hecho)' : pasoVisual === p.id ? '(paso actual)' : ''}</span>
     </button>
   {/each}
 </nav>

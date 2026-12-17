@@ -7,10 +7,11 @@
   import Aviso from '../componentes/Aviso.svelte';
   import Dialogo from '../componentes/Dialogo.svelte';
   import Icono from '../componentes/Icono.svelte';
+  import Cobertura from '../componentes/Cobertura.svelte';
   import FormPaciente from './paciente/FormPaciente.svelte';
   import AceptarTodoCentro from './paciente/AceptarTodoCentro.svelte';
   import { cargarSesion, puedeValidar } from './preparacion/util.ts';
-  import { coberturaVista, ESTADOS_PACIENTE, mensajeError } from '../componentes/util.ts';
+  import { ESTADOS_PACIENTE, mensajeError } from '../componentes/util.ts';
   import { constantes } from '../lib/dominio.ts';
 
   let lista = $state<PacienteResumen[] | null>(null); let centros = $state<CentroDto[]>([]); let error = $state<string | null>(null);
@@ -49,7 +50,7 @@
 
 <div class="filtros" role="search" aria-label="Filtros de pacientes">
   <div class="campo" style="flex:1 1 280px;max-width:420px"><label for="f-pac-texto">Buscar</label>
-    <input id="f-pac-texto" class="grande" type="search" bind:value={texto} oninput={alEscribir} placeholder="Nombre o DNI" autocomplete="off" /></div>
+    <input id="f-pac-texto" type="search" bind:value={texto} oninput={alEscribir} placeholder="Nombre o DNI" autocomplete="off" /></div>
   <div class="campo"><label for="f-pac-estado">Estado</label>
     <select id="f-pac-estado" bind:value={estado}><option value="activo">Activos</option><option value="pausado">Pausados</option><option value="baja">De baja</option><option value="todos">Todos</option></select></div>
   <div class="campo"><label for="f-pac-origen">Origen</label>
@@ -102,13 +103,12 @@
       <thead><tr><th>Paciente</th><th>Origen / habitación</th><th>Alergias</th><th>Consentimiento</th><th>Cobertura</th><th>Próxima preparación</th></tr></thead>
       <tbody>
         {#each lista as p (p.id)}
-          {@const cob = coberturaVista(p.coberturaDias)}
           <tr class="clicable" onclick={(e) => { if (!(e.target as HTMLElement).closest('a,button')) ir(`pacientes/${p.id}`); }}>
             <td class="nombre"><a class="enlace-fila" href="#/pacientes/{p.id}" onkeydown={(e) => { if (e.key === ' ') { e.preventDefault(); ir(`pacientes/${p.id}`); } }}>{p.nombreCompleto}</a>{#if p.estado !== 'activo'} <span class="etiqueta atencion">{ESTADOS_PACIENTE[p.estado]}</span>{/if}</td>
             <td>{#if p.origen === 'centro'}{p.centro}{#if p.centroTipo} <span class="etiqueta info">{constantes().etiquetaTipoCentro[p.centroTipo]}</span>{/if}{:else}<span class="etiqueta">Individual</span>{/if}{#if p.habitacion} · {p.habitacion}{/if}</td>
             <td>{#if p.alergias.length}<div class="etiquetas">{#each p.alergias as a}<span class="etiqueta alergia">{a}</span>{/each}</div>{:else}<span class="suave">—</span>{/if}</td>
             <td>{#if p.consentimientoGestionado}<span class="etiqueta info" title="Gestionado sin firma individual">Gestionado, sin firma</span>{:else if p.consentimientoSpd}<span class="etiqueta ok">Firmado</span>{:else}<span class="etiqueta atencion">Falta</span>{/if}</td>
-            <td><span class={cob.clase}>{cob.texto}</span></td>
+            <td><Cobertura dias={p.coberturaDias} /></td>
             <td>{fecha(p.proximaPreparacion)}</td>
           </tr>
         {/each}

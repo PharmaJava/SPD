@@ -127,3 +127,15 @@ dialog.u2-modal footer { padding: .9rem 1.4rem; border-top: 1px solid var(--bord
 /* U1 usa la clase global .principal para el contenedor principal: no debe deformar los botones principales */
 .btn.principal { display: inline-flex; flex-direction: row; height: auto; min-width: 0; overflow: visible; align-items: center; justify-content: center; }
 .etiqueta { white-space: nowrap; }
+
+/* Pasos con explicación breve debajo del nombre */
+.paso .txt { display: flex; flex-direction: column; line-height: 1.2; }
+.paso .ayuda-paso { font-weight: 500; font-size: .76rem; color: var(--texto-suave); }
+.paso.activo .ayuda-paso { color: var(--acento-fuerte); }
+@media (max-width: 1100px) { .paso .ayuda-paso { display: none; } }
+/* Veredicto de «Revisar»: la conclusión en una línea, color + icono + texto */
+.veredicto { display: flex; gap: .8rem; align-items: center; padding: .8rem 1.1rem; border-radius: var(--radio); border: 2px solid; margin-bottom: 1rem; font-size: 1.02rem; }
+.veredicto.ok { background: var(--ok-fondo); border-color: var(--ok); } .veredicto.ok > .icono-svg { color: var(--ok); }
+.veredicto.atencion { background: var(--atencion-fondo); border-color: var(--atencion); } .veredicto.atencion > .icono-svg { color: var(--atencion); }
+.veredicto.bloqueo { background: var(--bloqueo-fondo); border-color: var(--bloqueo); } .veredicto.bloqueo > .icono-svg { color: var(--bloqueo); }
+.veredicto .icono-svg { flex: none; }

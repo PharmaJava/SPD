@@ -9,6 +9,7 @@
   import Leyenda from './Leyenda.svelte';
   import Mapa from './Mapa.svelte';
   import Nota from './Nota.svelte';
+  import Icono from '../../componentes/Icono.svelte';
   import { ir, rutas } from './util.ts';
   import { QUE_HACER, solucionComun } from './ayuda-bloqueos.ts';
   import { SOLO_PARA_VALIDAR, type EntradaPreparar } from './tipos.ts';
@@ -62,6 +63,23 @@
   const cad = $derived(evaluacion?.caducidadSpd);
   const porque = $derived(cad?.limitadaPor === 'lote' ? 'porque una de las cajas que se usan caduca antes' : cad?.limitadaPor === 'validez' ? `porque el SPD dura ${entrada.validez} días desde la preparación` : '');
 </script>
+
+{#if entrada.paciente && evaluacion && !errorEval && bloqueosR?.ok && !evaluando}
+  <!-- Conclusión en una línea (el detalle sigue abajo, completo): lo primero que se lee. -->
+  <div class="veredicto {bloqueosQueImpiden.length ? 'bloqueo' : bloqueosDeValidar.length || evaluacion.avisos.length ? 'atencion' : 'ok'}" role="status" data-prueba="veredicto-revisar">
+    <Icono n={bloqueosQueImpiden.length ? 'bloqueo' : bloqueosDeValidar.length || evaluacion.avisos.length ? 'alerta' : 'ok'} tam={26} />
+    <div>
+      {#if bloqueosQueImpiden.length}
+        <strong>Todavía no se puede preparar.</strong> {bloqueosQueImpiden.length === 1 ? 'Hay 1 cosa' : `Hay ${bloqueosQueImpiden.length} cosas`} que resolver: están más abajo, en rojo, con su botón para arreglarlas.
+      {:else}
+        <strong>Se puede preparar.</strong>
+        {#if bloqueosDeValidar.length}Pero no se podrá validar hasta resolver {bloqueosDeValidar.length === 1 ? '1 cosa' : `${bloqueosDeValidar.length} cosas`} (en ámbar, abajo).{/if}
+        {#if evaluacion.avisos.length}Lee {evaluacion.avisos.length === 1 ? 'el aviso' : `los ${evaluacion.avisos.length} avisos`} de «Ten en cuenta».{/if}
+        Revisa el mapa y pulsa «Empezar a llenar».
+      {/if}
+    </div>
+  </div>
+{/if}
 
 <section class="tarjeta" aria-labelledby="t-periodo">
   <h2 id="t-periodo">¿Para quién y para cuántos días?</h2>

@@ -32,6 +32,11 @@
     calendario: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
     reloj: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2',
     check: 'M5 12.5l4.5 4.5L19 7.5',
+    ayuda: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM9.5 9.2a2.6 2.6 0 0 1 5 .9c0 1.7-2.5 2.3-2.5 4M12 17.5v.01',
+    teclado: 'M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M7 14h10',
+    entrega: 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
+    etiqueta: 'M3 12V4h8l10 10-8 8L3 12zM7.5 7.5v.01',
+    lupa_ok: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-4.3-4.3M8 11l2 2 4-4',
   };
 </script>
 <svg class="icono-svg" width={tam} height={tam} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={D[n] ?? ''} /></svg>
