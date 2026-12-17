@@ -77,6 +77,9 @@ pag.on('response', async r => {
 // {ok:false} que el recorrido provoca a propósito (o que da el backend sin Tauri); cualquier otro es un desajuste.
 const ESPERADOS = [
   { paso: 'bloquear-desbloquear', metodo: 'desbloquear', codigo: 'CONTRASENA_INCORRECTA' },
+  // Una lectura de ajustes que ya iba de camino al pulsar «Bloquear» recibe BLOQUEADO: quien la pide la ignora y se
+  // queda con los valores seguros (el inicio de sesión sigue pidiendo el PIN). Pasa de vez en cuando, según el reloj.
+  { paso: 'bloquear-desbloquear', metodo: 'obtenerAjustes', codigo: 'BLOQUEADO' },
   { paso: 'copia', metodo: 'crearCopia', codigo: 'SIN_CARPETA_COPIAS' },
   { paso: 'copia', metodo: 'elegirCarpeta', codigo: 'NO_IMPLEMENTADO' },
   { metodo: 'listarImpresoras', codigo: 'NO_IMPLEMENTADO' },
