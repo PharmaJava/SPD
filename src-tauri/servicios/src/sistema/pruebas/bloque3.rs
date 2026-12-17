@@ -75,7 +75,7 @@ fn ajustes_por_defecto() {
         serde_json::to_value(&a).unwrap(),
         json!({
             "diasValidezSpd": 14, "validezExtendidaPermitida": false, "exigirConsentimientos": true,
-            "conservacionAniosTrasBaja": 2, "bloqueoMinutos": 5, "inicioDia": "convencional", "rotar180": false,
+            "conservacionAniosTrasBaja": 2, "bloqueoMinutos": 5, "inicioDia": "cronologico", "rotar180": false,
             "sentidoTomas": "izquierda_derecha", "posicionInicial": "izquierda", "lector": {"modo": "teclado", "separadorGs": ""},
             "impresoraEtiquetas": null, "impresoraDocumentos": null,
             "impresionEtiquetas": serde_json::to_value(config_impresion_por_defecto()).unwrap(),

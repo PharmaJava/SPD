@@ -668,7 +668,10 @@ fn blister_convencional_fila_del_lunes_es_lunes_siguiente() {
         "2026-01-07",
         7.0,
         &momentos()[..1],
-        OpcionesDisposicionParcial::default(),
+        OpcionesDisposicionParcial {
+            inicio_dia: Some(InicioDia::Convencional),
+            ..OpcionesDisposicionParcial::default()
+        },
     )
     .unwrap()[0];
     assert_eq!(dow("2026-01-07"), 3);

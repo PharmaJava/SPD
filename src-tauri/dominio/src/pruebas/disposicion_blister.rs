@@ -26,13 +26,17 @@ fn m_() -> Vec<MomentoToma> {
 const MIE: &str = "2026-11-04";
 const LUN: &str = "2026-11-02";
 
+/// Días fijos de la semana, pedido explícitamente (ya no es lo de por defecto).
 fn op() -> OpcionesDisposicionParcial {
-    OpcionesDisposicionParcial::default()
+    OpcionesDisposicionParcial {
+        inicio_dia: Some(InicioDia::Convencional),
+        ..OpcionesDisposicionParcial::default()
+    }
 }
 fn crono() -> OpcionesDisposicionParcial {
     OpcionesDisposicionParcial {
         inicio_dia: Some(InicioDia::Cronologico),
-        ..op()
+        ..OpcionesDisposicionParcial::default()
     }
 }
 fn fechas(m: &MapaBlister) -> Vec<Option<String>> {
@@ -244,8 +248,12 @@ fn entradas_invalidas_lanzan_error() {
 }
 
 #[test]
-fn la_disposicion_por_defecto_es_convencional_sin_rotar() {
+fn la_disposicion_por_defecto_empieza_en_el_primer_dia_del_periodo_sin_rotar() {
+    // Decisión del farmacéutico: la primera fila es el primer día de la toma.
     let d = DISPOSICION_POR_DEFECTO;
-    assert_eq!(d.inicio_dia, InicioDia::Convencional);
+    assert_eq!(d.inicio_dia, InicioDia::Cronologico);
     assert!(!d.rotar180);
+    // Sin opciones: un periodo que empieza en miércoles pone el miércoles en la primera fila.
+    let m = &construir_mapas(MIE, 7.0, &m_(), OpcionesDisposicionParcial::default()).unwrap()[0];
+    assert_eq!(m.filas[0].fecha.as_deref(), Some(MIE));
 }

@@ -288,7 +288,7 @@ CREATE TABLE plantilla_blister (     -- formatos físicos: 7 × 4, 28 alvéolos�
   tomas         INTEGER NOT NULL,      -- filas
   capacidad_alveolo REAL,              -- nº máx. de unidades por alvéolo
   -- Disposición (ver src/dominio/disposicion-blister.ts)
-  inicio_dia    TEXT NOT NULL DEFAULT 'convencional' CHECK (inicio_dia IN ('convencional','cronologico')),
+  inicio_dia    TEXT NOT NULL DEFAULT 'cronologico' CHECK (inicio_dia IN ('convencional','cronologico')),
   rotar_180     INTEGER NOT NULL DEFAULT 0,
   sentido_tomas TEXT NOT NULL DEFAULT 'izquierda_derecha' CHECK (sentido_tomas IN ('izquierda_derecha','derecha_izquierda')),
   posicion_inicial TEXT NOT NULL DEFAULT 'izquierda' CHECK (posicion_inicial IN ('izquierda','derecha')),

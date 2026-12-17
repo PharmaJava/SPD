@@ -74,7 +74,7 @@ pub struct OpcionesDisposicionParcial {
 }
 
 pub const DISPOSICION_POR_DEFECTO: OpcionesDisposicion = OpcionesDisposicion {
-    inicio_dia: InicioDia::Convencional,
+    inicio_dia: InicioDia::Cronologico,
     rotar180: false,
     sentido_tomas: SentidoTomas::IzquierdaDerecha,
     posicion_inicial: PosicionInicial::Izquierda,

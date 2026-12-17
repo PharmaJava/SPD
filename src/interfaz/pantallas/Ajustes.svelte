@@ -94,7 +94,7 @@
   let pedirExig = $state<boolean | null>(null);   // valor al que se quiere pasar (null = sin diálogo)
 
   // ───── Blíster ─────
-  let bl = $state({ inicioDia: 'convencional', rotar180: false, sentidoTomas: 'izquierda_derecha', posicionInicial: 'izquierda' }); let blCargado = false;
+  let bl = $state({ inicioDia: 'cronologico', rotar180: false, sentidoTomas: 'izquierda_derecha', posicionInicial: 'izquierda' }); let blCargado = false;
   $effect(() => { if (aj && !blCargado) { bl = { inicioDia: aj.inicioDia, rotar180: aj.rotar180, sentidoTomas: aj.sentidoTomas, posicionInicial: aj.posicionInicial }; blCargado = true; } });
 
   // ───── Lector ─────
