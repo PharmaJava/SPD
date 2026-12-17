@@ -1,14 +1,13 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { spd } from '../../api.ts';
-  import type { PacienteDto, CentroDto, NuevoPaciente } from '../../../servicios/api.ts';
+  import type { PacienteDto, CentroDto, NuevoPaciente, TipoCentro } from '../../../servicios/api.ts';
   import Campo from '../../componentes/Campo.svelte';
   import Aviso from '../../componentes/Aviso.svelte';
   import Dialogo from '../../componentes/Dialogo.svelte';
   import { ir } from '../../router.ts';
   import { avisar, mensajeError } from '../../componentes/util.ts';
-  import { TIPOS_CENTRO, ETIQUETA_TIPO_CENTRO, buscarCentroIgual, sugerirCentros } from '../../../dominio/origen-paciente.ts';
-  import type { TipoCentro } from '../../../dominio/origen-paciente.ts';
+  import { constantes, pedidor, vigente, type Pedido } from '../../lib/dominio.ts';
 
   // Formulario por secciones: alta y edición de un paciente.
   let { inicial, centros, onguardado, oncancelar, sucio = $bindable(false) }: {
@@ -30,8 +29,21 @@
   let origen = $state<'individual' | 'centro'>(ini?.centroId != null ? 'centro' : 'individual');
   let centroNombre = $state(centroIni?.nombre ?? ''); let centroTipo = $state<TipoCentro>(centroIni?.tipo ?? 'residencia_mayores');
   const elegibles = $derived(centros.filter(c => c.activo || c.id === ini?.centroId));
-  const igual = $derived(origen === 'centro' ? buscarCentroIgual(elegibles, centroNombre) : undefined);
-  const sugeridos = $derived(sugerirCentros(elegibles, centroNombre));
+  const { tiposCentro, etiquetaTipoCentro } = constantes();
+  // «¿Ya existe ese centro?» y los parecidos los decide el programa mientras se escribe. Hasta que llega la respuesta
+  // de lo escrito no se da por nuevo ni por existente; al guardar se vuelve a preguntar (ver `guardar`).
+  let pedidoIgual = $state<Pedido<CentroDto | null> | null>(null);
+  let pedidoSug = $state<Pedido<CentroDto[]> | null>(null);
+  const pedirIgual = pedidor((cs: CentroDto[], n: string) => spd.buscarCentroIgual(cs, n), (x) => (pedidoIgual = x));
+  const pedirSug = pedidor((cs: CentroDto[], n: string) => spd.sugerirCentros(cs, n), (x) => (pedidoSug = x));
+  const entradasCentro = $derived([elegibles, centroNombre] as [CentroDto[], string]);
+  $effect(() => { pedirSug(entradasCentro); if (origen === 'centro') pedirIgual(entradasCentro); });
+  const igualR = $derived(origen === 'centro' ? vigente(pedidoIgual, entradasCentro) : null);
+  const sugR = $derived(vigente(pedidoSug, entradasCentro));
+  const igual = $derived(igualR?.ok ? igualR.datos ?? undefined : undefined);
+  const sugeridos = $derived(sugR?.ok ? sugR.datos : []);
+  const errorCentro = $derived(igualR && !igualR.ok ? igualR.error : sugR && !sugR.ok ? sugR.error : null);
+  const comprobandoCentro = $derived(origen === 'centro' && !!centroNombre.trim() && (!igualR || !sugR));
   // ¿Hay cambios sin guardar? (quien lo aloja pregunta antes de descartarlos)
   const huella = () => JSON.stringify([$state.snapshot(p), origen, centroNombre.trim(), centroTipo]);
   const huellaInicial = huella();
@@ -59,6 +71,10 @@
     ocupado = true;
     let centroId: number | null = null;
     if (origen === 'centro') {
+      // Se pregunta otra vez con lo que hay escrito AHORA (la respuesta en pantalla puede ser de hace un momento).
+      const ri = await spd.buscarCentroIgual($state.snapshot(elegibles), centroNombre);
+      if (!ri.ok) { ocupado = false; general = `No se ha podido comprobar si el centro ya existe: ${ri.error}`; return; }
+      const igual = ri.datos;
       if (igual) centroId = igual.id;                       // el centro ya existe: se reutiliza, no se duplica
       else {
         const rc = await spd.obtenerOCrearCentro({ nombre: centroNombre.trim(), tipo: centroTipo });
@@ -118,16 +134,18 @@
       <Campo etiqueta="Procede de" tipo="seleccion" bind:valor={origen} opciones={[{ valor: 'individual', texto: 'Individual (vive en su domicilio)' }, { valor: 'centro', texto: 'Un centro (residencia, hospital…)' }]} />
       {#if origen === 'centro'}
         <Campo etiqueta="Tipo de centro" tipo="seleccion" bind:valor={centroTipo} disabled={!!igual}
-          opciones={TIPOS_CENTRO.map(t => ({ valor: t, texto: ETIQUETA_TIPO_CENTRO[t] }))}
+          opciones={tiposCentro.map(t => ({ valor: t, texto: etiquetaTipoCentro[t] }))}
           ayuda={igual ? 'Es el tipo con el que ya está registrado ese centro.' : undefined} />
         <div class="campo">
           <label for="fp-centro">Nombre del centro<span class="req" aria-hidden="true"> *</span></label>
           <input id="fp-centro" type="text" list="fp-centros" bind:value={centroNombre} maxlength="150" autocomplete="off" class:error={!!err.centroNombre} aria-invalid={!!err.centroNombre} />
-          <datalist id="fp-centros">{#each sugeridos as c (c.id)}<option value={c.nombre}>{ETIQUETA_TIPO_CENTRO[c.tipo]}</option>{/each}</datalist>
+          <datalist id="fp-centros">{#each sugeridos as c (c.id)}<option value={c.nombre}>{etiquetaTipoCentro[c.tipo]}</option>{/each}</datalist>
           {#if err.centroNombre}<div class="error-texto" role="alert">{err.centroNombre}</div>
-          {:else if igual}<div class="ayuda">Se usará el centro ya registrado «{igual.nombre}» ({ETIQUETA_TIPO_CENTRO[igual.tipo]}).</div>
+          {:else if errorCentro}<div class="error-texto" role="alert">No se ha podido comprobar si el centro ya existe: {errorCentro}</div>
+          {:else if comprobandoCentro}<div class="ayuda">Comprobando si el centro ya está registrado…</div>
+          {:else if igual}<div class="ayuda">Se usará el centro ya registrado «{igual.nombre}» ({etiquetaTipoCentro[igual.tipo]}).</div>
           {:else if centroNombre.trim()}<div class="ayuda">Centro nuevo: se creará al guardar.</div>{/if}
-          <div class="solo-lectores" role="status" aria-live="polite">{igual ? `Se usará el centro ya registrado ${igual.nombre}.` : centroNombre.trim() ? (sugeridos.length ? `Hay ${sugeridos.length} ${sugeridos.length === 1 ? 'centro parecido' : 'centros parecidos'}.` : 'Centro nuevo: se creará al guardar.') : ''}</div>
+          <div class="solo-lectores" role="status" aria-live="polite">{comprobandoCentro ? '' : igual ? `Se usará el centro ya registrado ${igual.nombre}.` : centroNombre.trim() ? (sugeridos.length ? `Hay ${sugeridos.length} ${sugeridos.length === 1 ? 'centro parecido' : 'centros parecidos'}.` : 'Centro nuevo: se creará al guardar.') : ''}</div>
           {#if !igual && centroNombre.trim() && sugeridos.length}
             <div class="ayuda">¿Es uno de estos centros ya registrados?
               {#each sugeridos.slice(0, 4) as c (c.id)}<button type="button" class="btn enlace" onclick={() => { centroNombre = c.nombre; centroTipo = c.tipo; }}>{c.nombre}</button>{/each}</div>

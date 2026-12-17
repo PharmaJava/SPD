@@ -1,6 +1,8 @@
 <script lang="ts">
   /** Paso 1 · Revisar: periodo, validez y lo que dice el programa (bloqueos, avisos, caducidad del SPD). */
-  import type { Ajustes, EvaluacionPreparacion } from '../../../servicios/api.ts';
+  import { spd } from '../../api.ts';
+  import type { Ajustes, Bloqueo, EvaluacionPreparacion } from '../../../servicios/api.ts';
+  import { entradasBloqueos, pedidor, vigente, type Pedido } from '../../lib/dominio.ts';
   import { fecha, fechaLarga, hoyIso, sumarDias } from '../../lib/formato.ts';
   import '../../estilos/u2.css';
   import BuscaPaciente from './BuscaPaciente.svelte';
@@ -9,7 +11,6 @@
   import Nota from './Nota.svelte';
   import { ir, rutas } from './util.ts';
   import { QUE_HACER, solucionComun } from './ayuda-bloqueos.ts';
-  import { bloqueosParaMostrar } from '../../../dominio/preparacion.ts';
   import { SOLO_PARA_VALIDAR, type EntradaPreparar } from './tipos.ts';
 
 
@@ -32,10 +33,17 @@
   const permiteExtendida = $derived(!!ajustes?.validezExtendidaPermitida);
 
   // El mismo problema una sola vez: «faltan N unidades» y «las unidades no coinciden» son lo mismo si lo primero explica lo segundo.
-  const bloqueosVistos = $derived(evaluacion ? bloqueosParaMostrar(evaluacion.bloqueos, evaluacion) : []);
+  // Lo junta el programa. Mientras no llega lo de ESTA evaluación (o si no se puede pedir) no se puede seguir.
+  let pedidoBloqueos = $state<Pedido<Bloqueo[]> | null>(null);
+  const pedirBloqueos = pedidor((b: Bloqueo[], u: ReturnType<typeof entradasBloqueos>[1]) => spd.bloqueosParaMostrar(b, u), (x) => (pedidoBloqueos = x));
+  const entradasB = $derived(evaluacion ? entradasBloqueos(evaluacion) : null);
+  $effect(() => { if (entradasB) pedirBloqueos(entradasB); });
+  const bloqueosR = $derived(vigente(pedidoBloqueos, entradasB));
+  const bloqueosVistos = $derived(bloqueosR?.ok ? bloqueosR.datos : []);
+  const errorBloqueos = $derived(bloqueosR && !bloqueosR.ok ? `No se han podido preparar los bloqueos para enseñarlos: ${bloqueosR.error}` : '');
   const bloqueosQueImpiden = $derived(bloqueosVistos.filter(b => !SOLO_PARA_VALIDAR.includes(b.codigo)));
   const bloqueosDeValidar = $derived(bloqueosVistos.filter(b => SOLO_PARA_VALIDAR.includes(b.codigo)));
-  const puedeSeguir = $derived(!!evaluacion && !evaluando && bloqueosQueImpiden.length === 0 && !!entrada.paciente);
+  const puedeSeguir = $derived(!!evaluacion && !evaluando && !!bloqueosR?.ok && bloqueosQueImpiden.length === 0 && !!entrada.paciente);
 
   /** Enlace de solución según el código estable del bloqueo. */
   function solucion(codigo: string, texto: string): { texto: string; ruta?: string; hacer?: () => void } | null {
@@ -104,6 +112,8 @@
     <Nota gravedad="bloqueo">{errorEval}</Nota>
   {:else if evaluacion}
     <div class="apilado" class:evaluando>
+      {#if errorBloqueos}<Nota gravedad="bloqueo">{errorBloqueos}</Nota>
+      {:else if !bloqueosR}<div class="tarjeta cargando-linea">Comprobando lo que impide preparar…</div>{/if}
       {#if bloqueosQueImpiden.length}
         <section class="tarjeta" aria-labelledby="t-bloq">
           <h2 id="t-bloq">Antes de preparar hay que resolver esto</h2>

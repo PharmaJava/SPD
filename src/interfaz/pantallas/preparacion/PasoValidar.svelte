@@ -1,7 +1,7 @@
 <script lang="ts">
   /** Paso 3 · Validar (segunda persona: farmacéutico o titular), etiqueta, hoja del paciente y entrega. */
   import { spd } from '../../api.ts';
-  import type { Ajustes, EvaluacionPreparacion, PreparacionDto, UsuarioPublico, VistaImprimible } from '../../../servicios/api.ts';
+  import type { Ajustes, Bloqueo, EvaluacionPreparacion, PreparacionDto, UsuarioPublico, VistaImprimible } from '../../../servicios/api.ts';
   import { fecha, fechaHora, numero } from '../../lib/formato.ts';
   import '../../estilos/u2.css';
   import Entrega from './Entrega.svelte';
@@ -12,7 +12,7 @@
   import ImpresionEtiqueta from './ImpresionEtiqueta.svelte';
   import { corto, ir, nombrePdfSugerido, NOMBRE_ROL, puedeValidar } from './util.ts';
   import { QUE_HACER, solucionComun } from './ayuda-bloqueos.ts';
-  import { bloqueosParaMostrar } from '../../../dominio/preparacion.ts';
+  import { entradasBloqueos, pedidor, vigente, type Pedido } from '../../lib/dominio.ts';
   import { mensajeError } from '../../componentes/util.ts';
 
   let { evaluacion, preparacion, sesion, ajustes, onCambio, onAtras, onNueva }: {
@@ -47,6 +47,13 @@
   const alergiaSinConfirmar = $derived(ev.bloqueos.some(b => b.codigo === 'ALERGIA_SIN_CONFIRMAR'));
   let alergiaRevisada = $state(false);
   const OCULTOS = ['ROL_NO_PUEDE_VALIDAR', 'ALERGIA_SIN_CONFIRMAR'];   // el de rol ya tiene su aviso; la alergia, su tarjeta
+  // Los bloqueos tal como se enseñan los junta el programa. Hasta que llegan los de ESTA evaluación no se valida.
+  let pedidoBloqueos = $state<Pedido<Bloqueo[]> | null>(null);
+  const pedirBloqueos = pedidor((b: Bloqueo[], u: ReturnType<typeof entradasBloqueos>[1]) => spd.bloqueosParaMostrar(b, u), (x) => (pedidoBloqueos = x));
+  const entradasB = $derived(entradasBloqueos(ev));
+  $effect(() => { pedirBloqueos(entradasB); });
+  const bloqueosR = $derived(vigente(pedidoBloqueos, entradasB));
+  const bloqueosVistos = $derived(bloqueosR?.ok ? bloqueosR.datos.filter(b => !OCULTOS.includes(b.codigo)) : []);
   let entregando = $state(false);
 
   const lotes = $derived.by(() => {
@@ -59,6 +66,7 @@
   });
 
   async function validar() {
+    if (!bloqueosR?.ok) return;   // sin haber enseñado los bloqueos de esta evaluación no se valida
     validando = true; errorValidar = '';
     // La confirmación sólo viaja si la persona la ha marcado en pantalla Y hay una posible alergia delante.
     const opc: { confirmarAlergias?: boolean; validadorId?: number } = {};
@@ -163,7 +171,9 @@
       </aside>
     </div>
 
-    {#each bloqueosParaMostrar(ev.bloqueos, ev).filter(b => !OCULTOS.includes(b.codigo)) as b (b.codigo + b.texto)}
+    {#if bloqueosR && !bloqueosR.ok}<Nota gravedad="bloqueo">No se han podido preparar los bloqueos para enseñarlos: {bloqueosR.error}</Nota>
+    {:else if !bloqueosR}<div class="cargando-linea">Comprobando lo que impide validar…</div>{/if}
+    {#each bloqueosVistos as b (b.codigo + b.texto)}
       {@const s = solucionComun(b.codigo, b.texto, preparacion.pacienteId)}
       <Nota gravedad="bloqueo">{b.texto}{#if QUE_HACER[b.codigo]}<br /><span class="suave">{QUE_HACER[b.codigo]}</span>{/if}
         {#snippet accion()}{#if s}<button class="btn" type="button" onclick={() => (s.hacer ? s.hacer() : ir(s.ruta!))}>{s.texto}</button>{/if}{/snippet}
@@ -228,7 +238,7 @@
   <button class="btn" type="button" onclick={onAtras} disabled={validada}>← Volver a llenar</button>
   <span class="espacio"></span>
   {#if !validada}
-    {#if puede}<button class="btn principal grande" type="button" onclick={validar} disabled={!comparado || validando || (alergiaSinConfirmar && !alergiaRevisada) || (sinPin && (validadorId === null || !confirmoIdentidad))} data-prueba="validar">{validando ? 'Validando…' : 'Validar el blíster'}</button>{/if}
+    {#if puede}<button class="btn principal grande" type="button" onclick={validar} disabled={!bloqueosR?.ok || !comparado || validando || (alergiaSinConfirmar && !alergiaRevisada) || (sinPin && (validadorId === null || !confirmoIdentidad))} data-prueba="validar">{validando ? 'Validando…' : 'Validar el blíster'}</button>{/if}
   {:else if !entregada}
     <button class="btn principal grande" type="button" onclick={() => (entregando = true)} data-prueba="registrar-entrega">Registrar entrega</button>
   {:else}

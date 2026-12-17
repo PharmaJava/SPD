@@ -8,7 +8,7 @@
  * si la persona cambia algo, el anterior deja de valer aunque ya haya llegado.
  */
 import { spd } from '../api.ts';
-import type { ConstantesDominio, Resultado } from '../../servicios/api.ts';
+import type { Bloqueo, ConstantesDominio, Resultado, ResultadoPreparacion } from '../../servicios/api.ts';
 
 let cargadas: ConstantesDominio | null = null;
 
@@ -52,3 +52,8 @@ export function vigente<T>(p: Pedido<T> | null, entradas: readonly unknown[] | n
   return p && entradas && p.clave === claveDe(entradas) ? p.r : null;
 }
 
+
+/** Entradas de `bloqueosParaMostrar` para una evaluación: sus bloqueos y sólo las unidades que la regla mira. */
+export function entradasBloqueos(ev: ResultadoPreparacion): [Bloqueo[], { unidadesEsperadas: number; unidadesAsignadas: number; faltantes: { faltan: number }[] }] {
+  return [ev.bloqueos, { unidadesEsperadas: ev.unidadesEsperadas, unidadesAsignadas: ev.unidadesAsignadas, faltantes: ev.faltantes.map((f) => ({ faltan: f.faltan })) }];
+}
