@@ -73,9 +73,6 @@ fn estado() -> (tempfile::TempDir, EstadoApp) {
     (dir, e)
 }
 
-/// Métodos del grupo externo que responden sin la plataforma de escritorio.
-const EXTERNOS_SIN_PLATAFORMA: &[&str] = &["codigoSvg"];
-
 fn no_implementado() -> Value {
     json!({"ok": false, "error": "Función no disponible en esta versión.", "codigo": "NO_IMPLEMENTADO"})
 }
@@ -150,10 +147,7 @@ fn cada_metodo_lo_atiende_solo_su_grupo() {
             resultado.get("ok").is_some_and(|v| v.is_boolean()),
             "{m}: {resultado}"
         );
-        // Del grupo externo, lo que toca el escritorio necesita la plataforma real (sin ella, NO_IMPLEMENTADO).
-        if ["sistema", "clinica", "preparacion"].contains(&grupo.nombre)
-            || EXTERNOS_SIN_PLATAFORMA.contains(&m)
-        {
+        if ["sistema", "clinica", "preparacion"].contains(&grupo.nombre) {
             assert_ne!(resultado, no_implementado(), "{m}");
         } else {
             assert_eq!(resultado, no_implementado(), "{m}");

@@ -3,7 +3,7 @@
 use serde_json::Value;
 
 use crate::estado::EstadoApp;
-use crate::metodos::{no_implementado, responder};
+use crate::metodos::no_implementado;
 
 /// Estado propio de esta parte (dentro del mutex `EstadoApp::externa`).
 #[derive(Default)]
@@ -16,9 +16,7 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
         // consultarCima(cn: string) → RespuestaCima
         "consultarCima" => no_implementado(),
         // codigoSvg(texto: string, simbologia: 'qrcode' | 'datamatrix') → string
-        "codigoSvg" => {
-            responder(|| spd_servicios::codigos::generar_codigo_svg(args.first(), args.get(1)))
-        }
+        "codigoSvg" => no_implementado(),
         // estadoActualizaciones() → PreferenciasActualizaciones
         "estadoActualizaciones" => no_implementado(),
         // guardarPreferenciasActualizaciones(p: { comprobarAlArrancar?: boolean; versionIgnorada?: string | null }) → PreferenciasActualizaciones
