@@ -19,7 +19,7 @@ fn rel_con(tag: &str, extra: Value) -> ReleasePublicada {
     let mut j = json!({
         "tag_name": tag, "name": format!("SPD {tag}"), "body": "Notas\r\n\u{0007}x", "published_at": "2026-10-01T10:00:00Z",
         "assets": [
-            { "name": format!("SPD-{v}-win-x64.exe"), "browser_download_url": url(tag, &format!("SPD-{v}-win-x64.exe")), "size": 100 },
+            { "name": format!("SPD-{v}-x64-setup.exe"), "browser_download_url": url(tag, &format!("SPD-{v}-x64-setup.exe")), "size": 100 },
             { "name": format!("SPD-{v}-portable.exe"), "browser_download_url": url(tag, &format!("SPD-{v}-portable.exe")), "size": 100 },
             { "name": "SHA256SUMS.txt", "browser_download_url": url(tag, "SHA256SUMS.txt"), "size": 10 },
         ],
@@ -130,7 +130,7 @@ fn instalador_el_nsis_de_esa_version_nunca_el_portable_sumas() {
     let r = rel("v1.2.0");
     assert_eq!(
         elegir_instalador(&r).unwrap().nombre,
-        "SPD-1.2.0-win-x64.exe"
+        "SPD-1.2.0-x64-setup.exe"
     );
     assert_eq!(elegir_sumas(&r).unwrap().nombre, "SHA256SUMS.txt");
     let sin = rel_con(
@@ -144,13 +144,13 @@ fn instalador_el_nsis_de_esa_version_nunca_el_portable_sumas() {
 fn sumas_formatos_bom_crlf_ambiguas_y_hashes_invalidos() {
     let hh = h();
     let texto = format!(
-        "\u{FEFF}{hh}  SPD-1.0.0-win-x64.exe\r\n{} *SPD-1.0.0-portable.exe\r\nbasura\r\n{}  corto.exe\r\n{hh}  dup.exe\r\n{}  dup.exe\r\n",
+        "\u{FEFF}{hh}  SPD-1.0.0-x64-setup.exe\r\n{} *SPD-1.0.0-portable.exe\r\nbasura\r\n{}  corto.exe\r\n{hh}  dup.exe\r\n{}  dup.exe\r\n",
         "B".repeat(64),
         "c".repeat(63),
         "d".repeat(64)
     );
     let m = parsear_sumas(&texto);
-    assert_eq!(m.get("SPD-1.0.0-win-x64.exe"), Some(hh.as_str()));
+    assert_eq!(m.get("SPD-1.0.0-x64-setup.exe"), Some(hh.as_str()));
     assert_eq!(
         m.get("SPD-1.0.0-portable.exe"),
         Some("b".repeat(64).as_str())
@@ -211,6 +211,39 @@ fn decidir_sin_downgrade_sin_prerelease_ignorada_solo_en_automatico_sin_instalad
     );
 }
 
+/// Añadida (2.0): una release que sólo trae el instalador con el nombre de la 1.x (`SPD-<v>-win-x64.exe`) NO tiene
+/// instalador para la 2.x: `sin_instalador`, no se instala. Y al revés: el de la 2.x se reconoce sin mayúsculas.
+#[test]
+fn el_instalador_con_el_nombre_de_la_1x_no_se_instala() {
+    let solo_1x = rel_con(
+        "v2.1.0",
+        json!({ "assets": [
+            { "name": "SPD-2.1.0-win-x64.exe", "browser_download_url": url("v2.1.0", "SPD-2.1.0-win-x64.exe") },
+            { "name": "SHA256SUMS.txt", "browser_download_url": url("v2.1.0", "SHA256SUMS.txt") },
+        ] }),
+    );
+    assert_eq!(elegir_instalador(&solo_1x), None);
+    let d = decidir_actualizacion(&OpcionesDecision {
+        actual: "2.0.0".into(),
+        release: Some(solo_1x),
+        version_ignorada: None,
+        manual: true,
+    });
+    assert_eq!(d.estado, EstadoBusqueda::SinInstalador);
+    assert!(d.instalador.is_none());
+    let mayusculas = rel_con(
+        "v2.1.0",
+        json!({ "assets": [
+            { "name": "spd-2.1.0-X64-SETUP.EXE", "browser_download_url": url("v2.1.0", "spd-2.1.0-X64-SETUP.EXE") },
+            { "name": "SHA256SUMS.txt", "browser_download_url": url("v2.1.0", "SHA256SUMS.txt") },
+        ] }),
+    );
+    assert_eq!(
+        elegir_instalador(&mayusculas).unwrap().nombre,
+        "spd-2.1.0-X64-SETUP.EXE"
+    );
+}
+
 #[test]
 fn preferencias_y_lista_de_versiones() {
     assert_eq!(
@@ -233,7 +266,7 @@ fn preferencias_y_lista_de_versiones() {
         None
     );
     let mut sumas = MapaSumas::default();
-    sumas.set("SPD-1.0.0-win-x64.exe", &h());
+    sumas.set("SPD-1.0.0-x64-setup.exe", &h());
     let por_etiqueta: HashMap<String, MapaSumas> = HashMap::from([("v1.0.0".to_string(), sumas)]);
     let l = listar_versiones_publicadas(
         &[

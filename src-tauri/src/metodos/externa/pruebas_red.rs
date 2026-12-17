@@ -194,7 +194,7 @@ fn dl(n: &str) -> String {
 
 fn release() -> Value {
     json!({ "tag_name": "v1.1.0", "name": "SPD 1.1.0", "body": "Mejoras", "published_at": "2026-10-01T00:00:00Z", "assets": [
-        { "name": "SPD-1.1.0-win-x64.exe", "browser_download_url": dl("SPD-1.1.0-win-x64.exe"), "size": 16 },
+        { "name": "SPD-1.1.0-x64-setup.exe", "browser_download_url": dl("SPD-1.1.0-x64-setup.exe"), "size": 16 },
         { "name": "SHA256SUMS.txt", "browser_download_url": dl("SHA256SUMS.txt"), "size": 80 }] })
 }
 
@@ -206,7 +206,7 @@ fn github() -> Arc<Red> {
             (200, json!([release()]).to_string().into_bytes())
         } else if url == dl("SHA256SUMS.txt") {
             let s = format!(
-                "{}  SPD-1.1.0-win-x64.exe\n",
+                "{}  SPD-1.1.0-x64-setup.exe\n",
                 hex::encode(Sha256::digest(INST))
             );
             (200, s.into_bytes())

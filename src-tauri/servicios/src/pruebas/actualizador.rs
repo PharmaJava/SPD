@@ -27,7 +27,7 @@ fn dl(n: &str) -> String {
 
 fn release() -> Value {
     json!({ "tag_name": "v1.1.0", "name": "SPD 1.1.0", "body": "Mejoras", "published_at": "2026-10-01T00:00:00Z", "assets": [
-        { "name": "SPD-1.1.0-win-x64.exe", "browser_download_url": dl("SPD-1.1.0-win-x64.exe"), "size": 16 },
+        { "name": "SPD-1.1.0-x64-setup.exe", "browser_download_url": dl("SPD-1.1.0-x64-setup.exe"), "size": 16 },
         { "name": "SHA256SUMS.txt", "browser_download_url": dl("SHA256SUMS.txt"), "size": 80 }] })
 }
 
@@ -143,7 +143,7 @@ fn montar(o: Opc) -> Box<Montado> {
     let sumas = o
         .sumas
         .clone()
-        .unwrap_or_else(|| format!("{}  SPD-1.1.0-win-x64.exe\n", sha()));
+        .unwrap_or_else(|| format!("{}  SPD-1.1.0-x64-setup.exe\n", sha()));
     let inst = o.instalador.clone().unwrap_or_else(|| INST.to_vec());
     let red = o.redireccion.clone();
     let http = ClienteSimulado::new(move |url, _| {
@@ -156,7 +156,7 @@ fn montar(o: Opc) -> Box<Montado> {
         if url == dl("SHA256SUMS.txt") {
             return resp(200, sumas.clone());
         }
-        if url == dl("SPD-1.1.0-win-x64.exe") {
+        if url == dl("SPD-1.1.0-x64-setup.exe") {
             return match &red {
                 Some(r) => redir(302, r),
                 None => resp(200, inst.clone()),
@@ -197,7 +197,7 @@ fn flujo_feliz_pregunta_sumas_descarga_verificada_confirma_cierre_copia_lanza() 
             "preguntar",
             "confirmarCierre",
             "copia 1.1.0",
-            "lanza /tmp/t/SPD-1.1.0-win-x64.exe"
+            "lanza /tmp/t/SPD-1.1.0-x64-setup.exe"
         ]
     );
 }
@@ -429,7 +429,7 @@ fn notas_para_dialogo_recorta() {
 /// Simulador de redirecciones: `saltos(url)` devuelve la respuesta de cada URL del instalador.
 fn con_saltos(saltos: impl Fn(&str) -> Option<Simulada> + Send + Sync + 'static) -> Box<Montado> {
     let mut m = montar(Opc::default());
-    let sumas = format!("{}  SPD-1.1.0-win-x64.exe\n", sha());
+    let sumas = format!("{}  SPD-1.1.0-x64-setup.exe\n", sha());
     m.http = ClienteSimulado::new(move |url, _| {
         if url == URL_API_ULTIMA {
             return resp(200, release().to_string());
@@ -446,7 +446,7 @@ fn con_saltos(saltos: impl Fn(&str) -> Option<Simulada> + Send + Sync + 'static)
 fn redireccion_relativa_se_resuelve_contra_la_url_actual_y_se_comprueba() {
     let o = AtomicBool::new(false);
     let m = con_saltos(|u| {
-        if u == dl("SPD-1.1.0-win-x64.exe") {
+        if u == dl("SPD-1.1.0-x64-setup.exe") {
             Some(redir(
                 302,
                 "/PharmaJava/SPD/releases/download/v1.1.0/otro.exe",
@@ -467,7 +467,7 @@ fn una_cadena_de_redirecciones_valida_se_sigue_hasta_cinco_saltos() {
     let o = AtomicBool::new(false);
     // 5 saltos: instalador → objects/1 → … → objects/5 (200).
     let m = con_saltos(|u| {
-        if u == dl("SPD-1.1.0-win-x64.exe") {
+        if u == dl("SPD-1.1.0-x64-setup.exe") {
             return Some(redir(301, "https://objects.githubusercontent.com/1"));
         }
         let n: u32 = u
@@ -491,7 +491,7 @@ fn una_cadena_de_redirecciones_valida_se_sigue_hasta_cinco_saltos() {
 fn mas_de_cinco_redirecciones_se_cancela_y_no_se_instala() {
     let o = AtomicBool::new(false);
     let m = con_saltos(|u| {
-        if u == dl("SPD-1.1.0-win-x64.exe") {
+        if u == dl("SPD-1.1.0-x64-setup.exe") {
             return Some(redir(302, "https://objects.githubusercontent.com/1"));
         }
         let n: u32 = u
@@ -522,12 +522,13 @@ fn mas_de_cinco_redirecciones_se_cancela_y_no_se_instala() {
 fn redireccion_sin_location_o_a_un_destino_que_no_es_url_se_rechaza() {
     let o = AtomicBool::new(false);
     let m = con_saltos(|u| {
-        (u == dl("SPD-1.1.0-win-x64.exe")).then(|| Simulada::Ok(302, Vec::new(), Vec::new()))
+        (u == dl("SPD-1.1.0-x64-setup.exe")).then(|| Simulada::Ok(302, Vec::new(), Vec::new()))
     });
     let e = act(&m, &o).buscar(true).unwrap_err();
     assert_eq!(e.codigo, "RESPUESTA");
     assert!(!m.lanzado());
-    let m = con_saltos(|u| (u == dl("SPD-1.1.0-win-x64.exe")).then(|| redir(302, "https://[::1")));
+    let m =
+        con_saltos(|u| (u == dl("SPD-1.1.0-x64-setup.exe")).then(|| redir(302, "https://[::1")));
     let e = act(&m, &o).buscar(true).unwrap_err();
     assert_eq!(
         (e.codigo.as_str(), e.mensaje.as_str()),
@@ -547,7 +548,7 @@ fn redirecciones_con_credenciales_o_a_un_host_parecido_se_cancelan() {
         "https://github.com:8443/x",
     ] {
         let d = dest.to_string();
-        let m = con_saltos(move |u| (u == dl("SPD-1.1.0-win-x64.exe")).then(|| redir(302, &d)));
+        let m = con_saltos(move |u| (u == dl("SPD-1.1.0-x64-setup.exe")).then(|| redir(302, &d)));
         let e = act(&m, &o).buscar(true).unwrap_err();
         assert_eq!(e.codigo, "URL_NO_PERMITIDA", "{dest}");
         assert!(!m.lanzado(), "{dest}");
@@ -584,7 +585,7 @@ fn la_api_de_releases_no_puede_redirigir_fuera_de_api_github() {
 fn la_suma_se_comprueba_tambien_tras_una_redireccion() {
     let o = AtomicBool::new(false);
     let m = con_saltos(|u| {
-        if u == dl("SPD-1.1.0-win-x64.exe") {
+        if u == dl("SPD-1.1.0-x64-setup.exe") {
             Some(redir(302, "https://objects.githubusercontent.com/abc"))
         } else if u.starts_with("https://objects.githubusercontent.com/") {
             Some(resp(200, &b"manipulado"[..]))
@@ -596,4 +597,26 @@ fn la_suma_se_comprueba_tambien_tras_una_redireccion() {
     assert_eq!(e.codigo, "SUMA");
     assert!(!m.lanzado());
     assert_eq!(m.borradas(), ["/tmp/t"]);
+}
+
+/// Añadida (2.0): una release cuyo instalador sólo lleva el nombre de la 1.x (`SPD-<v>-win-x64.exe`) se trata como
+/// «sin instalador»: ni pregunta ni descarga. Es lo que impide mezclar instaladores de la 1.x y de la 2.x.
+#[test]
+fn una_release_con_el_instalador_de_la_1x_no_se_instala() {
+    let o = AtomicBool::new(false);
+    let mut m = montar(Opc::default());
+    let rel = json!({ "tag_name": "v1.1.0", "name": "SPD 1.1.0", "body": "", "published_at": "2026-10-01T00:00:00Z", "assets": [
+        { "name": "SPD-1.1.0-win-x64.exe", "browser_download_url": dl("SPD-1.1.0-win-x64.exe"), "size": 16 },
+        { "name": "SHA256SUMS.txt", "browser_download_url": dl("SHA256SUMS.txt"), "size": 80 }] });
+    m.http = ClienteSimulado::new(move |url, _| {
+        if url == URL_API_ULTIMA {
+            resp(200, rel.to_string())
+        } else {
+            resp(200, INST)
+        }
+    });
+    let r = act(&m, &o).buscar(true).unwrap();
+    assert_eq!(r.estado, EstadoBusquedaActualizacion::SinInstalador);
+    assert!(m.log().is_empty(), "ni pregunta: {:?}", m.log());
+    assert_eq!(m.http.urls(), [URL_API_ULTIMA]);
 }

@@ -244,7 +244,7 @@ fn carpeta_de_descarga_propia_y_fichero_nuevo() {
         .unwrap()
         .to_string_lossy()
         .starts_with("spd-actualizacion-"));
-    let f = c1.join("SPD-1.1.0-win-x64.exe");
+    let f = c1.join("SPD-1.1.0-x64-setup.exe");
     {
         let mut w = d.abrir_escritura(&f).unwrap();
         w.write_all(b"instalador").unwrap();
