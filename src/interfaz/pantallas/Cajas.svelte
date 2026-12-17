@@ -341,7 +341,7 @@
           {#if errorCn}<span class="error-texto" role="alert">{errorCn}</span>{/if}</div>
         <div class="campo campo-grande"><label for="unidades">Unidades de la caja</label>
           <input id="unidades" bind:this={campoUnidades} value={unidadesTexto} oninput={(e) => { unidadesTxt = e.currentTarget.value; unidadesEditadas = true; }} onkeydown={enterUnidades} inputmode="numeric" autocomplete="off" class="mono" data-prueba="unidades" />
-          <span class="ayuda">Un número entero entre 1 y {maxUnidadesEnvase}.{#if medicamento?.unidadesEnvase} Del medicamento: {medicamento.unidadesEnvase}.{/if}</span></div>
+          <span class="ayuda">Un número entero entre 1 y {maxUnidadesEnvase}.{#if medicamento?.unidadesEnvase}{' '}Del medicamento: {medicamento.unidadesEnvase}.{/if}</span></div>
         <div class="campo campo-grande"><label for="lote">Lote <span class="suave">(obligatorio)</span></label>
           <input id="lote" bind:this={campoLote} bind:value={lote} oninput={alLote} onblur={() => { lote = normalizarLote(lote); }} onkeydown={pasarA(() => campoCaducidad)} autocomplete="off" spellcheck="false" data-prueba="lote" /></div>
         <div class="campo campo-grande"><label for="caducidad">Caducidad <span class="suave">(obligatoria)</span></label>
