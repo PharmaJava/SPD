@@ -43,3 +43,26 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+
+  # El mismo backend en Windows: lo único que compila y prueba de verdad DPAPI, SQLCipher con MSVC (OpenSSL
+  # vendorizado, que necesita NASM) y el código de impresión con WebView2 (`cfg(windows)`).
+  rust-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: src-tauri
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: ilammy/setup-nasm@v1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: |
+          New-Item -ItemType Directory -Force ..\dist\interfaz | Out-Null
+          Set-Content ..\dist\interfaz\index.html '<!doctype html>'
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
