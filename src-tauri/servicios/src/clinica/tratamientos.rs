@@ -149,13 +149,8 @@ fn construir(bd: &Bd, hoy: &str, filas: Vec<FilaTrat>) -> ResultadoSpd<Vec<Trata
         };
         let c = cobertura.get(&f.id);
         let cobertura_dias = match c {
-            Some(c) if f.emblistable && !lleno(&f.finalizado_en) => {
-                if c.cajas == 0 && vigente.is_some() {
-                    Some(0.0)
-                } else {
-                    c.dias.map(|d| d as f64)
-                }
-            }
+            // La misma cifra que usan la lista de pacientes y «Hoy» (cobertura_por_paciente): una sola fuente.
+            Some(c) if f.emblistable && !lleno(&f.finalizado_en) => c.dias.map(|d| d as f64),
             _ => None,
         };
         let medicamento = match &f.cn_preferente {

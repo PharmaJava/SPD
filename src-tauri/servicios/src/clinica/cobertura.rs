@@ -182,8 +182,10 @@ pub fn cobertura_de_tratamientos(
     Ok(salida)
 }
 
-/// Cobertura por paciente: el MÍNIMO de sus tratamientos emblistables activos que tienen cajas en uso. `None` si
-/// ninguno tiene cajas (o no hay tratamientos).
+/// Cobertura por paciente: el MÍNIMO de sus tratamientos emblistables activos (la misma cifra que la ficha,
+/// `CoberturaTratamiento::dias`). Un tratamiento con pauta vigente y SIN cajas cuenta 0 días: antes se saltaba y el
+/// paciente salía cubierto en la lista y en «Hoy» mientras su ficha decía «Sin cobertura». `None` si ningún
+/// tratamiento tiene una cifra (sin tratamientos, sin pauta vigente o sólo «si precisa»).
 pub fn cobertura_por_paciente(bd: &Bd, hoy: &str) -> ResultadoSpd<HashMap<i64, Option<i64>>> {
     let trat = todas(
         bd,
@@ -197,11 +199,11 @@ pub fn cobertura_por_paciente(bd: &Bd, hoy: &str) -> ResultadoSpd<HashMap<i64, O
     let mut mapa: HashMap<i64, Option<i64>> = HashMap::new();
     for (id, paciente) in trat {
         let c = cob.get(&id).ok_or_else(|| interno("cobertura"))?;
-        match (c.cajas, c.dias) {
-            (0, _) | (_, None) => {
+        match c.dias {
+            None => {
                 mapa.entry(paciente).or_insert(None);
             }
-            (_, Some(d)) => {
+            Some(d) => {
                 let previo = mapa.get(&paciente).copied().flatten();
                 mapa.insert(paciente, Some(previo.map_or(d, |p| p.min(d))));
             }

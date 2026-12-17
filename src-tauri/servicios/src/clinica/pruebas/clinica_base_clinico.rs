@@ -709,9 +709,10 @@ fn cobertura_30_unidades_a_2_al_dia_son_15_dias_sin_cajas_0_tras_registrar_la_ca
         primero(&e.m, "listarTratamientos", json!([pid]))["coberturaDias"],
         0
     );
+    // Sin cajas, la lista dice lo mismo que la ficha: 0 días (antes salía null, «sin dato»).
     assert_eq!(
         primero(&e.m, "listarPacientes", json!([]))["coberturaDias"],
-        Value::Null
+        0
     );
     bien(caja(&e.m, pid, json!({})));
     assert_eq!(
@@ -763,6 +764,40 @@ fn cobertura_de_un_paciente_minimo_de_sus_tratamientos_emblistables_con_cajas() 
         primero(&e.m, "listarPacientes", json!([]))["coberturaDias"],
         15
     );
+}
+
+/// Fallo de la 2.0.0: un tratamiento con pauta y SIN cajas no contaba en la cobertura del paciente. La lista enseñaba
+/// la del otro tratamiento (15 días) y «Hoy» decía «Pacientes sin cobertura: 0», mientras la ficha decía «Sin cobertura».
+#[test]
+fn un_tratamiento_sin_cajas_deja_al_paciente_sin_cobertura_en_lista_panel_y_ficha() {
+    let e = escenario();
+    let pid = id(&e.p);
+    med(
+        &e.m,
+        json!({ "cn": "111111", "nombre": "Atorvastatina 20 mg", "principiosActivos": "atorvastatina" }),
+    );
+    let t2 = trat(&e.m, pid, json!({ "principioActivo": "atorvastatina" }));
+    bien(gp(&e.m, id(&t2), pauta(&[1], json!({}))));
+    bien(caja(&e.m, pid, json!({}))); // sólo el primer tratamiento tiene caja (15 días)
+    let ficha = bien(e.m.api().llamar("listarTratamientos", json!([pid])));
+    let sin_caja = ficha
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"] == t2["id"])
+        .unwrap();
+    assert_eq!(sin_caja["coberturaDias"], 0, "ficha");
+    assert_eq!(
+        primero(&e.m, "listarPacientes", json!([]))["coberturaDias"],
+        0,
+        "lista de pacientes"
+    );
+    let p = panel(&e.m);
+    assert_eq!(p["cifras"]["pacientesSinCobertura"], 1, "panel «Hoy»");
+    assert!(tarea(&p, "cobertura_baja")["texto"]
+        .as_str()
+        .unwrap()
+        .contains("0 días"));
 }
 
 #[test]
@@ -1114,9 +1149,10 @@ fn cerrar_un_envase_motivo_y_estado_validos_una_sola_vez_auditado_y_deja_de_cont
         e.m.n("SELECT count(*) FROM auditoria WHERE entidad = 'envase' AND accion = 'cerrar'"),
         1
     );
+    // Cerrada la única caja, el paciente se queda sin cobertura (0 días, como su ficha).
     assert_eq!(
         primero(&e.m, "listarPacientes", json!([]))["coberturaDias"],
-        Value::Null
+        0
     );
 }
 
