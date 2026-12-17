@@ -1,17 +1,18 @@
 /**
  * Lista de los métodos del contrato (api.ts) con el grupo al que pertenecen.
  *
- * Sirve para registrar los canales IPC (principal), exponerlos en el preload y
- * montar las rutas HTTP del servidor de desarrollo sin repetir los nombres a mano.
+ * Es la lista de referencia del contrato: el despacho de Rust (src-tauri/src/metodos) tiene que
+ * atender exactamente estos métodos, cada uno en su grupo.
  *
  * ⚠️ Se mantiene a mano, pero no puede desincronizarse sin que se note:
  *  - en compilación, `Record<NombreMetodo, …>` exige TODAS las claves y prohíbe las sobrantes
  *    (`npm run typecheck`);
- *  - en pruebas, tests/principal-metodos.test.ts compara esta lista con el texto de api.ts.
+ *  - en pruebas, src-tauri/src/pruebas.rs compara esta lista con el texto de api.ts y con los
+ *    grupos del despacho de Rust (`cargo test -p spd`).
  */
 import type { NombreMetodo } from './api.ts';
 
-export type GrupoMetodo = 'sistema' | 'clinica' | 'externa';
+export type GrupoMetodo = 'sistema' | 'clinica' | 'externa' | 'dominio';
 
 export const GRUPO_DE_METODO: Record<NombreMetodo, GrupoMetodo> = {
   // ApiSistema
@@ -33,10 +34,15 @@ export const GRUPO_DE_METODO: Record<NombreMetodo, GrupoMetodo> = {
   anularPreparacion: 'clinica', listarPreparaciones: 'clinica', obtenerPreparacion: 'clinica', vistaEtiqueta: 'clinica',
   vistaHojaPaciente: 'clinica', listarPlantillasDocumento: 'clinica', vistaDocumento: 'clinica',
   registrarDocumentoFirmado: 'clinica', revocarDocumento: 'clinica', estadoConsentimientos: 'clinica', gestionarDocumentosSinFirma: 'clinica',
-  // ApiExterna (sólo proceso principal)
+  // ApiExterna (escritorio, impresión, CIMA y actualizaciones: sólo el programa)
   consultarCima: 'externa', listarImpresoras: 'externa', imprimirHtml: 'externa', exportarPdf: 'externa',
   elegirCarpeta: 'externa', codigoSvg: 'externa', copiarAlPortapapeles: 'externa',
   estadoActualizaciones: 'externa', guardarPreferenciasActualizaciones: 'externa', buscarActualizaciones: 'externa', listarVersiones: 'externa',
+  // ApiDominio (reglas puras: en Tauri las sirve spd_dominio)
+  constantesDominio: 'dominio', parsearGS1: 'dominio', normalizarCN: 'dominio', tomasDelPeriodo: 'dominio', avisosPauta: 'dominio',
+  normalizarConfigImpresion: 'dominio', tamanoDeEtiqueta: 'dominio', componerImpresion: 'dominio', hojaDePrueba: 'dominio',
+  bloqueosParaMostrar: 'dominio', ordenLlenado: 'dominio', sugerirCentros: 'dominio', buscarCentroIgual: 'dominio', resumenDescripcion: 'dominio',
+  validarRejilla: 'dominio', validarPosicionLibre: 'dominio', validarRollo: 'dominio', validarAjustable: 'dominio', libresDesde: 'dominio',
 };
 
 /** Nombres de todos los métodos del contrato. */

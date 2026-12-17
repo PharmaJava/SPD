@@ -7,7 +7,7 @@
   import Icono from '../componentes/Icono.svelte';
   import Aviso from '../componentes/Aviso.svelte';
   import { mensajeError } from '../componentes/util.ts';
-  import { aplicarEstado } from '../../dominio/avisos.ts';
+  import { aplicarEstado } from '../lib/reglas-avisos.ts';
   import { estadoAvisos, mostrarQuitados, sacarAviso, sacarVistos, verAviso } from '../lib/avisos.ts';
 
   let panel = $state<PanelHoy | null>(null); let error = $state<string | null>(null);
@@ -22,6 +22,7 @@
   // Destino de cada tarea: la acción del servicio manda; si no, el tipo.
   function destino(t: TareaHoy): { texto: string; ruta: string } {
     const a = (t.accion ?? t.tipo ?? '').toLowerCase();
+    if (/carpeta/.test(a)) return { texto: 'Elegir carpeta', ruta: 'ajustes/copias' };
     if (/copia/.test(a)) return { texto: 'Hacer copia', ruta: 'ajustes/copias' };
     if (/prepar/.test(a) && t.pacienteId) return { texto: 'Preparar', ruta: `preparar/${t.pacienteId}` };
     if (/prepar/.test(a)) return { texto: 'Ir a preparar', ruta: 'preparar' };

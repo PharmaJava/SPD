@@ -2,7 +2,7 @@
   /** Pestaña «Documentos»: consentimientos del paciente (qué falta, vista previa, imprimir, firma, revocación). */
   import { spd, datos } from '../api.ts';
   import type { ContactoDto, EstadoConsentimientosDto, PlantillaDocumentoDto, VistaDocumento } from '../../servicios/api.ts';
-  import { GESTIONABLES_SIN_FIRMA } from '../../dominio/documentos-gestion.ts';
+  import { constantes } from '../lib/dominio.ts';
   import { fechaHora } from '../lib/formato.ts';
   import '../estilos/u2.css';
   import Modal from './preparacion/Modal.svelte';
@@ -186,7 +186,7 @@
             <td class="suave">{#if f.firmado && f.firmado.origen === 'gestionado_sin_firma'}{fechaHora(f.firmado.firmadoEn)} · registrado por {f.firmado.registradoPor ?? '—'}{#if f.firmado.motivoGestion} · motivo: {f.firmado.motivoGestion}{/if}{:else if f.firmado}{fechaHora(f.firmado.firmadoEn)} · {f.firmado.firmante}{:else}—{/if}</td>
             <td class="derecha nowrap">
               <button class="btn mini" class:principal={f.situacion !== 'vigente'} type="button" onclick={() => abrirDoc(f.p)} aria-label="{f.situacion === 'vigente' ? 'Ver' : 'Preparar para firmar'}: {f.p.titulo}" data-prueba="doc-{f.p.codigo}">{f.situacion === 'vigente' ? 'Ver' : f.situacion === 'gestionado' ? 'Ver o recoger la firma' : 'Preparar para firmar'}</button>
-              {#if puedeGestionar && GESTIONABLES_SIN_FIRMA.includes(f.p.codigo) && f.situacion !== 'vigente' && f.situacion !== 'gestionado'}<button class="btn mini" type="button" onclick={() => pedirGestionar(f.p)} aria-label="Registrar como gestionado sin firma individual: {f.p.titulo}" data-prueba="gestionar-{f.p.codigo}">Gestionado sin firma</button>{/if}
+              {#if puedeGestionar && constantes().gestionablesSinFirma.includes(f.p.codigo) && f.situacion !== 'vigente' && f.situacion !== 'gestionado'}<button class="btn mini" type="button" onclick={() => pedirGestionar(f.p)} aria-label="Registrar como gestionado sin firma individual: {f.p.titulo}" data-prueba="gestionar-{f.p.codigo}">Gestionado sin firma</button>{/if}
               {#if f.situacion === 'vigente' || f.situacion === 'gestionado'}<button class="btn mini peligro" type="button" onclick={() => pedirRevocar(f)} aria-label="Revocar: {f.p.titulo}">Revocar</button>{/if}
             </td>
           </tr>

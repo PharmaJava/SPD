@@ -209,7 +209,7 @@ fn crear_copia_errores_claros() {
 }
 
 #[test]
-fn estado_atrasada_sin_carpeta_sin_copias_o_pasados_2_dias() {
+fn estado_atrasada_sin_carpeta_sin_copias_o_pasados_30_dias() {
     let c = tempfile::tempdir().unwrap();
     let cs = c.path().display().to_string();
     let e = estado_de_copias(None, Utc::now());
@@ -224,13 +224,13 @@ fn estado_atrasada_sin_carpeta_sin_copias_o_pasados_2_dias() {
     );
     fs::write(c.path().join("spd-20261102-100000.datos"), cab()).unwrap();
     fs::write(c.path().join("spd-20261031-100000.datos"), cab()).unwrap();
-    let e = estado_de_copias(Some(&cs), f("2026-11-03T10:00:00Z"));
+    let e = estado_de_copias(Some(&cs), f("2026-11-20T10:00:00Z"));
     assert_eq!(
         (e.ultima.as_deref(), e.total, e.atrasada),
         (Some("2026-11-02T10:00:00.000Z"), 2, false)
     );
-    assert!(!estado_de_copias(Some(&cs), f("2026-11-04T10:00:00Z")).atrasada);
-    assert!(estado_de_copias(Some(&cs), f("2026-11-04T10:00:01Z")).atrasada);
+    assert!(!estado_de_copias(Some(&cs), f("2026-12-02T10:00:00Z")).atrasada);
+    assert!(estado_de_copias(Some(&cs), f("2026-12-02T10:00:01Z")).atrasada);
 }
 
 #[test]
@@ -272,4 +272,75 @@ fn retencion_no_borra_las_ultimas_previas_a_actualizar_ni_restaurar() {
         })
         .count();
     assert_eq!(fichas, COPIAS_PREACTUALIZACION);
+}
+
+// ── Procedencia: tests/correcciones-funcionales.test.ts, punto 15 (rotación de copias) ──
+
+fn meta15(o: crate::contrato::OrigenCopia) -> MetaCopia {
+    MetaCopia {
+        origen: o,
+        motivo: format!("{o:?}"),
+        version_app: "1.0.0".into(),
+        esquema: Some(2),
+    }
+}
+
+#[test]
+fn c15_varias_copias_manuales_y_previas_el_mismo_dia_no_se_pisan_solo_las_automaticas_son_una_por_dia(
+) {
+    use crate::contrato::OrigenCopia::*;
+    let c = tempfile::tempdir().unwrap();
+    let carpeta = c.path().join("copias");
+    let a = |h: &str, o| {
+        crear_copia_fichero(
+            &cab(),
+            &carpeta,
+            f(&format!("2026-11-02T{h}Z")),
+            Some(&meta15(o)),
+            &[],
+        )
+        .unwrap()
+    };
+    let auto1 = a("08:00:00", Automatica);
+    let man1 = a("09:00:00", Manual);
+    let man2 = a("09:00:30", Manual);
+    let pre = a("10:00:00", AntesRestaurar);
+    let act = a("10:30:00", AntesActualizar);
+    let auto2 = a("11:00:00", Automatica); // otra automática el mismo día: sólo la última se queda
+    let man3 = a("12:00:00", Manual);
+    let nombres: Vec<std::path::PathBuf> = listar_copias(&carpeta, None)
+        .iter()
+        .map(|x| carpeta.join(&x.nombre))
+        .collect();
+    for viva in [&man1, &man2, &pre, &act, &auto2, &man3] {
+        assert!(nombres.contains(viva), "debe seguir {}", viva.display());
+    }
+    assert!(
+        !nombres.contains(&auto1),
+        "la automática anterior del mismo día sí se rota"
+    );
+    // dos copias en el mismo segundo no se pisan: la segunda avanza un segundo
+    let x = a("13:00:00", Manual);
+    let y = a("13:00:00", Manual);
+    assert_ne!(x, y);
+    assert!(x.exists() && y.exists());
+}
+
+#[test]
+fn c15_solo_se_conservan_las_ultimas_10_manuales_las_copias_sin_ficha_siguen_la_regla_de_siempre() {
+    let c = tempfile::tempdir().unwrap();
+    let carpeta = c.path();
+    let nombre = |i: usize| format!("spd-202611{:02}-090000.datos", i + 1);
+    for i in 0..12 {
+        fs::write(carpeta.join(nombre(i)), cab()).unwrap();
+        fs::write(
+            carpeta.join(format!("{}.json", nombre(i))),
+            serde_json::json!({ "formato": 1, "origen": "manual", "motivo": "manual", "versionApp": "1.0.0", "esquema": 2 })
+                .to_string(),
+        )
+        .unwrap();
+    }
+    let borradas = rotar_copias(carpeta, &[], f("2026-11-20T10:00:00Z"));
+    assert_eq!(borradas, [nombre(0), nombre(1)]);
+    assert_eq!(listar_copias(carpeta, None).len(), 10);
 }

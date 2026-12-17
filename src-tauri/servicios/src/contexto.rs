@@ -1,8 +1,8 @@
-//! Lo que los servicios necesitan del entorno: port de `src/servicios/contexto.ts`.
+//! Lo que los servicios necesitan del entorno: port del antiguo `src/servicios/contexto.ts`.
 //!
 //! El sistema real (capa Tauri) y el contexto de pruebas implementan [`Contexto`]; los servicios sólo hablan con el
 //! trait, así se prueban con una base en memoria y sin ficheros. La escritura de la auditoría encadenada es UNA:
-//! [`auditar_en`], la que hace `escribirAuditoria` de `src/servicios/sistema.ts`.
+//! [`auditar_en`], la que hace `escribirAuditoria` del antiguo `src/servicios/sistema.ts`.
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use rusqlite::{params, OptionalExtension};

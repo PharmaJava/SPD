@@ -6,7 +6,7 @@
    */
   import { spd } from '../../api.ts';
   import type { PlantillaDocumentoDto, ResultadoGestionSinFirma } from '../../../servicios/api.ts';
-  import { GESTIONABLES_SIN_FIRMA } from '../../../dominio/documentos-gestion.ts';
+  import { constantes } from '../../lib/dominio.ts';
   import { avisar, mensajeError } from '../../componentes/util.ts';
   import Modal from '../preparacion/Modal.svelte';
   import Nota from '../preparacion/Nota.svelte';
@@ -20,7 +20,7 @@
   let previa = $state<ResultadoGestionSinFirma | null>(null);
   let error = $state(''); let cargando = $state(false); let ocupado = $state(false);
 
-  const gestionables = $derived(plantillas.filter((p) => GESTIONABLES_SIN_FIRMA.includes(p.codigo)));
+  const gestionables = $derived(plantillas.filter((p) => constantes().gestionablesSinFirma.includes(p.codigo)));
   const motivoValido = $derived(motivo.trim().length >= 5);
   const puedeConfirmar = $derived(!!previa && previa.totalRegistrados > 0 && motivoValido && !ocupado && !cargando);
 

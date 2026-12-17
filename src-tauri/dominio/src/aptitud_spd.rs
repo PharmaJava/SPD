@@ -1,4 +1,4 @@
-//! Port de `src/dominio/aptitud-spd.ts`.
+//! Port del antiguo `src/dominio/aptitud-spd.ts`.
 //!
 //! Aptitud de un medicamento para el Sistema Personalizado de Dosificación (SPD) e idoneidad de un paciente para
 //! el servicio. FUNCIONES PURAS: sin disco, red ni interfaz.

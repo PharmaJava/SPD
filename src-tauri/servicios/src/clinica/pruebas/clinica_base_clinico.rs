@@ -1374,9 +1374,37 @@ fn caja_vieja(m: &Montaje, pid: i64) {
         .unwrap();
 }
 
+/// Elige como carpeta de copias una carpeta temporal con una copia (cabecera de SPD) por cada fecha `AAAAMMDD-HHMMSS`.
+fn carpeta_de_copias(m: &Montaje, copias: &[&str]) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    for f in copias {
+        let mut b = crate::copias::MAGIA_COPIA.to_vec();
+        b.extend_from_slice(&crate::copias::VERSION_COPIA.to_le_bytes());
+        b.extend_from_slice(&[0; 16]);
+        std::fs::write(dir.path().join(format!("spd-{f}.datos")), b).unwrap();
+    }
+    m.bd()
+        .run(
+            "INSERT OR REPLACE INTO ajuste(clave,valor) VALUES ('carpeta_copias', ?)",
+            [dir.path().display().to_string()],
+        )
+        .unwrap();
+    dir
+}
+
+fn tipos(p: &Value) -> Vec<String> {
+    p["tareas"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x["tipo"].as_str().unwrap().to_string())
+        .collect()
+}
+
 #[test]
 fn panel_vacio_sin_tareas_y_con_cifras_a_cero() {
     let m = farma();
+    let _c = carpeta_de_copias(&m, &["20261102-080000"]);
     let p = panel(&m);
     assert_eq!(p["fecha"], "2026-11-02");
     assert_eq!(p["tareas"], json!([]));
@@ -1498,31 +1526,103 @@ fn panel_ficha_de_medicamento_en_uso_sin_confirmar_y_revision_vencida() {
 }
 
 #[test]
-fn panel_copia_atrasada_solo_si_consta_una_ultima_copia_de_hace_mas_de_7_dias() {
+fn panel_copia_atrasada_solo_si_la_ultima_copia_de_la_carpeta_es_de_hace_mas_de_30_dias() {
     let m = farma();
-    assert_eq!(panel(&m)["copias"]["atrasada"], false);
+    // Un `ultima_copia` en los ajustes (lo que leía el TS y nadie escribía) no cuenta: mandan los ficheros.
     m.bd()
         .run(
-            "INSERT INTO ajuste(clave,valor) VALUES ('ultima_copia','2026-10-30T08:00:00Z')",
+            "INSERT INTO ajuste(clave,valor) VALUES ('ultima_copia','2026-11-01T08:00:00Z')",
             [],
         )
         .unwrap();
+    let c = carpeta_de_copias(&m, &["20261003-080000"]);
     let p = panel(&m);
     assert_eq!(p["copias"]["atrasada"], false);
+    assert_eq!(p["copias"]["total"], 1);
     assert_eq!(p["tareas"].as_array().unwrap().len(), 0);
-    m.bd()
-        .run(
-            "UPDATE ajuste SET valor = '2026-10-10T08:00:00Z' WHERE clave = 'ultima_copia'",
-            [],
-        )
-        .unwrap();
+    std::fs::remove_file(c.path().join("spd-20261003-080000.datos")).unwrap();
+    let _c = carpeta_de_copias(&m, &["20261002-080000"]);
     let p = panel(&m);
     assert_eq!(p["copias"]["atrasada"], true);
-    assert_eq!(p["tareas"][0]["tipo"], "copia_atrasada");
+    assert_eq!(tipos(&p), ["copia_atrasada"]);
+    assert_eq!(p["tareas"][0]["gravedad"], "atencion");
     assert!(p["tareas"][0]["texto"]
         .as_str()
         .unwrap()
-        .contains("10/10/2026"));
+        .contains("02/10/2026"));
+}
+
+#[test]
+fn panel_sin_carpeta_de_copias_es_un_bloqueo_que_lleva_a_elegirla() {
+    let m = farma();
+    let p = panel(&m);
+    assert_eq!(tipos(&p), ["sin_carpeta_copias"]);
+    let t = &p["tareas"][0];
+    assert_eq!(t["gravedad"], "bloqueo");
+    assert_eq!(t["accion"], "elegirCarpetaCopias");
+    assert!(t.get("pacienteId").is_none());
+    assert_eq!(
+        t["texto"],
+        "No se está haciendo ninguna copia de seguridad: elige una carpeta de copias (mejor un disco externo o un USB) en Ajustes → Copias de seguridad."
+    );
+    assert_eq!(p["copias"]["carpeta"], Value::Null);
+    assert_eq!(p["copias"]["atrasada"], true);
+    // Una carpeta vacía o en blanco en los ajustes es lo mismo que no tenerla.
+    m.bd()
+        .run(
+            "INSERT INTO ajuste(clave,valor) VALUES ('carpeta_copias','  ')",
+            [],
+        )
+        .unwrap();
+    assert_eq!(tipos(&panel(&m)), ["sin_carpeta_copias"]);
+}
+
+#[test]
+fn panel_sin_carpeta_de_copias_va_antes_que_los_demas_bloqueos() {
+    let m = farma();
+    pac(&m, json!({}));
+    let p = panel(&m);
+    assert_eq!(tipos(&p), ["sin_carpeta_copias", "sin_consentimiento"]);
+}
+
+#[test]
+fn panel_con_carpeta_y_sin_ninguna_copia_avisa() {
+    let m = farma();
+    let c = carpeta_de_copias(&m, &[]);
+    // Un fichero con nombre de copia pero sin la cabecera de SPD no cuenta como copia.
+    std::fs::write(
+        c.path().join("spd-20261102-080000.datos"),
+        b"no es una copia",
+    )
+    .unwrap();
+    let p = panel(&m);
+    assert_eq!(tipos(&p), ["sin_copias"]);
+    let t = &p["tareas"][0];
+    assert_eq!(t["gravedad"], "atencion");
+    assert_eq!(t["accion"], "crearCopia");
+    assert_eq!(
+        t["texto"],
+        "Todavía no se ha hecho ninguna copia de seguridad."
+    );
+    assert_eq!(p["copias"]["total"], 0);
+    // Una carpeta que no existe (un USB desconectado) tampoco tiene copias: el aviso sigue.
+    m.bd()
+        .run(
+            "UPDATE ajuste SET valor = ? WHERE clave = 'carpeta_copias'",
+            [c.path().join("no-existe").display().to_string()],
+        )
+        .unwrap();
+    assert_eq!(tipos(&panel(&m)), ["sin_copias"]);
+}
+
+#[test]
+fn panel_con_carpeta_y_copia_reciente_no_dice_nada_de_copias() {
+    let m = farma();
+    let _c = carpeta_de_copias(&m, &["20261101-200000"]);
+    let p = panel(&m);
+    assert_eq!(p["tareas"], json!([]));
+    assert_eq!(p["copias"]["atrasada"], false);
+    assert_eq!(p["copias"]["ultima"], "2026-11-01T20:00:00.000Z");
 }
 
 #[test]

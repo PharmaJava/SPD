@@ -1,4 +1,4 @@
-//! Grupo «clínica base» (port de `src/servicios/clinica-base.ts` y `src/servicios/clinica/*.ts`): pacientes, centros,
+//! Grupo «clínica base» (port del antiguo `src/servicios/clinica-base.ts` y `src/servicios/clinica/*.ts`): pacientes, centros,
 //! contactos, salud, medicamentos, tratamientos, pautas, envases y panel «Hoy».
 //!
 //! Reglas comunes: sin sesión → «Inicia sesión» (SIN_SESION); cada escritura en una transacción con la auditoría

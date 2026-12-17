@@ -1,4 +1,4 @@
-//! Copias de seguridad (port de `src/servicios/copias.ts`, con el formato de fichero nuevo).
+//! Copias de seguridad (port del antiguo `src/servicios/copias.ts`, con el formato de fichero nuevo).
 //!
 //! Una copia es UN fichero `spd-AAAAMMDD-HHMMSS.datos` (UTC) en la carpeta de copias:
 //!
@@ -33,8 +33,10 @@ pub const COPIAS_SEMANALES: usize = 4;
 pub const COPIAS_MENSUALES: usize = 12;
 /// Un nombre con una fecha más allá de esta holgura respecto a «ahora» es un nombre plantado (o un reloj roto): se ignora.
 pub const HOLGURA_FUTURO_MS: i64 = 10 * 60 * 1000;
-/// Más de 2 días sin copia → aviso.
-pub const MS_ATRASADA: i64 = 2 * 24 * 3600 * 1000;
+/// Más de 30 días sin copia → aviso (ámbar, descartable). Un único umbral para la barra superior,
+/// el panel de hoy y Ajustes. Que no haya carpeta es otra cosa: bloqueo rojo que no se quita.
+pub const DIAS_COPIA_ATRASADA: i64 = 30;
+pub const MS_ATRASADA: i64 = DIAS_COPIA_ATRASADA * 24 * 3600 * 1000;
 /// Copias manuales recientes que se conservan SIEMPRE.
 pub const COPIAS_MANUALES: usize = 10;
 pub const COPIAS_PREACTUALIZACION: usize = 3;

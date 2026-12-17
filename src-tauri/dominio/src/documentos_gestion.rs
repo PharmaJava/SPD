@@ -1,4 +1,4 @@
-//! Port de `src/dominio/documentos-gestion.ts`.
+//! Port del antiguo `src/dominio/documentos-gestion.ts`.
 //!
 //! Documentos «gestionados sin firma individual»: la farmacia da por gestionado un consentimiento que no firma el
 //! paciente uno a uno (p. ej. lo recoge la residencia). FUNCIONES PURAS: las usan el servicio y la interfaz.

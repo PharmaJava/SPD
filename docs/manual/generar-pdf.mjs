@@ -18,6 +18,9 @@ for (const l of lineas) {
   let m;
   if ((m = l.match(/^# (.*)/))) { cerrar(); html += `<h1>${en(m[1])}</h1>`; }
   else if ((m = l.match(/^## (.*)/))) { cerrar(); html += `<h2>${en(m[1])}</h2>`; }
+  else if ((m = l.match(/^### (.*)/))) { cerrar(); html += `<h3>${en(m[1])}</h3>`; }
+  // Sublista («  - » dentro de una lista): se queda en la misma lista, con sangría.
+  else if ((m = l.match(/^ {2,}- (.*)/)) && lista) { html += `<li class="sub">${en(m[1])}</li>`; }
   else if ((m = l.match(/^> (.*)/))) { cerrar(); html += `<blockquote>${en(m[1])}</blockquote>`; }
   else if ((m = l.match(/^(\d+)\. (.*)/))) { if (lista !== 'ol') { cerrar(); html += '<ol>'; lista = 'ol'; } html += `<li>${en(m[2])}</li>`; }
   else if ((m = l.match(/^- (.*)/))) { if (lista !== 'ul') { cerrar(); html += '<ul>'; lista = 'ul'; } html += `<li>${en(m[1])}</li>`; }
@@ -31,7 +34,8 @@ const css = `
 body { font: 10pt/1.38 "Inter","Segoe UI",Arial,sans-serif; color: #1f2a2e; margin: 0; }
 h1 { font-size: 22pt; color: #0f766e; margin: 0 0 2mm; }
 h2 { font-size: 13pt; color: #0f766e; border-bottom: 1.5px solid #cfe5e1; padding-bottom: 1mm; margin: 5mm 0 2mm; break-after: avoid; }
-p, li { margin: 0 0 1.6mm; } ul, ol { margin: 0 0 2mm; padding-left: 6mm; }
+h3 { font-size: 11pt; color: #1f2a2e; margin: 4mm 0 1.5mm; break-after: avoid; }
+p, li { margin: 0 0 1.6mm; } li.sub { margin-left: 5mm; list-style-type: circle; } ul, ol { margin: 0 0 2mm; padding-left: 6mm; }
 blockquote { margin: 2mm 0 3mm; padding: 2.5mm 3.5mm; background: #fdf0dc; border-left: 3px solid #c2610c; border-radius: 2px; }
 p:has(+ ol), p:has(+ ul) { break-after: avoid; }
 figure { margin: 2mm auto 3mm; text-align: center; break-inside: avoid; }

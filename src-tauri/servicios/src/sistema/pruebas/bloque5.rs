@@ -154,7 +154,10 @@ fn copias_aviso_de_atrasada_y_rotacion() {
         .count();
     assert!((7..20).contains(&l), "quedan {l}");
     assert!(!e.s().estado_copias().unwrap().atrasada);
-    e.avanzar_ms(3 * 24 * 3600 * 1000);
+    // La última copia es de hace 1 día: a los 30 justos todavía no está atrasada; un instante después, sí.
+    e.avanzar_ms(29 * 24 * 3600 * 1000);
+    assert!(!e.s().estado_copias().unwrap().atrasada);
+    e.avanzar_ms(1);
     assert!(e.s().estado_copias().unwrap().atrasada);
 }
 

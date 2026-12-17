@@ -363,10 +363,18 @@ fn exportar_pdf_el_nombre_sugerido_nunca_saca_el_fichero_de_la_carpeta_de_docume
         Some(&json!("../../Windows/System32/x")),
         None,
     );
-    let ruta = d.t.lock().unwrap().guardar[0]
-        .to_string_lossy()
-        .into_owned();
-    assert!(ruta.starts_with("/docs/") && !ruta.contains(".."), "{ruta}");
+    let ruta = d.t.lock().unwrap().guardar[0].clone();
+    // Con el separador de cada sistema (`\` en Windows): el padre es la carpeta de documentos y el nombre no sube.
+    assert_eq!(
+        ruta.parent(),
+        Some(std::path::Path::new("/docs")),
+        "{ruta:?}"
+    );
+    let nombre = ruta.file_name().unwrap().to_string_lossy();
+    assert!(
+        !nombre.contains("..") && !nombre.contains('/') && !nombre.contains('\\'),
+        "{ruta:?}"
+    );
 }
 
 #[test]

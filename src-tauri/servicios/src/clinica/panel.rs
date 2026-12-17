@@ -12,12 +12,15 @@ use super::comun::*;
 use super::medicamentos::SQL_FICHAS_INCOMPLETAS;
 use crate::bd::Bd;
 use crate::contexto::Contexto;
+use chrono::{DateTime, Utc};
+
 use crate::contrato::{CifrasHoy, EstadoCopias, GravedadTarea, PanelHoy, TareaHoy};
+use crate::copias::{estado_de_copias, DIAS_COPIA_ATRASADA};
 use crate::error::ResultadoSpd;
 
 const UMBRAL_COBERTURA_DIAS: i64 = 7;
-const DIAS_COPIA_ATRASADA: i64 = 7;
-const ORDEN_TIPO: [&str; 11] = [
+const ORDEN_TIPO: [&str; 13] = [
+    "sin_carpeta_copias",
     "sin_consentimiento",
     "alerta_calidad",
     "caja_caducada",
@@ -28,6 +31,7 @@ const ORDEN_TIPO: [&str; 11] = [
     "preparacion_borrador",
     "ficha_incompleta",
     "revision_vencida",
+    "sin_copias",
     "copia_atrasada",
 ];
 
@@ -49,31 +53,28 @@ fn ajuste(bd: &Bd, clave: &str) -> ResultadoSpd<Option<String>> {
     .flatten())
 }
 
-/// `estadoCopiasDesdeAjustes` de panel.ts (lee `ultima_copia`, `carpeta_copias` y `total_copias` de `ajuste`).
-// TODO sistema: estado de copias. Es la función del TS tal cual (vive en panel.ts y sólo lee ajustes); si el grupo
-// sistema da su propio estado de copias, cambiar esta llamada por la suya para no tener dos fuentes.
-pub fn estado_copias_desde_ajustes(bd: &Bd, hoy: &str) -> ResultadoSpd<EstadoCopias> {
-    let ultima = ajuste(bd, "ultima_copia")?;
-    let dia = ultima
+/// Estado de las copias para el panel: la carpeta es la de los ajustes y las copias son las que HAY en ella
+/// (`copias::estado_de_copias`, la misma fuente que `estadoCopias` del grupo sistema). El TS leía `ultima_copia` y
+/// `total_copias` de `ajuste`, que nadie escribía: el aviso de copia atrasada no salía nunca.
+///
+/// `atrasada` es la regla del panel: sin carpeta, sin ninguna copia o con la última de hace más de
+/// [`DIAS_COPIA_ATRASADA`] días (días naturales contra `hoy`).
+pub fn estado_copias_panel(bd: &Bd, ahora: DateTime<Utc>, hoy: &str) -> ResultadoSpd<EstadoCopias> {
+    let carpeta = ajuste(bd, "carpeta_copias")?;
+    let mut e = estado_de_copias(
+        carpeta
+            .as_deref()
+            .filter(|c| !spd_dominio::js::trim_js(c).is_empty()),
+        ahora,
+    );
+    let dia = e
+        .ultima
         .as_deref()
         .filter(|u| u.len() >= 10 && fecha_con_forma(&u[..10]))
         .map(|u| u[..10].to_string());
-    let total = ajuste(bd, "total_copias")?
-        .map(|t| {
-            let t = spd_dominio::js::trim_js(&t);
-            if t.is_empty() {
-                0.0
-            } else {
-                t.parse::<f64>().unwrap_or(0.0)
-            }
-        })
-        .unwrap_or(0.0);
-    Ok(EstadoCopias {
-        ultima: ultima.clone(),
-        atrasada: dia.is_some_and(|d| dias_entre(&d, hoy).is_some_and(|n| n > DIAS_COPIA_ATRASADA)),
-        carpeta: ajuste(bd, "carpeta_copias")?,
-        total: if total.is_finite() { total as i64 } else { 0 },
-    })
+    e.atrasada = e.carpeta.is_none()
+        || dia.is_none_or(|d| dias_entre(&d, hoy).is_some_and(|n| n > DIAS_COPIA_ATRASADA));
+    Ok(e)
 }
 
 /// `/^\d{4}-\d{2}-\d{2}/` sobre los 10 primeros caracteres.
@@ -431,9 +432,27 @@ pub fn panel_hoy(ctx: &dyn Contexto) -> ResultadoSpd<PanelHoy> {
         }
     }
 
-    // 7. Copia de seguridad.
-    let copias = estado_copias_desde_ajustes(bd, &hoy)?;
-    if copias.atrasada {
+    // 7. Copia de seguridad. Sin carpeta elegida NO se hace ninguna copia (ni la manual ni la automática diaria, y no
+    // se copia a escondidas en el mismo disco): eso bloquea, no es un recordatorio. Con carpeta, avisa si aún no hay
+    // ninguna copia en ella o si la última tiene más de 7 días.
+    let copias = estado_copias_panel(bd, ctx.ahora(), &hoy)?;
+    if copias.carpeta.is_none() {
+        tareas.push(TareaHoy {
+            tipo: "sin_carpeta_copias".into(),
+            gravedad: GravedadTarea::Bloqueo,
+            texto: "No se está haciendo ninguna copia de seguridad: elige una carpeta de copias (mejor un disco externo o un USB) en Ajustes → Copias de seguridad.".into(),
+            paciente_id: None,
+            accion: Some("elegirCarpetaCopias".into()),
+        });
+    } else if copias.ultima.is_none() {
+        tareas.push(TareaHoy {
+            tipo: "sin_copias".into(),
+            gravedad: GravedadTarea::Atencion,
+            texto: "Todavía no se ha hecho ninguna copia de seguridad.".into(),
+            paciente_id: None,
+            accion: Some("crearCopia".into()),
+        });
+    } else if copias.atrasada {
         tareas.push(TareaHoy {
             tipo: "copia_atrasada".into(),
             gravedad: GravedadTarea::Atencion,

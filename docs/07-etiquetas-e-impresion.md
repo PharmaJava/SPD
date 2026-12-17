@@ -124,8 +124,8 @@ marca en rojo y no deja imprimir la definitiva. Una etiqueta que pierde la
 
 - La plantilla se convierte en HTML con CSS en **milímetros** (`@page { size:
   100mm 150mm; margin: 0 }`, posiciones absolutas en `mm`).
-- Electron imprime con `webContents.print({ deviceName, silent: true,
-  pageSize: { width: micras, height: micras }, margins: { marginType: 'none' } })`.
+- Se imprime con WebView2 desde Rust (impresora elegida, sin diálogo, tamaño de página en pulgadas y sin
+  márgenes; `src-tauri/src/metodos/externa/escritorio`). En la 1.x lo hacía Electron con `webContents.print`.
 - Siempre se puede **exportar a PDF** (`printToPDF`) y archivar el PDF de lo
   entregado junto a la preparación (prueba de qué etiqueta llevó).
 - **Calibración por impresora** (`impresora_perfil`): desplazamiento X/Y y
@@ -143,7 +143,7 @@ el paciente lo necesita, y la tabla semanal para colgar en la nevera.
 
 ## 7.6 Modos de impresión de la etiqueta
 
-Dominio puro en `src/dominio/etiquetas-hoja.ts` (con `tests/etiquetas-hoja.test.ts`). Se
+Dominio puro en `src-tauri/dominio/src/etiquetas_hoja.rs` (con `src-tauri/dominio/src/pruebas/etiquetas_hoja.rs`). Se
 elige en **Ajustes → Impresoras → Cómo se imprime la etiqueta** (modo por defecto y todos sus
 parámetros, por farmacia y asociado a la impresora de etiquetas; ajuste `impresion_etiquetas`) y se
 cambia al momento en la **vista previa** de la etiqueta (modo, copias, primera etiqueta libre,

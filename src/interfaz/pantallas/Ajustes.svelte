@@ -1,8 +1,6 @@
 <script lang="ts">
   import { spd } from '../api.ts';
-  import type { VersionPublicada } from '../../dominio/actualizaciones.ts';
-  import { normalizarConfigImpresion, hojaDePrueba } from '../../dominio/etiquetas-hoja.ts';
-  import type { ConfigImpresion } from '../../dominio/etiquetas-hoja.ts';
+  import type { VersionPublicada, ConfigImpresion } from '../../servicios/api.ts';
   import ConfigImpresionEditor from '../componentes/ConfigImpresion.svelte';
   import type { ResultadoPrimerUso, Ajustes, DatosFarmacia, UsuarioPublico, MomentoTomaDto, EstadoCopias, CopiaDto, PreferenciasActualizaciones, ImpresoraDto, RolUsuario, EstadoSistema } from '../../servicios/api.ts';
   import { ir } from '../router.ts';
@@ -117,17 +115,31 @@
   // ───── Impresoras ─────
   let impresoras = $state<ImpresoraDto[] | null>(null); let errImp = $state<string | null>(null);
   let iEt = $state(''); let iDoc = $state(''); let impCargadas = false;
-  let impr = $state<ConfigImpresion>(normalizarConfigImpresion(null));
+  // La configuración guardada la lee el programa (lo que falta o no vale vuelve al valor por defecto). Hasta que llega
+  // no se enseña el editor; si no llega, se dice y no se deja guardar nada.
+  let impr = $state<ConfigImpresion | null>(null); let errImpr = $state<string | null>(null);
   $effect(() => { if (activa === 'impresoras' && !impresoras) spd.listarImpresoras().then(r => { if (r.ok) impresoras = r.datos; else { impresoras = []; errImp = r.error; } }); });
-  $effect(() => { if (aj && !impCargadas) { iEt = aj.impresoraEtiquetas ?? ''; iDoc = aj.impresoraDocumentos ?? ''; impr = normalizarConfigImpresion(aj.impresionEtiquetas); impCargadas = true; } });
+  $effect(() => { if (aj && !impCargadas) { iEt = aj.impresoraEtiquetas ?? ''; iDoc = aj.impresoraDocumentos ?? ''; impCargadas = true; void leerImpr(aj.impresionEtiquetas); } });
+  async function leerImpr(guardada: unknown) {
+    errImpr = null;
+    const r = await spd.normalizarConfigImpresion(guardada);
+    if (r.ok) impr = r.datos; else errImpr = `No se ha podido leer cómo se imprime la etiqueta: ${r.error}`;
+  }
   async function probar(nombre: string, tipo: 'etiqueta' | 'documento') {
     const html = `<html><body style="font-family:sans-serif;padding:8mm"><h2>Prueba de impresión</h2><p>${tipo === 'etiqueta' ? 'Etiqueta' : 'Documento'} · SPD</p><p>Si lees esto, la impresora funciona.</p></body></html>`;
     const r = await spd.imprimirHtml(html, { impresora: nombre || undefined, silenciosa: !!nombre, ...(tipo === 'etiqueta' ? { anchoMm: 60, altoMm: 40 } : {}) });
     if (r.ok) avisar('Se ha enviado la hoja de prueba a la impresora.', 'info'); else avisar(r.error, 'bloqueo', 6000);
   }
 
+  async function guardarImpresoras() {
+    if (!impr) return;
+    await guardarAj({ impresoraEtiquetas: iEt || null, impresoraDocumentos: iDoc || null, impresionEtiquetas: $state.snapshot(impr) });
+  }
   async function probarModo() {
-    const p = hojaDePrueba($state.snapshot(impr));
+    if (!impr) return;
+    const rp = await spd.hojaDePrueba($state.snapshot(impr));
+    if (!rp.ok) { avisar(`No se ha podido preparar la hoja de prueba: ${rp.error}`, 'bloqueo', 6000); return; }
+    const p = rp.datos;
     if (p.problemas.length) { avisar(p.problemas.join(' '), 'bloqueo', 6000); return; }
     const r = await spd.imprimirHtml(p.html, { impresora: iEt || undefined, anchoMm: p.anchoMm, altoMm: p.altoMm, silenciosa: false });
     if (r.ok) avisar('Se ha enviado la hoja de prueba. Imprímela con «Escala 100 %».', 'info'); else avisar(r.error, 'bloqueo', 6000);
@@ -138,7 +150,8 @@
   $effect(() => { if (activa === 'copias' && !copias) spd.estadoCopias().then(r => { if (r.ok) copias = r.datos; }); });
   async function hacerCopia() {
     haciendo = true; const r = await spd.crearCopia(); haciendo = false;
-    if (r.ok) { avisar('Copia de seguridad creada.'); copias = null; alcambiar(); } else avisar(r.error, 'bloqueo', 7000);
+    // La lista de copias también se vuelve a pedir: si no, sigue diciendo «Todavía no hay copias».
+    if (r.ok) { avisar('Copia de seguridad creada.'); copias = null; lista = null; errLista = null; alcambiar(); } else avisar(r.error, 'bloqueo', 7000);
   }
   const ORIGEN: Record<string, string> = { automatica: 'Automática', manual: 'Manual', antes_actualizar: 'Antes de actualizar', antes_restaurar: 'Antes de restaurar', antes_cambio_acceso: 'Antes de cambiar el acceso', desconocido: 'Sin ficha' };
   let lista = $state<CopiaDto[] | null>(null); let errLista = $state<string | null>(null);
@@ -154,12 +167,15 @@
     if (!sinContrasenaArranque && !rc.pass) { errRc = 'Escribe la contraseña de la farmacia.'; return; }
     restaurando = true; errRc = null;
     const r = await spd.restaurarCopia(resC.nombre, rc.pass, rc.passCopia || undefined); restaurando = false;
-    if (r.ok) { resC = null; avisar(r.datos.aviso, 'ok', 15000); lista = null; copias = null; alcambiar(); }
+    // Restaurar cierra la sesión en el programa («Vuelve a iniciar sesión con tu PIN»): se relee el estado para que la
+    // interfaz no siga mostrando a la persona como dentro y pida el PIN, en vez de fallar cada llamada con SIN_SESION.
+    // (Las listas se piden de nuevo al volver a entrar: pedirlas ahora fallaría sin sesión.)
+    if (r.ok) { resC = null; avisar(r.datos.aviso, 'ok', 15000); alcambiar(); window.dispatchEvent(new CustomEvent('spd:estado')); }
     else { errRc = r.error; if (r.codigo === 'CONTRASENA_COPIA' || r.codigo === 'COPIA_SISTEMA_AJENA') pedirPassCopia = true; }
   }
   async function elegirCarpeta() {
     const r = await spd.elegirCarpeta('Carpeta para las copias de seguridad');
-    if (r.ok && r.datos) { if (await guardarAj({ carpetaCopias: r.datos }, 'Carpeta guardada.')) copias = null; } else if (!r.ok) avisar(r.error, 'bloqueo', 6000);
+    if (r.ok && r.datos) { if (await guardarAj({ carpetaCopias: r.datos }, 'Carpeta guardada.')) { copias = null; lista = null; errLista = null; } } else if (!r.ok) avisar(r.error, 'bloqueo', 6000);
   }
 
   // ───── Seguridad ─────
@@ -253,9 +269,9 @@
   }
 
   // ───── Actualizaciones ─────
-  let prefAct = $state<PreferenciasActualizaciones | null>(null); let buscandoAct = $state(false); let msgAct = $state<{ tipo: 'info' | 'ok' | 'atencion' | 'bloqueo'; texto: string } | null>(null);
+  let prefAct = $state<PreferenciasActualizaciones | null>(null); let errAct = $state<string | null>(null); let buscandoAct = $state(false); let msgAct = $state<{ tipo: 'info' | 'ok' | 'atencion' | 'bloqueo'; texto: string } | null>(null);
   let versiones = $state<VersionPublicada[] | null>(null); let errVer = $state<string | null>(null); let cargandoVer = $state(false);
-  $effect(() => { if (activa === 'actualizaciones' && !prefAct) spd.estadoActualizaciones().then(r => { if (r.ok) prefAct = r.datos; }); });
+  $effect(() => { if (activa === 'actualizaciones' && !prefAct) { errAct = null; spd.estadoActualizaciones().then(r => { if (r.ok) prefAct = r.datos; else errAct = r.error; }); } });
   async function guardarPrefAct(p: { comprobarAlArrancar?: boolean; versionIgnorada?: string | null }) { const r = await spd.guardarPreferenciasActualizaciones(p); if (r.ok) prefAct = r.datos; else avisar(r.error, 'bloqueo', 6000); }
   async function buscarAct() {
     buscandoAct = true; msgAct = null; const r = await spd.buscarActualizaciones(); buscandoAct = false;
@@ -393,18 +409,23 @@
           {/each}
           <h3 style="margin:1rem 0 .2rem">Cómo se imprime la etiqueta</h3>
           <p class="suave sin-margen">Se aplica a la impresora de etiquetas de la farmacia y puede cambiarse también al imprimir. Con hojas adhesivas o «Ajustable», imprime siempre con «Escala 100 %» o «Tamaño real», nunca «Ajustar a la página».</p>
-          <ConfigImpresionEditor bind:config={impr} />
-          <div class="fila"><button class="btn" onclick={probarModo} data-prueba="probar-modo">Imprimir hoja de prueba</button></div>
-          <div class="fila fin"><button class="btn principal" onclick={() => guardarAj({ impresoraEtiquetas: iEt || null, impresoraDocumentos: iDoc || null, impresionEtiquetas: $state.snapshot(impr) })}>Guardar</button></div>
+          {#if errImpr}<Aviso tipo="bloqueo" titulo="No se puede ajustar la impresión">{errImpr} <button class="btn" onclick={() => void leerImpr(aj?.impresionEtiquetas)}>Reintentar</button></Aviso>
+          {:else if !impr}<Cargando />
+          {:else}
+            <ConfigImpresionEditor bind:config={impr} />
+            <div class="fila"><button class="btn" onclick={probarModo} data-prueba="probar-modo">Imprimir hoja de prueba</button></div>
+            <div class="fila fin"><button class="btn principal" onclick={guardarImpresoras}>Guardar</button></div>
+          {/if}
         {/if}
       </div>
 
     {:else if activa === 'copias'}
       <div class="tarjeta apilado"><h2>Copias de seguridad</h2>
         {#if !copias || !aj}<Cargando />{:else}
-          {#if copias.atrasada}<Aviso tipo="atencion" titulo="Copia atrasada">{copias.ultima ? 'La última copia es del ' + fechaHora(copias.ultima) + '.' : 'Todavía no has hecho ninguna copia.'} Haz una ahora.</Aviso>
+          {#if !(aj.carpetaCopias ?? copias.carpeta)}<Aviso tipo="bloqueo" titulo="No se están haciendo copias de seguridad">Elige una carpeta de copias, mejor en un disco externo o un USB. Mientras no haya carpeta no se hace ninguna copia, ni la manual ni la automática diaria.</Aviso>
+          {:else if copias.atrasada}<Aviso tipo="atencion" titulo="Copia atrasada">{copias.ultima ? 'La última copia es del ' + fechaHora(copias.ultima) + '.' : 'Todavía no has hecho ninguna copia.'} Haz una ahora.</Aviso>
           {:else}<Aviso tipo="ok" titulo="Copias al día">Última copia: {fechaHora(copias.ultima)}.</Aviso>{/if}
-          <dl class="par"><dt>Copias guardadas</dt><dd>{copias.total}</dd><dt>Carpeta</dt><dd>{aj.carpetaCopias ?? copias.carpeta ?? 'La carpeta por defecto del programa'}</dd></dl>
+          <dl class="par"><dt>Copias guardadas</dt><dd>{copias.total}</dd><dt>Carpeta</dt><dd>{#if aj.carpetaCopias ?? copias.carpeta}{aj.carpetaCopias ?? copias.carpeta}{:else}<strong class="error-texto" style="font-size:inherit" data-prueba="sin-carpeta-copias">Ninguna: no se están haciendo copias</strong>{/if}</dd></dl>
           <div class="fila"><button class="btn" onclick={elegirCarpeta}>Elegir carpeta…</button><span class="espacio"></span>
             <button class="btn principal" onclick={hacerCopia} disabled={haciendo}>{haciendo ? 'Creando copia…' : 'Crear copia ahora'}</button></div>
           <p class="suave pequeno sin-margen">Las copias van cifradas. Guarda también una copia fuera del ordenador (otro disco o la nube de la farmacia).</p>
@@ -426,7 +447,7 @@
 
     {:else if activa === 'actualizaciones'}
       <div class="tarjeta apilado"><h2>Actualizaciones</h2>
-        {#if !prefAct}<Cargando />{:else}
+        {#if errAct && !prefAct}<Aviso tipo="atencion" titulo="No se ha podido leer el estado de las actualizaciones">{errAct}</Aviso>{:else if !prefAct}<Cargando />{:else}
           <dl class="par"><dt>Versión instalada</dt><dd>{prefAct.versionActual}</dd><dt>Última comprobación</dt><dd>{prefAct.ultimaComprobacion ? fechaHora(prefAct.ultimaComprobacion) : 'Nunca'}</dd></dl>
           <label class="marca"><input type="checkbox" checked={prefAct.comprobarAlArrancar} onchange={(e) => guardarPrefAct({ comprobarAlArrancar: e.currentTarget.checked })} />Buscar actualizaciones al abrir el programa</label>
           {#if prefAct.versionIgnorada}<p class="suave pequeno sin-margen">No se avisa de la versión {prefAct.versionIgnorada}. <button class="btn" onclick={() => guardarPrefAct({ versionIgnorada: null })}>Volver a avisar</button></p>{/if}

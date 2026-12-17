@@ -1,4 +1,4 @@
-//! Bloqueo por inactividad (port de `src/principal/inactividad.ts`). Cada actividad de la ventana (comando
+//! Bloqueo por inactividad (port del antiguo `src/principal/inactividad.ts`). Cada actividad de la ventana (comando
 //! `actividad`, que la interfaz manda como mucho una vez por segundo) reinicia un reloj; si pasan `bloqueoMinutos`
 //! sin actividad se bloquea con `metodos::sistema::bloquear_por_inactividad` y se avisa a la interfaz con el evento
 //! `spd:estado` (en Electron era un evento DOM lanzado con `executeJavaScript`).

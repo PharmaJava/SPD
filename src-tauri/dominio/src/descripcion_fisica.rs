@@ -1,4 +1,4 @@
-//! Port de `src/dominio/descripcion-fisica.ts`.
+//! Port del antiguo `src/dominio/descripcion-fisica.ts`.
 //!
 //! Propuesta de descripción física (color, forma, ranura, marcas) de un comprimido o cápsula a partir del texto de
 //! la sección 3 de la ficha técnica («Forma farmacéutica», CIMA). FUNCIONES PURAS.

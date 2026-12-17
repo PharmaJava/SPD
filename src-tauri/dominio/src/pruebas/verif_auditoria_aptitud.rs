@@ -214,8 +214,7 @@ fn fuzz_cadenas_intactas_verifican_cualquier_mutacion_se_detecta_salvo_borrar_la
         assert!(verificar_cadena(&c).ok);
         let mut m = c.clone();
         let tipo = g.ri(7);
-        let descripcion;
-        match tipo {
+        let descripcion = match tipo {
             0 => {
                 // cambiar un campo cualquiera por otro valor distinto (del mismo tipo: Rust no admite otro)
                 let i = g.ri(n);
@@ -263,13 +262,13 @@ fn fuzz_cadenas_intactas_verifican_cualquier_mutacion_se_detecta_salvo_borrar_la
                 let mut v = serde_json::to_value(&m[i]).unwrap();
                 v[campo] = nuevo;
                 m[i] = serde_json::from_value(v).unwrap();
-                descripcion = format!("campo {campo}@{i}");
+                format!("campo {campo}@{i}")
             }
             1 => {
                 // borrar una intermedia
                 let i = g.ri(n - 1);
                 m.remove(i);
-                descripcion = format!("borrar {i}");
+                format!("borrar {i}")
             }
             2 => {
                 // intercambiar dos
@@ -282,14 +281,14 @@ fn fuzz_cadenas_intactas_verifican_cualquier_mutacion_se_detecta_salvo_borrar_la
                     continue;
                 }
                 m.swap(i, j);
-                descripcion = format!("swap {i},{j}");
+                format!("swap {i},{j}")
             }
             3 => {
                 // insertar copia de otra entrada en posición arbitraria
                 let i = g.ri(n);
                 let p = g.ri(n + 1);
                 m.insert(p, c[i].clone());
-                descripcion = format!("copia {i}@{p}");
+                format!("copia {i}@{p}")
             }
             4 => {
                 // truncar el medio (borrar un tramo que NO llega al final)
@@ -300,18 +299,18 @@ fn fuzz_cadenas_intactas_verifican_cualquier_mutacion_se_detecta_salvo_borrar_la
                     continue;
                 }
                 m.drain(i..i + len);
-                descripcion = format!("truncar {i}+{len}");
+                format!("truncar {i}+{len}")
             }
             5 => {
                 m.remove(0);
-                descripcion = "borrar primera".into();
+                "borrar primera".into()
             }
             _ => {
                 let i = g.ri(n);
                 m[i].antes = json!({ "x": m[i].antes, "extra": 1 });
-                descripcion = format!("envolver antes@{i}");
+                format!("envolver antes@{i}")
             }
-        }
+        };
         casos += 1;
         let r = verificar_cadena(&m);
         assert!(!r.ok, "mutación no detectada: {descripcion}");

@@ -1,4 +1,4 @@
-//! Port de `src/dominio/gs1.ts`.
+//! Port del antiguo `src/dominio/gs1.ts`.
 //!
 //! Lectura del DataMatrix GS1 de los medicamentos (identificador único, Reglamento Delegado (UE) 2016/161) y
 //! normalización del código nacional.

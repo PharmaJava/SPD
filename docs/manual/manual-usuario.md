@@ -1,6 +1,6 @@
 # SPD · Manual de usuario
 
-Guía rápida para el personal de la farmacia. Versión 0.1 · Programa gratuito para Windows.
+Guía rápida para el personal de la farmacia. Versión 2.0 · Programa gratuito para Windows.
 
 > **Importante.** SPD organiza, registra e imprime. **No decide dosis ni tratamientos** y no sustituye al farmacéutico ni a la ficha técnica. La farmacia es responsable de comprobar cada preparación y de los datos de sus pacientes.
 
@@ -11,6 +11,8 @@ Guía rápida para el personal de la farmacia. Versión 0.1 · Programa gratuito
 3. Acepta la licencia y sigue el instalador. Al terminar, abre **SPD** desde el escritorio o el menú Inicio.
 
 Junto a cada versión se publica su suma de comprobación (SHA-256) por si quieres verificar el fichero descargado.
+
+**Si ya usabas la versión 1.x**: la 2.0 es un programa renovado que **no trae los datos de la 1.x**; empieza vacía y se instala aparte, sin tocar la 1.x. La 1.x no se actualiza sola a la 2.0: hay que descargarla e instalarla a mano. Da de alta de nuevo farmacia, usuarios y pacientes en la 2.0 y **no desinstales la 1.x hasta haberlo hecho**.
 
 ## 2. Primer uso: contraseña y clave de recuperación
 
@@ -30,7 +32,7 @@ Si olvidas la contraseña: en la pantalla de entrada pulsa **«He perdido la con
 
 ## 3. Dar de alta a un paciente
 
-Menú **Pacientes → Nuevo paciente**. Obligatorios: nombre y primer apellido. Rellena fecha de nacimiento, tarjeta sanitaria y contacto, y revisa las alergias y datos de salud.
+Menú **Pacientes → Nuevo paciente**. Obligatorios: nombre y primer apellido. Rellena fecha de nacimiento, DNI/NIE, tarjeta sanitaria y contacto, y revisa las alergias y datos de salud. Sin el DNI/NIE no se puede registrar la firma de los consentimientos (punto 8).
 
 En **«Origen del paciente»** elige:
 
@@ -92,7 +94,9 @@ Una vez validado el blíster aparecen **Etiqueta** y **Hoja del paciente** (plan
 
 ## 8. Documentos y consentimientos
 
-En la ficha del paciente, pestaña **Documentos**, aparecen los documentos del servicio. Pulsa **«Preparar para firmar»**, imprímelo, que lo firme el paciente (o su representante) y marca el documento como firmado.
+En la ficha del paciente, pestaña **Documentos**, aparecen los documentos del servicio. Pulsa **«Preparar para firmar»**, imprímelo, que lo firme el paciente (o su representante) y pulsa **«Marcar como firmado»**.
+
+Para registrar la firma el documento tiene que estar completo: los datos de la farmacia (Ajustes → Farmacia: NIF, dirección, contacto de protección de datos…) y los del paciente y de quien firma (por ejemplo, su DNI/NIE). Si falta alguno, el programa dice cuál y no deja marcarlo como firmado hasta completarlo.
 
 - Son **obligatorios para validar** el consentimiento informado del servicio y la información de protección de datos. Sin ellos no se puede validar ningún blíster (salvo que el titular lo desactive, ver más abajo).
 - Los textos son **genéricos y son borradores: revísalos con un profesional del derecho antes de usarlos** en tu farmacia. El documento impreso no lleva ninguna marca ni aviso del programa: es solo el texto del documento.
@@ -116,13 +120,15 @@ Solo pueden hacerlo el titular y los farmacéuticos. En cada paciente el documen
 
 - Los mensajes breves que salen abajo a la derecha se cierran **con un clic**. Los de error y atención se cierran solos a los **10 segundos** si no tienes el ratón encima; si el mismo mensaje se repite, no se apila: sale una vez con «×3», por ejemplo. Cuando hay varios, aparece **«Cerrar todas»**.
 - En la pantalla **Hoy**, cada aviso que no afecta a la seguridad tiene **«Marcar como visto»** (queda atenuado) y **«Quitar»** (se oculta). **«Quitar todos los vistos»** oculta los ya vistos y **«Mostrar de nuevo»** los recupera. Lo mismo vale para el distintivo «Copia de seguridad atrasada». En este equipo solo se recuerda el *tipo* de aviso general que quitaste, nunca nombres de pacientes.
-- Los avisos de **seguridad** (consentimiento exigido que falta, caja caducada, alerta de calidad, alergia sin confirmar) **no se pueden ocultar**.
+- Los avisos de **seguridad** (consentimiento exigido que falta, caja caducada, alerta de calidad, alergia sin confirmar) y el de **copias sin carpeta** **no se pueden ocultar**.
 
 ## 9. Copias de seguridad y restauración
 
 Los datos están **solo en este ordenador**. Una avería o un robo sin copia significa perderlo todo.
 
-**Ajustes → Copias de seguridad**: elige una carpeta (mejor un disco externo o la nube de la farmacia) y pulsa **Crear copia ahora**. Las copias van **cifradas**. Haz una al terminar cada jornada o al menos cada semana; si se atrasa, aparece un aviso arriba.
+**Ajustes → Copias de seguridad**: elige una carpeta (mejor un disco externo, un USB o la nube de la farmacia) y pulsa **Crear copia ahora**. Las copias van **cifradas**. Además, con la carpeta elegida, el programa hace una copia automática cada día. Si la última copia tiene **más de 30 días**, aparece un aviso ámbar arriba y en **Hoy**; puedes quitarlo si te molesta.
+
+**Mientras no elijas una carpeta no se hace ninguna copia**: ni la que pides con **Crear copia ahora** ni la automática diaria. El programa no guarda copias por su cuenta en el mismo disco, porque una avería del ordenador se las llevaría con los datos. Por eso, hasta que la elijas, la pantalla **Hoy** muestra en rojo «No se está haciendo ninguna copia de seguridad», que no se puede quitar, y en Ajustes la carpeta aparece como «Ninguna: no se están haciendo copias». Con la carpeta elegida, si aún no hay ninguna copia, **Hoy** también lo avisa. La copia que se hace antes de instalar una actualización o de cambiar la contraseña sí se guarda, si no hay carpeta, en la carpeta de datos del programa: sirve para deshacer ese cambio, no como copia de seguridad.
 
 **Restaurar**: en la lista de copias pulsa **Restaurar…**, escribe la contraseña de la farmacia (si no usas contraseña de arranque, no hace falta) y la palabra **RESTAURAR**. Una copia hecha sin contraseña de arranque solo se abre en el mismo equipo y usuario de Windows; en otro hay que escribir su clave de recuperación. Cuidado: **sustituye todos los datos actuales** y se pierde lo hecho después de la copia (antes se guarda una copia del estado actual por si te arrepientes). Solo el titular puede restaurar.
 

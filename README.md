@@ -22,7 +22,7 @@ gestiona su servicio de SPD de principio a fin:
 
 > **Programa gratuito (freeware)**: ver [LICENSE.txt](LICENSE.txt). Ámbito: España (nacional).
 
-> Estado: **versión 1.0**. Programa completo para Windows (instalador y manual en PDF en
+> Estado: **versión 2.0** (Tauri + Rust; no importa los datos de la 1.x). Programa completo para Windows (instalador y manual en PDF en
 > [la última versión](https://github.com/PharmaJava/SPD/releases/latest);
 > descarga directa del instalador: <https://github.com/PharmaJava/SPD/releases/latest/download/SPD-Instalador-Windows.exe>). Pendiente antes de uso real:
 > revisión jurídica de los consentimientos (son borradores), prueba de la lectura de
@@ -33,10 +33,11 @@ gestiona su servicio de SPD de principio a fin:
 
 ## Documentación
 
-**¿Eres personal de farmacia?** Empieza por el [Manual de usuario](docs/manual/manual-usuario.md) ([PDF](docs/manual/manual-usuario.pdf), 7 páginas).
+**¿Eres personal de farmacia?** Empieza por el [Manual de usuario](docs/manual/manual-usuario.md) ([PDF](docs/manual/manual-usuario.pdf), 9 páginas).
 
 | Fichero | Qué contiene |
 |---|---|
+| [docs/capturas.md](docs/capturas.md) | Galería de capturas de pantalla del manual, con qué es cada una |
 | [docs/01-vision-y-alcance.md](docs/01-vision-y-alcance.md) | Qué es, para quién, qué entra y qué no |
 | [docs/02-arquitectura.md](docs/02-arquitectura.md) | Decisión de stack y por qué (ADR) |
 | [docs/03-modelo-de-datos.md](docs/03-modelo-de-datos.md) | Entidades y reglas; el DDL está en `db/schema.sql` |
@@ -53,11 +54,52 @@ gestiona su servicio de SPD de principio a fin:
 | [docs/14-distribucion.md](docs/14-distribucion.md) | Releases en GitHub, actualizaciones, firma |
 | [docs/15-analisis-programa-comercial.md](docs/15-analisis-programa-comercial.md) | Qué aprender de un programa comercial de SPD |
 
+## Arquitectura
+
+Desde la versión 2.0 el programa es una aplicación **Tauri 2** con el backend en **Rust** (la 1.x era Electron con
+TypeScript; ver [docs/MIGRACION-TAURI.md](docs/MIGRACION-TAURI.md)):
+
+- `src-tauri/dominio` (crate `spd-dominio`): reglas puras (pauta, caducidad, reparto de cajas, blíster, GS1,
+  etiquetas, documentos…), sin disco, red ni interfaz.
+- `src-tauri/servicios` (crate `spd-servicios`): base de datos cifrada (SQLCipher), clave y copias, auditoría,
+  servicios clínicos y de preparación, CIMA.
+- `src-tauri/src` (crate `spd`): la capa Tauri (ventana, impresión, actualizaciones, bloqueo por inactividad) y el
+  comando único `invocar`, que atiende los métodos del contrato.
+- `src-tauri/dev-servidor` (crate `spd-dev-servidor`): el mismo despacho por HTTP en 127.0.0.1, sólo para desarrollar
+  y para los recorridos con navegador. No entra en el instalador.
+- `src/interfaz`: la interfaz (Svelte + Vite). Pide todo al programa; no lleva reglas.
+- `src/servicios/api.ts` y `metodos.ts`: el contrato tipado entre la interfaz y el programa (las pruebas de Rust lo
+  leen para comprobar que el despacho atiende exactamente esos métodos).
+
+## Desarrollo
+
+Requisitos: Node ≥ 22.18, Rust estable y, en Linux, las dependencias de WebKitGTK de Tauri.
+
+```bash
+npm ci
+npm run tauri:dev        # la aplicación de escritorio, con recarga de la interfaz
+npm run tauri:build      # instalador NSIS (en Windows)
+```
+
+Sin Tauri, en un navegador: `npm run dev:servidor` (backend de Rust en 127.0.0.1:5174, datos en una carpeta
+temporal salvo que se indique `SPD_DATOS`) y, en otra terminal, `npm run dev:interfaz` (Vite en
+http://localhost:5173, que reenvía `/api/` al servidor).
+
 ## Pruebas
 
 ```bash
-npm test
+npm test                 # pruebas de la interfaz (node --test)
+npm run typecheck        # tipos del contrato, la interfaz y las pruebas
+npm run build:interfaz   # la interfaz compila
+
+cd src-tauri
+cargo test --workspace   # dominio, servicios, capa Tauri y servidor de desarrollo
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all --check
 ```
+
+Recorridos completos con Chromium contra el backend de Rust: `npm run build:interfaz && node tests/interfaz-rust.mjs`
+(también `tests/interfaz-u2.mjs`).
 
 ## Apoya el proyecto
 

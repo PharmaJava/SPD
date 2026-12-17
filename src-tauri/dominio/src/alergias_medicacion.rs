@@ -1,4 +1,4 @@
-//! Port de `src/dominio/alergias-medicacion.ts`.
+//! Port del antiguo `src/dominio/alergias-medicacion.ts`.
 //!
 //! Cruce de las ALERGIAS registradas de un paciente con los principios activos de su tratamiento.
 //!

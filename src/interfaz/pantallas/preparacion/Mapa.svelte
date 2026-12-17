@@ -3,7 +3,7 @@
    * Mapa del blíster: filas = días, columnas = momentos de toma, tal como llegan de `mapas`
    * (el dominio ya decidió orden, rotación y huecos). Color + LETRA por medicamento.
    */
-  import type { MapaBlister } from '../../../dominio/disposicion-blister.ts';
+  import type { MapaBlister } from '../../../servicios/api.ts';
   import type { EvaluacionPreparacion } from '../../../servicios/api.ts';
   import { unidades } from '../../lib/formato.ts';
   import '../../estilos/u2.css';

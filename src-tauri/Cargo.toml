@@ -1,10 +1,10 @@
 [workspace]
-members = [".", "dominio", "servicios"]
+members = [".", "dominio", "servicios", "dev-servidor"]
 resolver = "2"
 
 [package]
 name = "spd"
-version = "1.0.5"
+version = "2.0.0"
 edition = "2021"
 rust-version = "1.92"
 description = "Gestión de Sistemas Personalizados de Dosificación para oficinas de farmacia"
@@ -55,3 +55,6 @@ windows = { version = "0.62", features = [
 # `contexto_pruebas` para las pruebas de los grupos.
 spd-servicios = { path = "servicios", features = ["pruebas"] }
 tempfile = "3"
+# Sumas SHA-256 en las pruebas del actualizador.
+sha2 = "0.10"
+hex = "0.4"

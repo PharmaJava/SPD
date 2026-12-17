@@ -18,8 +18,8 @@ Personalizado de Dosificación** de una oficina de farmacia. Autor: Antonio
    CIMA: a CIMA sólo van códigos nacionales y nombres de medicamento).
 4. **El historial no se borra, se versiona.** Pautas, envases, preparaciones
    y entregas guardan quién, cuándo y por qué. Un dato corregido deja rastro.
-5. **Lógica de dominio pura** en `src/dominio/`: sin acceso a disco, red ni
-   interfaz. Es lo que se prueba y lo que no puede tener dos copias.
+5. **Lógica de dominio pura** en `src-tauri/dominio/` (crate `spd-dominio`):
+   sin acceso a disco, red ni interfaz. Es lo que se prueba y lo que no puede tener dos copias.
 6. **Textos legales genéricos**: sin la marca del programa en los
    documentos que firma el paciente, sin citar artículos que no se hayan
    contrastado con el BOE/boletín autonómico. Los consentimientos son
@@ -28,8 +28,9 @@ Personalizado de Dosificación** de una oficina de farmacia. Autor: Antonio
 
 ## Pruebas
 
-`npm test` (Node ≥ 22.18: los `.ts` se ejecutan sin compilar).
-Cada módulo de `src/dominio/` lleva su prueba. Una mutación que rompa la
+`npm test` y, en `src-tauri`, `cargo test --workspace`,
+`cargo clippy --workspace --all-targets -- -D warnings` y `cargo fmt --all --check`.
+Cada módulo de `src-tauri/dominio` lleva su prueba. Una mutación que rompa la
 regla tiene que hacer fallar la prueba.
 
 ## Lecciones heredadas de conveniodefarmacia.com que aplican aquí

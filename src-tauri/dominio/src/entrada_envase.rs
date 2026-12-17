@@ -1,4 +1,4 @@
-//! Port de `src/dominio/entrada-envase.ts`.
+//! Port del antiguo `src/dominio/entrada-envase.ts`.
 //!
 //! Validación de la ENTRADA de un envase (docs/04-flujos.md §4.2).
 //!

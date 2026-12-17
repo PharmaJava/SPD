@@ -2,7 +2,7 @@
 
 > **El DataMatrix es opcional; el lote y la fecha de caducidad son obligatorios.** Sin lector (o si la caja no lo trae) se teclean. Nunca se guarda una caja sin lote o sin caducidad.
 
-Implementado y probado en [`src/dominio/gs1.ts`](../src/dominio/gs1.ts)
+Implementado y probado en [`src-tauri/dominio/src/gs1.rs`](../src-tauri/dominio/src/gs1.rs)
 (`npm test`).
 
 ## 6.1 Qué lleva el código de una caja
@@ -66,7 +66,7 @@ dispensada por la farmacia.
 La etiqueta lleva un **QR o DataMatrix propio** con el identificador del SPD
 (`preparacion.id_publico`, un UUID), **nunca datos personales**. Al
 escanearlo en la farmacia se abre la preparación: contenido, lotes, quién la
-preparó. Librería prevista: `bwip-js` (genera DataMatrix/QR en SVG, sin red).
+preparó. Se genera en SVG y sin red en `src-tauri/servicios/src/codigos.rs` (en la 1.x era `bwip-js`).
 
 ## 6.6 Lector adaptable (decidido: no se fija un modelo)
 

@@ -1,31 +1,23 @@
 /**
  * El documento que firma el paciente NO lleva marca de borrador ni banner (CLAUDE.md, regla 6: sin avisos del programa en el
  * papel). La cautela jurídica («son borradores para revisar con un abogado») vive SÓLO en Ajustes → Acerca de, el README y el manual.
+ *
+ * Lo que comprueba el programa (las plantillas embebidas y el texto impreso sin marca, también con una plantilla antigua
+ * que traiga el comentario BORRADOR; los servicios sin `esBorrador`) está en Rust: src-tauri/dominio/src/pruebas/documentos.rs
+ * y src-tauri/servicios/src/preparacion/pruebas/p_documentos.rs. Aquí queda lo que vive fuera del programa.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { PLANTILLAS_DOCUMENTOS } from '../src/servicios/plantillas-documentos.ts';
-import { renderizarDocumento, VARIABLES_DOCUMENTO } from '../src/dominio/documentos.ts';
 import { htmlDocumentoImprimible } from '../src/interfaz/pantallas/preparacion/util.ts';
 
 const sinComentarios = (t: string) => t.replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|^\s*\/\/.*$/gm, '');
-const completos = () => Object.fromEntries(VARIABLES_DOCUMENTO.map((v) => [v, `${v} ok`]));
 
-test('ninguna plantilla (fuente .md ni embebida) contiene la palabra BORRADOR', () => {
+test('ninguna plantilla (fuente .md) contiene la palabra BORRADOR', () => {
   const dir = new URL('../plantillas/consentimientos/', import.meta.url);
-  for (const f of readdirSync(dir).filter((x) => x.endsWith('.md'))) assert.doesNotMatch(readFileSync(new URL(f, dir), 'utf8'), /borrador/i, f);
-  for (const p of PLANTILLAS_DOCUMENTOS) assert.doesNotMatch(p.cuerpo, /borrador/i, p.codigo);
-});
-
-test('el texto impreso de cada plantilla no lleva marca, ni siquiera si una plantilla ANTIGUA de la base aún trae el comentario BORRADOR', () => {
-  for (const p of PLANTILLAS_DOCUMENTOS) {
-    const nueva = renderizarDocumento(p.cuerpo, completos());
-    const antigua = renderizarDocumento(`<!-- BORRADOR v1 — revisar con un abogado -->\n${p.cuerpo}`, completos());
-    assert.doesNotMatch(nueva.texto, /borrador/i, p.codigo);
-    assert.equal(antigua.texto, nueva.texto, `${p.codigo}: el comentario antiguo no cambia lo impreso`);
-    assert.equal(antigua.hash, nueva.hash);
-  }
+  const md = readdirSync(dir).filter((x) => x.endsWith('.md'));
+  assert.ok(md.length >= 6, 'no se han encontrado las plantillas');
+  for (const f of md) assert.doesNotMatch(readFileSync(new URL(f, dir), 'utf8'), /borrador/i, f);
 });
 
 test('el HTML que se imprime es el texto del documento y nada más: sin marca, sin banner, sin recuadro rojo', () => {
@@ -45,8 +37,8 @@ test('la pantalla de documentos no enseña el aviso de borrador ni marca el impr
   assert.match(f, /htmlDocumentoImprimible\(/, 'imprime con la función sin marca');
 });
 
-test('el contrato y los servicios ya no tienen esBorrador; el aviso legal conserva la cautela donde debe', () => {
-  for (const f of ['src/dominio/documentos.ts', 'src/servicios/api.ts', 'src/servicios/preparacion/documentos.ts']) {
+test('el contrato ya no tiene esBorrador; el aviso legal conserva la cautela donde debe', () => {
+  for (const f of ['src/servicios/api.ts', 'src/servicios/tipos-dominio.ts']) {
     assert.doesNotMatch(sinComentarios(readFileSync(f, 'utf8')), /esBorrador/, f);
   }
   const ajustes = readFileSync('src/interfaz/pantallas/Ajustes.svelte', 'utf8');

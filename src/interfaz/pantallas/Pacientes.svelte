@@ -1,6 +1,6 @@
 <script lang="ts">
   import { spd } from '../api.ts';
-  import type { PacienteResumen, CentroDto, EstadoPaciente } from '../../servicios/api.ts';
+  import type { PacienteResumen, CentroDto, EstadoPaciente, ResumenOrigen, TipoCentro } from '../../servicios/api.ts';
   import { ir } from '../router.ts';
   import { fecha } from '../lib/formato.ts';
   import Cargando from '../componentes/Cargando.svelte';
@@ -11,8 +11,7 @@
   import AceptarTodoCentro from './paciente/AceptarTodoCentro.svelte';
   import { cargarSesion, puedeValidar } from './preparacion/util.ts';
   import { coberturaVista, ESTADOS_PACIENTE, mensajeError } from '../componentes/util.ts';
-  import { TIPOS_CENTRO, ETIQUETA_TIPO_CENTRO } from '../../dominio/origen-paciente.ts';
-  import type { ResumenOrigen } from '../../dominio/origen-paciente.ts';
+  import { constantes } from '../lib/dominio.ts';
 
   let lista = $state<PacienteResumen[] | null>(null); let centros = $state<CentroDto[]>([]); let error = $state<string | null>(null);
   let texto = $state(''); let estado = $state<EstadoPaciente | 'todos'>('activo'); let centro = $state(''); let nuevo = $state(false);
@@ -27,7 +26,7 @@
     const r = await spd.listarPacientes({
       texto: texto.trim() || undefined, estado, centroId: centro ? Number(centro) : undefined,
       origen: origen === 'individual' ? 'individual' : origen === 'centros' || origen.startsWith('tipo:') ? 'centro' : undefined,
-      centroTipo: origen.startsWith('tipo:') ? (origen.slice(5) as (typeof TIPOS_CENTRO)[number]) : undefined,
+      centroTipo: origen.startsWith('tipo:') ? (origen.slice(5) as TipoCentro) : undefined,
     });
     if (mi !== seq) return;
     if (r.ok) { lista = r.datos; error = null; } else error = mensajeError(r);
@@ -56,7 +55,7 @@
   <div class="campo"><label for="f-pac-origen">Origen</label>
     <select id="f-pac-origen" bind:value={origen}>
       <option value="">Todos los orígenes</option><option value="individual">Individuales</option><option value="centros">Procedentes de centro</option>
-      {#each TIPOS_CENTRO as t (t)}<option value={'tipo:' + t}>{ETIQUETA_TIPO_CENTRO[t]}</option>{/each}
+      {#each constantes().tiposCentro as t (t)}<option value={'tipo:' + t}>{constantes().etiquetaTipoCentro[t]}</option>{/each}
     </select></div>
   {#if centros.length}<div class="campo"><label for="f-pac-centro">Centro</label>
     <select id="f-pac-centro" bind:value={centro}><option value="">Todos los centros</option>{#each centros as c (c.id)}<option value={String(c.id)}>{c.nombre}</option>{/each}</select></div>{/if}
@@ -82,7 +81,7 @@
       </div>
       {#if resumen.porCentro.length}
         <table class="tabla"><thead><tr><th>Centro</th><th>Tipo</th><th>Pacientes</th></tr></thead><tbody>
-          {#each resumen.porCentro as c (c.centroId)}<tr><td>{c.nombre}</td><td>{ETIQUETA_TIPO_CENTRO[c.tipo]}</td><td>{c.pacientes}</td></tr>{/each}
+          {#each resumen.porCentro as c (c.centroId)}<tr><td>{c.nombre}</td><td>{constantes().etiquetaTipoCentro[c.tipo]}</td><td>{c.pacientes}</td></tr>{/each}
         </tbody></table>
       {:else}<p class="suave sin-margen">Aún no hay centros registrados.</p>{/if}
     {/if}
@@ -106,7 +105,7 @@
           {@const cob = coberturaVista(p.coberturaDias)}
           <tr class="clicable" onclick={(e) => { if (!(e.target as HTMLElement).closest('a,button')) ir(`pacientes/${p.id}`); }}>
             <td class="nombre"><a class="enlace-fila" href="#/pacientes/{p.id}" onkeydown={(e) => { if (e.key === ' ') { e.preventDefault(); ir(`pacientes/${p.id}`); } }}>{p.nombreCompleto}</a>{#if p.estado !== 'activo'} <span class="etiqueta atencion">{ESTADOS_PACIENTE[p.estado]}</span>{/if}</td>
-            <td>{#if p.origen === 'centro'}{p.centro}{#if p.centroTipo} <span class="etiqueta info">{ETIQUETA_TIPO_CENTRO[p.centroTipo]}</span>{/if}{:else}<span class="etiqueta">Individual</span>{/if}{#if p.habitacion} · {p.habitacion}{/if}</td>
+            <td>{#if p.origen === 'centro'}{p.centro}{#if p.centroTipo} <span class="etiqueta info">{constantes().etiquetaTipoCentro[p.centroTipo]}</span>{/if}{:else}<span class="etiqueta">Individual</span>{/if}{#if p.habitacion} · {p.habitacion}{/if}</td>
             <td>{#if p.alergias.length}<div class="etiquetas">{#each p.alergias as a}<span class="etiqueta alergia">{a}</span>{/each}</div>{:else}<span class="suave">—</span>{/if}</td>
             <td>{#if p.consentimientoGestionado}<span class="etiqueta info" title="Gestionado sin firma individual">Gestionado, sin firma</span>{:else if p.consentimientoSpd}<span class="etiqueta ok">Firmado</span>{:else}<span class="etiqueta atencion">Falta</span>{/if}</td>
             <td><span class={cob.clase}>{cob.texto}</span></td>

@@ -1,4 +1,4 @@
-//! Port de `src/dominio/actualizaciones.ts`.
+//! Port del antiguo `src/dominio/actualizaciones.ts`.
 //!
 //! Actualizaciones del programa: lógica PURA (sin red, disco ni interfaz). A partir del JSON de las releases de
 //! GitHub decide qué versión es más nueva (semver), qué fichero es el instalador y cuál la lista de sumas SHA-256,
@@ -705,9 +705,14 @@ pub fn interpretar_release(json: &Value) -> Result<Option<ReleasePublicada>, Str
     }))
 }
 
-/// El instalador NSIS de ESA versión: `SPD-<versión>-win-x64.exe` (no el portable).
+/// El instalador NSIS de ESA versión: `SPD-<versión>-x64-setup.exe` (no el portable), sin distinguir mayúsculas.
+///
+/// DIFERENCIA con la 1.x (Electron), que buscaba `SPD-<versión>-win-x64.exe` (`src/dominio/actualizaciones.ts`, que
+/// NO se toca): la 2.0 (Tauri) no importa los datos de la 1.x (otro formato y otra carpeta). Si el instalador de la
+/// 2.0 se llamara como los de la 1.x, una 1.x instalada se actualizaría sola a un programa que abriría VACÍO. Con el
+/// nombre nuevo, una 1.x ve las releases 2.x como «sin instalador» y no instala nada; el paso a la 2.0 es manual.
 pub fn elegir_instalador(rel: &ReleasePublicada) -> Option<&AssetRelease> {
-    let esperado = format!("SPD-{}-win-x64.exe", rel.version).to_lowercase();
+    let esperado = format!("SPD-{}-x64-setup.exe", rel.version).to_lowercase();
     rel.assets
         .iter()
         .find(|a| a.nombre.to_lowercase() == esperado)

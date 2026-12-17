@@ -7,8 +7,9 @@
   import { aplicarAspecto, leerAspecto, nombreRol, mensajeError, type Aspecto } from './componentes/util.ts';
   import { limpiarEfimero } from './lib/efimero.ts';
   import { pausasBloqueo } from './lib/inactividad.ts';
-  import { aplicarEstado, type AvisoBasico } from '../dominio/avisos.ts';
+  import { aplicarEstado, type AvisoBasico } from './lib/reglas-avisos.ts';
   import { estadoAvisos, sacarAviso } from './lib/avisos.ts';
+  import { cargarConstantes } from './lib/dominio.ts';
   import { get } from 'svelte/store';
   import Icono from './componentes/Icono.svelte';
   import Aviso from './componentes/Aviso.svelte';
@@ -28,6 +29,13 @@
   import NoEncontrado from './pantallas/NoEncontrado.svelte';
 
   let estado = $state<EstadoSistema | null>(null);
+  // Constantes de regla (topes, listas): sin ellas no se enseña ninguna pantalla de trabajo.
+  let constantesListas = $state(false); let errorConstantes = $state<string | null>(null);
+  async function pedirConstantes() {
+    errorConstantes = null;
+    const r = await cargarConstantes();
+    if (r.ok) constantesListas = true; else errorConstantes = mensajeError(r);
+  }
   let sinConexion = $state<string | null>(null);
   let primerUsoEnCurso = $state(false);
   let aspecto = $state<Aspecto>(leerAspecto());
@@ -66,6 +74,7 @@
   onMount(() => {
     limpiarEfimero();   // restos de versiones anteriores que dejaban datos de pacientes en localStorage
     cargarEstado();
+    void pedirConstantes();
     // El proceso principal avisa (bloqueo por inactividad, menú «Bloquear»): se relee el estado.
     const alEstado = () => { void cargarEstado(); };
     window.addEventListener('spd:estado', alEstado);
@@ -228,6 +237,13 @@
   <Desbloqueo {estado} {abriendoSistema} {errorSistema} reintentar={abrirConSistema} ondesbloqueado={(e) => { estado = e; cargarEstado(); }} />
 {:else if !estado.sesion}
   <InicioSesion alentrar={alentrarUsuario} />
+{:else if errorConstantes}
+  <div class="pantalla-central"><div class="caja tarjeta apilado">
+    <h1>No se puede abrir SPD</h1><p>No se han podido cargar las reglas del programa: {errorConstantes}</p>
+    <button class="btn principal" onclick={pedirConstantes}>Reintentar</button>
+  </div></div>
+{:else if !constantesListas}
+  <div class="pantalla-central"><Cargando texto="Abriendo SPD…" /></div>
 {:else}
   <button class="saltar" type="button" onclick={saltarAlContenido}>Saltar al contenido</button>
   {#if segundosParaBloqueo !== null}
@@ -283,7 +299,10 @@
             </div>
           {/if}
         </div>
-        {#if copias?.atrasada && aplicarEstado([AVISO_COPIA], $estadoAvisos).visibles.length}
+        {#if copias && !copias.carpeta}
+          <!-- Sin carpeta no se hace ninguna copia: no es un retraso ni se puede quitar (igual que el bloqueo de «Hoy»). -->
+          <a class="etiqueta bloqueo" href="#/ajustes/copias" style="text-decoration:none" data-prueba="sin-copias-barra"><Icono n="bloqueo" tam={14} /> Sin copias de seguridad: elige carpeta</a>
+        {:else if copias?.atrasada && aplicarEstado([AVISO_COPIA], $estadoAvisos).visibles.length}
           <span class="fila" style="gap:.2rem">
             <a class="etiqueta atencion" href="#/ajustes/copias" style="text-decoration:none"><Icono n="alerta" tam={14} /> Copia de seguridad atrasada</a>
             <button class="btn enlace" type="button" onclick={() => sacarAviso(AVISO_COPIA)} aria-label="Quitar el aviso de copia de seguridad atrasada" title="Quitar este aviso"><Icono n="x" tam={14} /></button>

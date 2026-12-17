@@ -1,4 +1,4 @@
-//! Port de `src/dominio/clave-recuperacion.ts`.
+//! Port del antiguo `src/dominio/clave-recuperacion.ts`.
 //!
 //! Clave de recuperación de la base de datos. La base se cifra con una CLAVE DE DATOS aleatoria de 256 bits que se
 //! guarda envuelta con la contraseña (o con el sistema) y que, además, se exporta UNA vez como clave de recuperación

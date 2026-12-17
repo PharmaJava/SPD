@@ -1,4 +1,4 @@
-//! Port de `src/dominio/caducidad-spd.ts`.
+//! Port del antiguo `src/dominio/caducidad-spd.ts`.
 //!
 //! Caducidad y validación de un SPD.
 //!

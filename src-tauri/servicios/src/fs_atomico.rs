@@ -1,7 +1,7 @@
-//! Escritura atómica de ficheros (port de `src/servicios/fs-atomico.ts`): temporal → fsync → rename.
+//! Escritura atómica de ficheros (port del antiguo `src/servicios/fs-atomico.ts`): temporal → fsync → rename.
 //! Un corte de luz deja el fichero anterior entero o el nuevo entero, nunca uno a medias.
 
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
@@ -40,7 +40,7 @@ pub fn sincronizar_carpeta(ruta: &Path) {
         } else {
             dir
         };
-        if let Ok(d) = File::open(dir) {
+        if let Ok(d) = fs::File::open(dir) {
             let _ = d.sync_all();
         }
     }

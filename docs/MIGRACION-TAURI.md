@@ -210,7 +210,7 @@ Pendiente de revisar (copiado del TS o efecto del port):
 - Sin PIN y sin «pedir usuario al arrancar» entra el usuario predeterminado sin credencial.
 - En modo sin contraseña basta ser titular para restaurar; la confirmación la pide sólo la interfaz.
 - `guardarAjustes` con `lector: null` se acepta (el TS lo rechazaba) y el lector guardado pierde claves desconocidas.
-- Faltan por traducir `endurecimiento.test.ts`, `correcciones-funcionales.test.ts` y unas 9 pruebas de `sistema.test.ts`.
+- ~~Faltan por traducir `endurecimiento.test.ts`, `correcciones-funcionales.test.ts` y unas 9 pruebas de `sistema.test.ts`~~ → traducidas en la limpieza de Electron (ver «Limpieza de Electron»).
 
 ## Servicios de clínica y preparación (27 + 16 métodos, integrados)
 
@@ -239,3 +239,215 @@ Pendiente de revisar (copiado del TS):
 - `connect-src` pasa de `'none'` a `'self' ipc: http://ipc.localhost`, que es lo que necesita el IPC de Tauri; ningún origen remoto.
 
 Sin verificar (sólo se puede en Windows): impresión real, PDF, lista de impresoras, `PrintDlgW` y que WebView2 respete `@page`.
+
+## Externo: CIMA, códigos y actualizador (integrado)
+
+Los 6 métodos de `src-tauri/src/metodos/externa/red.rs` (`codigoSvg`, `consultarCima`, `estadoActualizaciones`,
+`guardarPreferenciasActualizaciones`, `buscarActualizaciones`, `listarVersiones`) están conectados. La lógica está en
+`spd-servicios` (`cima.rs`, `codigos.rs`, `actualizador.rs`, `http.rs`) y el adaptador de la aplicación en
+`metodos/externa/actualizador.rs`.
+
+| Decisión | Motivo |
+|---|---|
+| Un solo `ClienteReqwest` (rustls + `ring`, sin redirecciones automáticas, proxy del sistema) para CIMA y el actualizador; se crea en `lib.rs`. Si no se puede crear, CIMA responde «Este equipo no puede consultar CIMA.» y el actualizador no se conecta | Lo que hacía `fetchExterno`. Sin OpenSSL del sistema ni aws-lc (cmake/nasm en Windows) |
+| `red.rs` clona el cliente o las dependencias y **suelta el cerrojo `externa`** antes de ir a la red; el núcleo sólo lo toma la copia previa, y la suelta ella misma | Un diálogo abierto o una descarga de minutos no bloquean la base ni el resto del grupo. Una prueba abre un «diálogo» y comprueba que los dos cerrojos están libres y que una segunda búsqueda da OCUPADO enseguida |
+| `ocupado` del actualizador en `EstadoRed` (compartido entre llamadas) | Es el `let ocupado` del cierre del TS |
+| `consultarCima`: un pánico da `disponible: false` con «No se pudo consultar CIMA: …»; un CN mal escrito sigue siendo el **fallo** `CN_NO_VALIDO` | Es el `catch` de `externo.ts`. En el TS el CN inválido no se lanzaba, se devolvía como fallo |
+| **CIMA, redirecciones**: 301/302/303/307/308 son un error de red. Se reintenta una vez y se da el aviso de «sin conexión» | El `fetch` del TS lleva `redirect: 'error'`. La prueba TS «otros códigos (403, 429, 301)» espera una sola llamada con 301 sólo porque su doble ignora `redirect`. Se sigue la semántica real, y la prueba Rust prueba el 301 aparte |
+| **CIMA, mayúsculas**: las regex que en JS llevan `/i` (sin `u`) se escriben con clases a mano (`[sS]`, `[íÍ]`) | `(?i)` de la crate regex pliega `ſ`→`s` y `K` (Kelvin)→`k`, y JS sin `u` no. Comprobado contra Node: «30 bliſteres» da 30 y `<ſcript>` no es un bloque |
+| Las 6 pruebas de `http_real` atacan `ClienteReqwest` contra un servidor local | Comprueban que no sigue redirecciones, que sólo envía `Accept`, `User-Agent` y `Host`, y que el tiempo límite corta la petición y también la lectura del cuerpo |
+| Preferencias del actualizador en `<datos>/actualizaciones.json`, **fuera de la base cifrada**, escritas con `fs_atomico` | Igual que el TS, porque hacen falta antes de desbloquear. El TS usaba `writeFile` sin más. No llevan datos de nadie |
+| Diálogos con `tauri-plugin-dialog` desde Rust y los textos del TS (`message` y `detail` van juntos en un solo texto) | Lo único que se ofrece es el `MessageDialogBuilder` |
+| **Orden de los botones**: «Más tarde» va primero en el aviso y «Cancelar» primero en el de cierre | El `TaskDialog` de Windows (rfd) hace predeterminado el primer botón, e Intro lo pulsaría. En Electron el `defaultId` y el `cancelId` eran el botón seguro. Cerrar el diálogo o recibir un resultado inesperado cuenta como «Más tarde». Sólo la etiqueta exacta «Instalar ahora» instala |
+| Descarga en `temp_dir()/spd-actualizacion-…`: carpeta 0700 y fichero 0600, abierto con `create_new` | El `mkdtemp` del TS. Nunca se escribe encima de un fichero que ya estuviera |
+| Antes de lanzar el instalador se hace un **bloqueo total** («cierre del programa») con un tope de 8 s; luego se lanza el instalador desligado y se sale con `app.exit(0)` | Es el `servicios.cerrar()` del TS |
+| **Diferencia**: si el instalador no arranca, SPD **no se cierra**. Queda bloqueado, se avisa a la interfaz (`spd:estado`) y se devuelve `LANZAR` | El TS salía igualmente y dejaba a la farmacia sin programa |
+| Plataforma `"win32"` sólo en Windows | En cualquier otro sistema, `buscarActualizaciones` responde `PLATAFORMA` sin salir a la red |
+| La comprobación al arrancar va en un hilo propio, a los 20 s y sólo si `!tauri::is_dev()`; no enseña errores ni lanza | Equivale a `app.isPackaged` y al `setTimeout` de `main.ts` |
+| `EXTERNOS_SIN_PLATAFORMA` = `consultarCima` y `codigoSvg` (en `src/pruebas.rs`) | Responden sin Tauri. El resto del grupo externo (impresión, diálogos, portapapeles y actualizador) da NO_IMPLEMENTADO sin su adaptador |
+| **2.0: el instalador se llama `SPD-<v>-x64-setup.exe`** (en `elegir_instalador`, sin distinguir mayúsculas). El de la 1.x era `SPD-<v>-win-x64.exe`. El TS de la 1.x no se toca | La 2.0 no importa los datos de la 1.x (otro formato y otra carpeta). Si conservara el nombre, una 1.x instalada **se actualizaría sola a un programa que abriría vacío**. Con el nombre nuevo, una 1.x ve las releases 2.x como «sin instalador», y una 2.x tampoco instala una release que sólo traiga el nombre antiguo (hay pruebas de las dos cosas) |
+
+Pruebas añadidas:
+- Las 12 pruebas del actualizador de servicios no se compilaban, porque faltaba `mod actualizador` en `pruebas/mod.rs`; por eso clippy avisaba de que `redir` no se usaba.
+- 7 de redirecciones:
+  - relativa;
+  - cadena de 5 saltos y más de 5;
+  - sin `Location` o con una que no es una URL;
+  - a un host parecido, con credenciales o con otro puerto;
+  - la API fuera de `api.github.com`;
+  - suma comprobada tras una redirección.
+- La prueba TS «enlaces externos» se traduce en `pruebas_ventana.rs`.
+- Pruebas de ida y vuelta: el QR de la URI `otpauth` de la clave de recuperación se lee con `rqrr` y sale idéntico, y de él sale la misma clave. El DataMatrix con GS se lee con `DataMatrix::decode`.
+- Mutaciones comprobadas:
+  - quitar la comprobación SHA-256: fallan 2 pruebas;
+  - quitar el control del host de la redirección: falla 1 (antes, ninguna, porque lo tapaba la lista de la petición siguiente);
+  - quitar los dos controles de host: fallan 3;
+  - 3xx de CIMA tratado como respuesta: fallan 2;
+  - volver a `(?i)`: falla 1;
+  - nombre del instalador de la 1.x: fallan varias;
+  - «Instalar» como decisión por defecto: fallan 2;
+  - no soltar el cerrojo: falla 1.
+
+Dudas para el farmacéutico (copiadas tal cual del TS):
+- «…, 30 blister» y «30 blíster», en singular, **no** se reconocen como envase: la regex es `blisteres?`. Se proponen como 30 unidades. Es una propuesta que confirma el farmacéutico, pero un envase de 30 blísteres podría proponerse como 30 unidades. Hay una prueba que lo fija.
+- El DataMatrix codifica el GS (0x1D) tal cual, como un byte, y no como FNC1. Se lee igual con `datamatrix`, pero no se ha probado con un lector GS1 real.
+
+Sin verificar aquí (sólo se puede en Windows):
+- los diálogos reales (`TaskDialog`): orden, botón predeterminado y que Esc cuente como «Más tarde»;
+- el lanzamiento desligado del instalador (`DETACHED_PROCESS`);
+- `app.exit` desde un hilo de trabajo;
+- el proxy del sistema y los certificados de Windows con rustls;
+- la petición real a CIMA y a GitHub: el entorno de desarrollo no llega a `cima.aemps.es`, igual que ya pasaba con el TS.
+
+El código `#[cfg(windows)]` del adaptador no se ha podido compilar en Linux, porque falta el objetivo MSVC.
+
+## Interfaz conectada al dominio de Rust
+
+La interfaz (`src/interfaz`) ya no importa código de `src/dominio`: las reglas que aplicaba en pantalla las pide al
+programa con el grupo «dominio» del contrato (`ApiDominio` en `api.ts`, `src-tauri/src/metodos/dominio.rs`), que en
+Tauri las sirve `spd_dominio`. En Electron y en el servidor de desarrollo las sirve `src/servicios/dominio-api.ts`
+envolviendo `src/dominio`, sin lógica propia, hasta la limpieza final de Electron (ya hecha: `dominio-api.ts` y
+`src/dominio` se retiraron).
+
+| Decisión | Motivo |
+|---|---|
+| 19 métodos puros (no tocan la base ni piden sesión): `constantesDominio`, `parsearGS1`, `normalizarCN`, `tomasDelPeriodo`, `avisosPauta`, `normalizarConfigImpresion`, `tamanoDeEtiqueta`, `componerImpresion`, `hojaDePrueba`, `bloqueosParaMostrar`, `ordenLlenado`, `sugerirCentros`, `buscarCentroIgual`, `resumenDescripcion`, `validarRejilla`, `validarPosicionLibre`, `validarRollo`, `validarAjustable`, `libresDesde` | Son exactamente las reglas que importaba la interfaz; cada uno llama a una función del dominio y nada más |
+| Un error de la regla (`Err(String)`) → `{ok:false, codigo:'DOMINIO'}` con el mismo texto; un argumento mal formado → ARGUMENTOS | La interfaz distingue «la regla rechaza» (p. ej. no hay vista previa de una pauta inválida, como antes) de «no se ha podido preguntar» (se dice y se bloquea) |
+| Constantes (topes, listas de opciones, nombres de tipos de centro y de modos, plantillas de hoja, escala) en `constantesDominio`, pedidas una vez al arrancar; sin ellas `App.svelte` no enseña ninguna pantalla de trabajo | Una sola fuente; `textos-centro.ts` del WIP era una segunda copia de `ETIQUETA_TIPO_CENTRO` y se ha quitado |
+| `src/interfaz/lib/dominio.ts`: `pedidor` (sólo la última respuesta cuenta) y `vigente` (una respuesta sólo vale para las entradas con que se pidió, comparadas por su JSON) | Mientras se teclea, una respuesta lenta o de otras entradas nunca se toma por buena |
+| Mientras no llega la respuesta de lo que hay en pantalla, la acción que depende de ella queda bloqueada: imprimir/guardar PDF de la etiqueta, guardar la pauta, seguir a llenar, validar, marcar alvéolos y dar el blíster por preparado, guardar la caja | Antes era síncrono; ahora hay un momento sin respuesta y en ese momento no se puede dar nada por bueno |
+| En la impresión de la etiqueta se sigue enseñando la composición anterior mientras llega la nueva, pero **nunca imprimible** | Si la vista desapareciera en cada tecla, el campo que se está escribiendo (dentro de la vista) perdería el foco |
+| FormPaciente vuelve a preguntar `buscarCentroIgual` al guardar | Lo que se ve en pantalla puede ser de hace un momento; al guardar decide lo escrito en ese momento |
+| PasoValidar no deja validar hasta tener los bloqueos de esa evaluación tal como se enseñan | Antes el botón no dependía de ellos (el servicio vuelve a comprobar); ahora además nadie valida sin haberlos visto |
+| `avisos.ts` vive sólo en `src/interfaz/lib/reglas-avisos.ts`; se quita `src/dominio/avisos.ts` | El WIP lo había copiado y quedaban dos copias idénticas |
+| `tests/interfaz-sin-dominio.test.ts` falla si un fichero de `src/interfaz` importa de `src/dominio` algo que no sea `import type` | La regla 5 queda vigilada (comprobado añadiendo un import) |
+| Pruebas en `metodos/dominio.rs` (cada método contra la función del dominio y el fallo DOMINIO con su texto) y `tests/dominio-api.test.ts` (lo mismo para Electron) | Si el grupo deja de ser una envoltura, falla |
+
+Cambios de comportamiento a revisar:
+- Una configuración de impresión con un campo vacío (`null`) ya no llega a la regla de composición: da ARGUMENTOS y se
+  enseña «No se ha podido componer la página…» en vez de los motivos del dominio. El efecto (no se imprime) es el mismo;
+  los motivos siguen saliendo en el editor, que valida con `validarRejilla`/`validarRollo`/`validarAjustable` sobre `unknown`.
+- Al proponer el tratamiento de una caja, si no se puede leer el CN de algún tratamiento no se propone ninguno (lo elige la persona).
+
+## Servidor de desarrollo en Rust y recorridos de la interfaz
+
+- `src-tauri/dev-servidor` (crate `spd-dev-servidor`): el protocolo de `scripts/dev-servidor.mjs` (`POST /api/<metodo>` con `{"args":[…]}`, sólo 127.0.0.1, `Host`/`Origin` locales, CORS sólo para Vite, 404/400/405/413/415, `GET /salud`) sobre `invocar_en`, el MISMO despacho que el comando `invocar`. Es otro crate del workspace: nada de `spd` depende de él ni de `tiny_http`, así que no entra en el instalador. `npm run dev:servidor` lo usa. (El `.mjs` se retiró en la limpieza de Electron.)
+- Sin Tauri, el escritorio (impresoras, imprimir, PDF, diálogo de carpeta, portapapeles) y el actualizador responden `NO_IMPLEMENTADO`. CIMA sí (sólo sale el CN); `SPD_DEV_SIN_RED=1` la apaga.
+- Diferencia con el `.mjs`: la ruta se normaliza a mano (`.`, `..`, `%2e`, `\`), no con `new URL`; ante una ruta rara responde 404, nunca sirve otra cosa.
+- `api.ts` de la interfaz: fuera de Tauri (`isTauri()` falso) cada método va por `fetch('/api/…')`. Al pasar a Tauri se había quitado y en un navegador todo daba `SIN_CONEXION`. La actividad y el evento `spd:estado` sólo se enganchan en Tauri.
+- Recorridos con Chromium: `tests/interfaz-u1.mjs` (vite + `dev:servidor`), `tests/interfaz-u2.mjs` y `tests/interfaz-rust.mjs` (interfaz compilada + servidor de Rust, que arrancan ellos). `interfaz-rust.mjs` hace el flujo clínico entero desde una carpeta vacía y falla con cualquier `{ok:false}` no previsto o error de consola. Con `SPD_FORMAS=<fichero>` guardan la forma (claves, tipos, `null`) de cada respuesta: comparadas contra el `.mjs` (`SPD_SERVIDOR=ts`, antes de retirarlo), las de los 67 métodos que se llaman eran idénticas.
+- Encontrado al recorrerla (las tres en la interfaz; el backend de Rust hacía lo mismo que el TS): tras restaurar una copia la pantalla seguía con la sesión que el programa ya había cerrado; la lista de copias no se refrescaba al crear una; la ayuda de unidades de Cajas perdía un espacio. Pruebas: `src-tauri/src/pruebas_recorrido.rs`.
+
+### Copias: aviso sin carpeta (cambio respecto a la 1.x)
+
+Decidido por el farmacéutico: «aviso rojo + carpeta obligatoria». En la 1.x, si la farmacia no elegía carpeta, no se
+hacía ninguna copia (`SIN_CARPETA_COPIAS` en la manual y en la automática diaria) y nada lo decía: el panel sólo
+avisaba de una copia de hace más de 7 días, y además leía `ultima_copia` de `ajuste`, que nadie escribía (ni el TS
+ni el port), así que ese aviso no salía nunca. Ajustes enseñaba «La carpeta por defecto del programa», que para
+esas copias no existe.
+
+| Cambio | Motivo |
+|---|---|
+| Panel «Hoy»: sin carpeta, tarea `sin_carpeta_copias` de gravedad **bloqueo**, la primera de `ORDEN_TIPO`, con la acción `elegirCarpetaCopias` (botón «Elegir carpeta» → Ajustes → Copias de seguridad) | Al ser bloqueo, la interfaz no deja marcarla como vista ni quitarla (`esAvisoProtegido`) |
+| Con carpeta y sin ninguna copia en ella, `sin_copias` (**atención**). Con copias, `copia_atrasada` si la última tiene más de **30 días** | Antes eran 7 en el panel y 2 en la barra superior; ahora un solo umbral (`copias::DIAS_COPIA_ATRASADA`) y menos avisos que estorben. Los dos son ámbar y se pueden quitar |
+| `estado_copias_panel` lee las copias que **hay** en la carpeta (`copias::estado_de_copias`, la misma fuente que `estadoCopias`), no `ultima_copia` | Un dato que nadie escribe no puede decidir un aviso. Sólo cuentan las copias con nombre propio, fecha no futura y cabecera; una carpeta que no existe (USB desconectado) cuenta como «sin copias» |
+| No se copia a escondidas en el mismo disco: la copia manual y la automática siguen dando `SIN_CARPETA_COPIAS`. El planificador no lo anota como fallo ni da el día por hecho: al elegir carpeta, el siguiente turno copia | El aviso lo da el panel, no el planificador |
+| La copia previa a una actualización y la de antes de cambiar la contraseña siguen usando la carpeta del programa si no hay otra (`carpeta_de_copias()`, `carpeta_copias_por_defecto`) | Sirven para deshacer ese cambio, no son copias de seguridad, y no cuentan para el panel |
+| Ajustes: sin carpeta, aviso rojo y «Ninguna: no se están haciendo copias»; la barra superior dice «Sin copias de seguridad: elige carpeta» (rojo, no se puede quitar) en vez de «Copia de seguridad atrasada» | Lo que se enseña es lo que pasa |
+
+Pruebas: `panel_sin_carpeta_*`, `panel_con_carpeta_y_sin_ninguna_copia_avisa`,
+`panel_con_carpeta_y_copia_reciente_no_dice_nada_de_copias` y la de `copia_atrasada` (ahora con ficheros), en
+`clinica_base_clinico.rs`; de punta a punta por `invocar`, `hoy_avisa_en_rojo_sin_carpeta_de_copias_y_deja_de_avisar_al_copiar`
+(`pruebas_recorrido.rs`); y en Chromium, `tests/interfaz-rust.mjs` (capturas `02-hoy`, `02b-ajustes-copias-sin-carpeta`,
+`21-hoy-1-con-carpeta-sin-copias` y `21-hoy-2-con-copia`). Mutaciones comprobadas: quitar el bloqueo (fallan 2), quitar
+el aviso de «sin copias» (falla 1), bajar el bloqueo a atención (fallan 2), cambiar el orden (falla 1), cambiar la regla
+de los 7 días (fallan 2) y copiar sin carpeta a la del programa (fallan 2 de `spd` y 2 de `spd-servicios`).
+
+## Limpieza de Electron
+
+Se retiraron Electron y el TypeScript que ya no hacía falta. Antes de borrar nada se repasaron, una a una, las pruebas
+de `tests/*.test.ts` que probaban el código que se iba (`src/dominio`, `src/servicios`, `src/principal`): lo que
+seguía aplicando y no tenía equivalente en Rust se tradujo con las mismas aserciones. Ninguna prueba de seguridad del
+paciente se ha quitado sin su equivalente.
+
+### Qué se borró y qué se queda
+
+| Borrado | Por qué |
+|---|---|
+| `src/principal/` (proceso principal, preload, IPC, menú, impresión, protector `safeStorage`, modo de pruebas) | Lo hace la capa Tauri (`src-tauri/src`) |
+| `src/dominio/*.ts` | Las reglas están en `spd-dominio` (`src-tauri/dominio`), con sus pruebas traducidas |
+| `src/servicios/*` salvo `api.ts` y `metodos.ts` (sistema, almacén, sql.js, scrypt, copias, CIMA, códigos, clínica, preparación, `dominio-api.ts`, `esquema-sql.ts`, `plantillas-documentos.ts`) | Lo hace `spd-servicios` y el despacho de `spd`; sólo los usaban Electron y `scripts/dev-servidor.mjs` |
+| `scripts/dev-servidor.mjs` | Sustituido por `src-tauri/dev-servidor` (`npm run dev:servidor`) |
+| `scripts/after-pack.cjs`, `copiar-recursos.mjs`, `gen-esquema.mjs`, `gen-plantillas.mjs`, `capturas.mjs` | Fuses de Electron, copia de `sql-wasm.wasm`, esquema y plantillas como `.ts` (Rust las embebe con `include_str!`), capturas lanzando Electron (hoy: `scripts/probar-arranque.sh` y los recorridos con Chromium) |
+| De `package.json`: `electron`, `electron-builder`, `@electron/fuses`, `sql.js`, `@types/sql.js`, `esbuild`, `bwip-js`, el bloque `build`, `main` y los scripts `build`, `start`, `dist:win`, `build:principal`, `gen:*`, `dev:servidor-ts`, `dev:servidor-rust` | `esbuild` sigue en el lockfile sólo como dependencia de Vite. Nuevos: `tauri:dev` y `tauri:build` (`tauri build --bundles nsis`) |
+| CI: `ELECTRON_SKIP_BINARY_DOWNLOAD` en `pruebas.yml` y `release.yml` | Ya no hay binario de Electron que descargar. `pruebas.yml` compila además la interfaz |
+
+| Se queda | Por qué |
+|---|---|
+| `src/servicios/api.ts`, `metodos.ts` | Contrato tipado de la interfaz; `src-tauri/src/pruebas.rs` los lee para comprobar que el despacho atiende exactamente esos métodos y grupos |
+| `src/servicios/tipos-dominio.ts` (nuevo) | Los tipos del dominio que viajan por el contrato (`ResultadoPreparacion`, `Bloqueo`, `MapaBlister`, `ConfigImpresion`, `LecturaGS1`…), copiados con la misma forma de los `src/dominio/*.ts`; `api.ts` los reexporta. Único cambio de nombre: el `Aviso` de la preparación se llama aquí `AvisoPreparacion` para no chocar con el `Aviso` del contrato (el de la entrada de envases), que es el que ya exportaba `api.ts`. `TipoCentro` es la unión literal en vez de `typeof TIPOS_CENTRO` |
+| `db/schema.sql`, `plantillas/consentimientos/*.md`, `build/icon.*` | Rust los embebe (`bd.rs`, `plantillas.rs`) y Tauri usa los iconos |
+| `src/interfaz/` y sus pruebas TS | La interfaz sigue siendo Svelte |
+
+`tests/interfaz-sin-dominio.test.ts` vigila ahora la regla al revés y más estricta: un fichero de `src/interfaz` sólo
+importa paquetes, otros ficheros de `src/interfaz` y, con `import type`, el contrato (`api.ts` / `tipos-dominio.ts`);
+y `src/dominio` no existe.
+
+Las cabeceras «Port del antiguo `src/…`» de los módulos de Rust dicen de dónde salió cada uno: esos ficheros ya no
+están en la rama (están en el historial de git, p. ej. en 9f0c3f4). `CSP_INTERFAZ_ELECTRON` (`ventana.rs`) se queda
+a propósito: es la CSP de la 1.x congelada como referencia, y `pruebas_ventana.rs` comprueba que la de Tauri no es
+más laxa.
+
+### Defecto encontrado al traducir
+
+`sistema.test.ts` «fichero principal dañado»: con un `spd.db` truncado, desbloquear devolvía `ERROR_INTERNO`
+(«database disk image is malformed») y **dejaba el programa desbloqueado** sobre una base rota. Ahora `Bd::abrir_con`
+pasa `PRAGMA cipher_integrity_check` e `integrity_check` nada más abrir (`bd::comprobar_integridad`, la misma
+comprobación que ya se hacía antes de restaurar una copia y que ahora es una sola función): `FICHERO_CORRUPTO`, el
+programa sigue bloqueado y no cuenta como intento fallido de contraseña. Prueba:
+`fichero_principal_danado_error_claro_sin_abrir_a_medias_ni_contar_como_fallo_de_contrasena` (`sistema/pruebas/bloque6.rs`).
+
+### Pruebas TS: dónde está cada una
+
+«Traducida» = ya estaba en Rust antes de la limpieza; «traducida ahora» = se tradujo en la limpieza. Los números
+entre paréntesis son pruebas (TS → Rust).
+
+| Fichero TS | Estado | Dónde (Rust) |
+|---|---|---|
+| `actualizaciones` (7), `alertas-calidad` (44), `aptitud-spd` (33), `auditoria` (50), `caducidad-spd` (10), `calendario-pauta` (48), `clave-recuperacion` (5), `consumo-envases` (48), `correcciones-tester` (13), `descripcion-fisica` (50), `disposicion-blister` (15), `documentos` (44), `entrada-envase` (41), `etiquetas` (73), `etiquetas-ampliacion` (43), `gs1` (11), `integracion` (36), `origen-paciente` (7), `preparacion` (63), `verif-auditoria-aptitud` (23), `verif-calendario-disposicion` (12), `verif-envases` (32), `verif-etiquetas-documentos` (79), `contexto-pruebas` (1) | Traducidas (en Rust hay tantas o más) | `src-tauri/dominio/src/pruebas/<mismo nombre>.rs` |
+| `etiquetas-hoja` (17) | Traducida; la parte de `argumentosPdf` (proceso principal), en la capa Tauri | `dominio/src/pruebas/etiquetas_hoja.rs` (18); `src/metodos/externa/escritorio/pruebas_impresion.rs` |
+| `verif-gs1-clave-caducidad` (33) | **Traducida ahora** (sólo había la cabecera) | `dominio/src/pruebas/verif_gs1_clave_caducidad.rs` (33) |
+| `correcciones-funcionales` (29) | Traducidas; **ahora** las que faltaban: 1 y 4 (dominio), 5 (política de contraseñas, en primer uso, cambio y recuperación), 10, 14, 15 (las tres de copias) | `dominio/src/pruebas/correcciones_funcionales.rs`, `servicios/src/pruebas/{contrasena,copias}.rs`, `servicios/src/sistema/pruebas/bloque6.rs`, `src-tauri/src/pruebas_acceso.rs` (15: la copia que se restaura no se rota); las de clínica y preparación en `clinica/pruebas/correcciones.rs` y `preparacion/pruebas/p_correcciones.rs`; la 17 en `aptitud_spd.rs` |
+| `sistema` (59) | Traducidas en `sistema/pruebas/bloque1-5.rs`; **ahora** las 9 que faltaban: versión y claves de `estado`, `cerrar` repetible, ajustes de impresión, persistir/auditar bloqueado, fichero dañado, fichero ajeno, compatibilidad con una copia de un esquema posterior y «ningún método lanza» | `sistema/pruebas/bloque6.rs`; «ningún método lanza» en `src-tauri/src/pruebas_acceso.rs`, que barre los 80 métodos del contrato (en el TS, sólo los de sistema) |
+| `endurecimiento` (13) | **Traducidas ahora**: rotación de la clave al cambiar la contraseña, copia anterior al cambio, marcha atrás del fichero de datos y del fichero de estado, auditoría del listado de pacientes. Ya estaban: copias plantadas (`copias.rs`), impresión bloqueada (`pruebas_externo.rs`). Siguen en TS: localStorage y `efimero` (`tests/interfaz-efimero.test.ts`) | `sistema/pruebas/bloque6.rs`, `clinica/pruebas/endurecimiento.rs` |
+| `acceso-sin-contrasena` (20) | Fichero, protector, quitar/poner contraseña, primer uso: traducidas (`servicios/src/pruebas/almacen.rs`, `sistema/pruebas/bloque5.rs`). **Ahora**, por el despacho completo: límite de intentos, otro usuario de Windows, copia sin contraseña en otro usuario, ida y vuelta, marcha atrás en modo sistema, bloquear, pedir PIN, no pedir usuario al arrancar, validar con y sin PIN | `src-tauri/src/pruebas_acceso.rs` (12) |
+| `almacen` (22), `seguridad` (25), `db` (7), `copias` (11), `copias-restauracion` (8) | Traducidas | `servicios/src/pruebas/{almacen,llave,bd,copias}.rs`, `sistema/pruebas/bloque5.rs`; copia de un esquema posterior, **ahora** en `bloque6.rs` |
+| `clinica-base` (40), `clinica-base-clinico` (49), `origen-paciente-servicio` (11) | Traducidas | `servicios/src/clinica/pruebas/` |
+| `clinica-preparacion` (75), `clinica-preparacion-documentos` (22), `consentimientos-opcionales` (19) | Traducidas; **ahora** las dos de `finalizarTratamiento` con blísteres ya hechos y medicación «aparte». La de la interfaz de consentimientos sigue en TS (`tests/consentimientos-interfaz.test.ts`) | `servicios/src/preparacion/pruebas/` (`p_finalizar.rs`) |
+| `cima` (39), `codigos` (9) | Traducidas | `servicios/src/pruebas/cima.rs` (43), `servicios/src/codigos.rs` (13) |
+| `dominio-api` (4) | Traducidas (el envoltorio TS desaparece) | `src-tauri/src/metodos/dominio.rs` (11) |
+| `principal-metodos` (3), `principal-ipc` (11), `principal-servicios` (1) | Traducidas en lo que aplica: lista de métodos = `metodos.ts` = `api.ts`, lista blanca, demasiados argumentos, `ERROR_INTERNO` sin el mensaje del pánico | `src-tauri/src/pruebas.rs` |
+| `principal-seguridad` (10), `principal-misc` (17), `principal-externo` (19), `principal-impresion` (8), `principal-actualizaciones` (10), `principal-dev-servidor` (14) | Traducidas en lo que aplica | `pruebas_ventana.rs`, `pruebas_inactividad.rs`, `pruebas_planificador.rs`, `metodos/externa/escritorio/pruebas_{externo,impresion}.rs`, `metodos/externa/pruebas_{actualizador,red}.rs`, `servicios/src/pruebas/actualizador.rs`, `dev-servidor/src/pruebas.rs` (18) |
+| `documento-sin-marca` (6) | Las de plantillas embebidas y texto impreso, traducidas (`dominio/src/pruebas/documentos.rs`, `p_documentos.rs`). Las que miran la interfaz, el README y el manual siguen en TS | `tests/documento-sin-marca.test.ts` (5) |
+| `pdf-nombre-sugerido` (2) | El tamaño del PDF, traducido; el nombre sugerido (interfaz) sigue en TS | `pruebas_impresion.rs`; `tests/pdf-nombre-sugerido.test.ts` |
+| `notificaciones` (15), `interfaz-sin-dominio` (2 → 3) | Siguen en TS (prueban la interfaz); la segunda, adaptada (arriba) | `tests/` |
+
+### Lo que no aplica (y por qué)
+
+| Prueba TS | Por qué no aplica |
+|---|---|
+| scrypt: N por defecto, migrar N=2^15, rehacer la envoltura con N bajo, parámetros hostiles (`endurecimiento`, `seguridad`) | No hay scrypt: la llave usa Argon2id. Equivalentes: `parametros_hostiles_se_rechazan_sin_calcularlos` y `kdf_por_migrar_compara_con_el_objetivo` (`llave.rs`), `desbloquear_migra_una_llave_con_argon2_mas_flojo_sin_cambiar_la_clave` (`almacen.rs`) y, para el PIN, `hash_del_pin_argon2id_rechaza_hashes_mal_formados_y_parametros_hostiles` (`sistema/pruebas/bloque2.rs`) |
+| Formato `spd.datos` (versión, cabecera, bytes tocados), IV nuevo en cada guardado (`seguridad`, `acceso-sin-contrasena`) | El formato es otro (`spd.db` SQLCipher + `spd.llave`). Equivalentes: `cada_envoltura_usa_sal_y_nonce_nuevos`, `un_solo_bit_cambiado_en_cualquier_byte_hace_fallar_la_apertura`, `sistema_cualquier_byte_tocado_falla` (`llave.rs`) y `clave_erronea_o_fichero_ajeno_dan_fichero_corrupto_sin_panico` (`bd.rs`) |
+| Debounce de escritura, `.bak`, `usarCopia`, fallo de escritura con el disco roto, «cambios sin guardar» (`almacen`) | Eran del diseño de sql.js en memoria volcado a disco. SQLCipher escribe cada transacción en disco: no hay nada que retrasar ni `.bak` que usar (`desbloquearConCopia` sólo desbloquea) |
+| `desbloquearConCopia` con `.bak` (`sistema`) | Lo mismo: sin `.bak`. La versión que aplica (fichero dañado → error claro, sigue bloqueado) está en `bloque6.rs` |
+| Migraciones v0→v1, v1→v2 (`origen-paciente-servicio`), v2→v3 (`consentimientos-opcionales`), copia v0 (`copias-restauracion`) | La 2.0 no lee datos de la 1.x (decisión de almacenamiento): empieza con el esquema actual. Que el esquema es `db/schema.sql` lo fija `bd.rs` |
+| `protectorDeSafeStorage` (`acceso-sin-contrasena`) | Era `safeStorage` de Electron; en Tauri es DPAPI (`ProtectorDpapi`), que se prueba de verdad en la CI de Windows |
+| Sesión de impresión que sólo lee su carpeta de `userData` (`endurecimiento`) | En Tauri se imprime en una ventana oculta sobre `about:blank` con la CSP de impresión delante (`tauri_real.rs`; el documento con su CSP, `ventana::documento_con_csp`, en `pruebas_externo.rs`) |
+| preload, `ipcMain`/sender, menú de Electron, `loadFile`, devtools, fuses (`principal-*`) | No existen en Tauri. Ventana endurecida, un único comando `invocar` y CSP en `pruebas_ventana.rs` y `pruebas.rs` |
+| Modo de pruebas `SPD_CAPTURAS` (`principal-modo-pruebas`, 4) | No se portó: las capturas salen de los recorridos con Chromium contra el servidor de Rust y de `scripts/probar-arranque.sh` |
+| `gen:esquema` / `gen:plantillas` al día | Ya no hay `.ts` generados: Rust embebe `db/schema.sql` y las plantillas `.md` |
+
+### Comprobaciones
+
+`npm test`, `npm run typecheck`, `npm run build:interfaz`; en `src-tauri`, `cargo fmt --all --check`,
+`cargo clippy --workspace --all-targets -- -D warnings` (también con la 1.100.0) y `cargo test --workspace`.

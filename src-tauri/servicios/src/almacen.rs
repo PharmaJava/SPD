@@ -1,5 +1,5 @@
 //! Almacén: la base cifrada `spd.db` (SQLCipher) + su fichero de claves `spd.llave` en la carpeta de datos
-//! (equivalente de `src/servicios/almacen.ts` para el diseño nuevo).
+//! (equivalente del antiguo `src/servicios/almacen.ts` para el diseño nuevo).
 //!
 //! Lo que cambia frente al TS, y por qué:
 //! - La base se escribe en disco transacción a transacción: ya no hay guardado diferido (`persistir`/`flush` con
@@ -656,18 +656,12 @@ impl Almacen {
             .abrir_copia(&tmp, copia, contrasena_copia)
             .and_then(|(bd, k)| {
                 // SQLCipher sólo autentica las páginas que lee: antes de usar la copia se leen TODAS.
-                let mal: Option<String> = bd
-                    .query_row("PRAGMA cipher_integrity_check", [], |f| f.get(0))
-                    .ok();
-                let integra: String = bd
-                    .query_row("PRAGMA integrity_check", [], |f| f.get(0))
-                    .unwrap_or_default();
-                if mal.is_some() || integra != "ok" {
-                    return Err(ErrorSpd::new(
+                crate::bd::comprobar_integridad(&bd).map_err(|_| {
+                    ErrorSpd::new(
                         "La copia está dañada o ha sido modificada: no se puede restaurar.",
                         COD_FICHERO,
-                    ));
-                }
+                    )
+                })?;
                 Ok((bd, k))
             });
         match r {

@@ -1,7 +1,11 @@
+mod actualizador;
 mod almacen;
 mod bd;
+mod cima;
 mod contexto;
 mod contrasena;
 mod contrato;
 mod copias;
+mod http_real;
+mod http_simulado;
 mod llave;

@@ -1,6 +1,9 @@
-//! Copia automática (port de `src/principal/planificador-copias.ts`): intenta una copia cifrada cada pocas horas y
+//! Copia automática (port del antiguo `src/principal/planificador-copias.ts`): intenta una copia cifrada cada pocas horas y
 //! como máximo una por día (UTC) mientras el programa esté abierto. Un fallo no se repite en bucle: se reintenta en
-//! el siguiente turno y se anota (sin datos de pacientes). Sin carpeta de copias configurada no es un fallo.
+//! el siguiente turno y se anota (sin datos de pacientes). Sin carpeta de copias configurada no es un fallo del
+//! planificador ni se anota: no se copia a ningún otro sitio, el día NO se da por hecho (en cuanto se elija carpeta,
+//! el siguiente turno copia) y quien avisa es el panel «Hoy», con un bloqueo que no se puede ocultar
+//! (`sin_carpeta_copias` en `spd_servicios::clinica::panel`).
 //!
 //! [`Planificador`] es la lógica pura con el reloj en ms por parámetro; [`arrancar`] la mueve con el reloj real
 //! y llama a `metodos::sistema::crear_copia_automatica`.
@@ -60,6 +63,7 @@ impl Planificador {
         if self.ultimo_dia.as_deref() != Some(hoy.as_str()) {
             match std::panic::catch_unwind(std::panic::AssertUnwindSafe(ejecutar)) {
                 Ok(Ok(_)) => self.ultimo_dia = Some(hoy),
+                // Sin carpeta: lo avisa el panel «Hoy»; aquí sólo no se marca el día.
                 Ok(Err(e)) if e.codigo == "SIN_CARPETA_COPIAS" => {}
                 Ok(Err(e)) => al_fallar(if e.codigo.is_empty() {
                     "COPIA"

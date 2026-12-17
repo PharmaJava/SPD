@@ -2,17 +2,20 @@
 # o a mano desde la pestaña Actions (workflow_dispatch, con la etiqueta a publicar).
 #
 # Pasos (en Windows, porque el instalador NSIS se construye allí):
-#  1. Instala Node 22 y las dependencias exactas (npm ci).
-#  2. Pasa las pruebas y la comprobación de tipos: una versión que no pasa NO se publica.
-#  3. `npm run dist:win` compila (principal + interfaz + recursos) y empaqueta con electron-builder:
-#     instalador NSIS (SPD-<versión>-win-x64.exe) en release/ (ya no se publica versión portable).
+#  1. Instala Node 22 y las dependencias exactas (npm ci), Rust estable y NASM (OpenSSL de SQLCipher).
+#  2. Pasa las pruebas TS, la comprobación de tipos y TODAS las pruebas de Rust EN WINDOWS (DPAPI y SQLCipher
+#     compilado con MSVC sólo se comprueban aquí): una versión que no pasa NO se publica.
+#  3. `npx tauri build` compila la interfaz y el backend y empaqueta el instalador NSIS de Tauri, que se copia
+#     a release/ con el nombre que busca el actualizador de la 2.x: SPD-<versión>-x64-setup.exe. (La 1.x de Electron
+#     buscaba SPD-<versión>-win-x64.exe: con el nombre nuevo una 1.x NO instala la 2.x por su cuenta, porque la 2.x
+#     no lee los datos de la 1.x y abriría vacía. Ver docs/14-distribucion.md.)
 #  4. Calcula el SHA-256 de cada artefacto y lo guarda en SHA256SUMS.txt.
 #  5. Crea (o actualiza) la Release de GitHub con el instalador, el manual de usuario (PDF) y SHA256SUMS.txt.
 #
 # ⚠️ Ajustes del repositorio necesarios (docs/14-distribucion.md):
 #  - Settings → Actions → General → Workflow permissions: «Read and write» (o dejar el `permissions` de abajo).
 #  - ACTUALIZACIONES: el programa consulta SÓLO https://api.github.com/repos/PharmaJava/SPD/releases/latest y descarga
-#    SPD-<versión>-win-x64.exe, comprobándolo contra SHA256SUMS.txt de la MISMA release. Por eso la Release tiene que
+#    SPD-<versión>-x64-setup.exe (la 1.x, SPD-<versión>-win-x64.exe), comprobándolo contra SHA256SUMS.txt de la MISMA release. Por eso la Release tiene que
 #    estar en PharmaJava/SPD y ser PÚBLICA; con DESCARGAS_REPO distinto los usuarios no recibirían avisos.
 #    (No se usa electron-updater, así que no hace falta latest.yml.)
 #  - Repo PRIVADO: las descargas de la Release sólo las ve quien tenga acceso al repositorio. Para que cualquier
@@ -20,7 +23,7 @@
 #    permiso de contenidos sobre ese repo) y la variable DESCARGAS_REPO («usuario/SPD-descargas»). Si no existen,
 #    la Release se crea en este mismo repositorio.
 #  - SIN FIRMA DE CÓDIGO: Windows SmartScreen avisará de «aplicación no reconocida». Para firmar harían falta los
-#    secretos CSC_LINK y CSC_KEY_PASSWORD (certificado) y quitar `signAndEditExecutable: false` en package.json.
+#    un certificado y configurar `bundle.windows.certificateThumbprint` / `signCommand` en src-tauri/tauri.conf.json.
 name: Publicar versión
 on:
   push:
@@ -56,24 +59,45 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
-      - name: La etiqueta tiene que coincidir con la versión de package.json
+      - name: La etiqueta tiene que coincidir con la versión de package.json, tauri.conf.json y Cargo.toml
         shell: pwsh
         run: |
           $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          if ("v$v" -ne $env:ETIQUETA) { throw "La etiqueta $($env:ETIQUETA) no coincide con package.json (v$v): el actualizador compara versiones y busca SPD-$v-win-x64.exe" }
+          $t = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $c = (Select-String -Path src-tauri/Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          if ("v$v" -ne $env:ETIQUETA) { throw "La etiqueta $($env:ETIQUETA) no coincide con package.json (v$v): el actualizador compara versiones y busca SPD-$v-x64-setup.exe" }
+          if ($t -ne $v -or $c -ne $v) { throw "Versiones distintas: package.json $v, tauri.conf.json $t, Cargo.toml $c" }
       - run: node --test --test-reporter=dot "tests/**/*.test.ts"
       - run: npm run typecheck
-      - name: Construir instalador
-        run: npm run dist:win
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'   # sin firma (ver nota de arriba)
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: ilammy/setup-nasm@v1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Pruebas de Rust en Windows
+        working-directory: src-tauri
+        run: |
+          New-Item -ItemType Directory -Force ..\dist\interfaz | Out-Null
+          if (-not (Test-Path ..\dist\interfaz\index.html)) { Set-Content ..\dist\interfaz\index.html '<!doctype html>' }
+          cargo test --workspace --release
+        shell: pwsh
+      - name: Construir instalador (Tauri, NSIS)
+        run: npx tauri build --bundles nsis
+      - name: Copiar el instalador con el nombre que busca el actualizador
+        shell: pwsh
+        run: |
+          $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $nsis = Get-ChildItem -File src-tauri\target\release\bundle\nsis\*.exe
+          if ($nsis.Count -ne 1) { throw "Se esperaba un único instalador NSIS y hay $($nsis.Count)" }
+          New-Item -ItemType Directory -Force release | Out-Null
+          Copy-Item $nsis[0].FullName "release\SPD-$v-x64-setup.exe"
       - name: Sumas SHA-256
         shell: pwsh
         run: |
           Set-Location release
           Copy-Item ..\docs\manual\manual-usuario.pdf .\Manual-de-usuario-SPD.pdf
           # Copia con nombre SIN versión: así los enlaces .../releases/latest/download/<nombre> apuntan siempre a la última.
-          $inst = Get-ChildItem -File -Filter 'SPD-*-win-x64.exe' | Select-Object -First 1
+          $inst = Get-ChildItem -File -Filter 'SPD-*-x64-setup.exe' | Select-Object -First 1
           Copy-Item $inst.FullName .\SPD-Instalador-Windows.exe
           $ficheros = Get-ChildItem -File | Where-Object { $_.Extension -in '.exe', '.pdf' }
           if (-not ($ficheros | Where-Object { $_.Extension -eq '.exe' })) { throw 'No se generó ningún .exe en release/' }
@@ -91,6 +115,7 @@ jobs:
           token: ${{ secrets.DESCARGAS_TOKEN || secrets.GITHUB_TOKEN }}
           body: |
             Instalador de Windows (`SPD-Instalador-Windows.exe`) y manual de usuario en PDF (`Manual-de-usuario-SPD.pdf`). Comprueba el SHA-256 con `SHA256SUMS.txt`.
+            **Si usas SPD 1.x:** la 2.0 es un programa nuevo que guarda los datos de otra forma y NO lee los de la 1.x (que siguen en tu equipo y en tus copias). Por eso la 1.x no se actualiza sola a la 2.0. Antes de pasarte, ten a mano la información de tus pacientes para volver a darla de alta, y no desinstales la 1.x hasta haberlo hecho.
             Esta versión no está firmada: Windows SmartScreen puede avisar de «aplicación no reconocida».
             SPD NO es un producto sanitario; lee la licencia incluida.
           files: |

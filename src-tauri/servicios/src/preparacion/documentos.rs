@@ -1,4 +1,4 @@
-//! Documentos y consentimientos (port de `src/servicios/preparacion/documentos.ts`): plantillas con versión, vista
+//! Documentos y consentimientos (port del antiguo `src/servicios/preparacion/documentos.ts`): plantillas con versión, vista
 //! previa con las variables rellenas, registro del texto EXACTO firmado (con su hash) y revocación.
 //!
 //! Las plantillas viajan embebidas en el programa ([`crate::plantillas`]) y se siembran en `plantilla_documento` al
