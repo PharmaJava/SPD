@@ -1,33 +1,26 @@
 /**
  * CONTRATO ENTRE LA INTERFAZ Y EL PROGRAMA.
  *
- * Lo que la interfaz (renderer) puede pedir. En Electron cada método viaja por IPC
- * (preload → proceso principal → servicios); en desarrollo/pruebas viaja por HTTP
- * (scripts/dev-servidor.mjs). Los datos son JSON puro: nada de Date, Map ni undefined
- * dentro de arrays; las fechas son cadenas ISO (AAAA-MM-DD o AAAA-MM-DDTHH:MM:SSZ).
+ * Lo que la interfaz puede pedir. En Tauri cada método viaja por el único comando
+ * `invocar` (src-tauri/src/comandos.rs); en desarrollo/pruebas viaja por HTTP al
+ * servidor de desarrollo en Rust (src-tauri/dev-servidor), que llama al mismo despacho.
+ * Los datos son JSON puro: nada de Date, Map ni undefined dentro de arrays; las fechas son cadenas ISO (AAAA-MM-DD o AAAA-MM-DDTHH:MM:SSZ).
  *
  * Reglas del contrato:
  *  - TODO método devuelve `Resultado<T>`; nunca lanza hacia la interfaz.
  *  - La interfaz NO calcula reglas clínicas ni de caducidad: las decide el dominio
- *    (src/dominio) y llegan ya resueltas (bloqueos, avisos, mapas…).
+ *    (src-tauri/dominio, crate spd-dominio) y llegan ya resueltas (bloqueos, avisos, mapas…).
  *  - Ningún método devuelve datos de un paciente sin sesión iniciada; los que leen la
  *    ficha de un paciente dejan rastro en la auditoría.
  */
-import type { ResultadoPreparacion } from '../dominio/preparacion.ts';
-import type { Aviso } from '../dominio/entrada-envase.ts';
-import type { PropuestaDescripcion } from '../dominio/descripcion-fisica.ts';
-import type { Clasificacion } from '../dominio/aptitud-spd.ts';
-import type { TrazabilidadAlerta } from '../dominio/alertas-calidad.ts';
-import type { VersionPublicada } from '../dominio/actualizaciones.ts';
-import type { ConfigImpresion, ModoImpresion, HtmlComponer, PlantillaHoja, RejillaHoja, PosicionLibre } from '../dominio/etiquetas-hoja.ts';
-import type { TipoCentro, OrigenPaciente, ResumenOrigen } from '../dominio/origen-paciente.ts';
-import type { LecturaGS1 } from '../dominio/gs1.ts';
-import type { TomaDia } from '../dominio/tipos.ts';
-import type { Bloqueo } from '../dominio/preparacion.ts';
-import type { MapaBlister, CeldaBlister } from '../dominio/disposicion-blister.ts';
+import type {
+  ResultadoPreparacion, Aviso, PropuestaDescripcion, Clasificacion, TrazabilidadAlerta, VersionPublicada,
+  ConfigImpresion, ModoImpresion, HtmlComponer, PlantillaHoja, RejillaHoja, PosicionLibre,
+  TipoCentro, OrigenPaciente, ResumenOrigen, LecturaGS1, TomaDia, Bloqueo, MapaBlister, CeldaBlister,
+} from './tipos-dominio.ts';
 
 export type { TipoCentro, OrigenPaciente, ResumenOrigen };
-// Tipos del dominio que viajan por el contrato: la interfaz los toma de aquí, nunca de src/dominio.
+// Tipos del dominio que viajan por el contrato (tipos-dominio.ts): la interfaz los toma de aquí.
 export type {
   ResultadoPreparacion, Aviso, PropuestaDescripcion, Clasificacion, TrazabilidadAlerta, VersionPublicada,
   ConfigImpresion, ModoImpresion, HtmlComponer, PlantillaHoja, RejillaHoja, PosicionLibre, LecturaGS1, TomaDia, Bloqueo,
@@ -439,7 +432,7 @@ export interface ApiClinica {
   gestionarDocumentosSinFirma(p: PeticionGestionSinFirma): Promise<Resultado<ResultadoGestionSinFirma>>;
 }
 
-// ───────────────────── Externo (sólo proceso principal) ─────────────────────
+// ───────────── Externo (escritorio, impresión, CIMA y actualizaciones) ─────────────
 
 export interface ImpresoraDto { nombre: string; predeterminada: boolean }
 

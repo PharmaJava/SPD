@@ -1,8 +1,7 @@
 // Prueba de extremo a extremo de las pantallas U2 (cajas, preparar, documentos, medicamentos, auditoría)
 // con Chromium real contra el servidor de desarrollo REAL (datos temporales). Genera capturas en capturas/u2/.
 //   npm run build:interfaz && node tests/interfaz-u2.mjs
-//   Por defecto el backend es el de Rust (src-tauri/dev-servidor); SPD_SERVIDOR=ts usa scripts/dev-servidor.mjs
-//   (hasta que se borren los servicios TypeScript). SPD_CAPTURAS=capturas/rust/u2 → otra carpeta de capturas.
+//   El backend es el de Rust (src-tauri/dev-servidor). SPD_CAPTURAS=capturas/rust/u2 → otra carpeta de capturas.
 import http from 'node:http';
 import { createRequire } from 'node:module';
 import { mkdtempSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
@@ -25,16 +24,8 @@ process.env.SPD_DATOS = mkdtempSync(join(tmpdir(), 'spd-u2-'));
 const CAP = join(RAIZ, process.env.SPD_CAPTURAS ?? 'capturas/u2'); mkdirSync(CAP, { recursive: true });
 
 // ── servidor real + servidor estático con proxy /api ──
-let srv;
-if (process.env.SPD_SERVIDOR === 'ts') {
-  const { crearServidorDev } = await import(pathToFileURL(join(RAIZ, 'scripts/dev-servidor.mjs')).href);
-  const dev = await crearServidorDev({ rutaDatos: process.env.SPD_DATOS, carpetaImpresos: join(process.env.SPD_DATOS, 'impresos') });
-  await new Promise(r => dev.servidor.listen(PUERTO_API, '127.0.0.1', r));
-  srv = { cerrar: () => dev.cerrar() };
-} else {
-  const { arrancarServidorRust } = await import(pathToFileURL(join(RAIZ, 'tests/ayudas/servidor-rust.mjs')).href);
-  srv = await arrancarServidorRust({ puerto: PUERTO_API, datos: process.env.SPD_DATOS });
-}
+const { arrancarServidorRust } = await import(pathToFileURL(join(RAIZ, 'tests/ayudas/servidor-rust.mjs')).href);
+const srv = await arrancarServidorRust({ puerto: PUERTO_API, datos: process.env.SPD_DATOS });
 const DIST = join(RAIZ, 'dist/interfaz');
 const TIPOS = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.map': 'application/json' };
 const web = http.createServer((req, res) => {

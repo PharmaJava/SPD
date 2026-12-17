@@ -1,20 +1,25 @@
 /**
- * Regla 5 vigilada: la interfaz (src/interfaz) NO importa código de src/dominio. Las reglas viven una sola vez (en
- * Tauri, en spd_dominio) y la interfaz las pide con `spd.<metodo>` del grupo «dominio». Sólo se admite `import type`
- * (los tipos desaparecen al compilar), y aun así lo normal es tomarlos de servicios/api.ts.
+ * Regla 5 vigilada: la interfaz (src/interfaz) NO lleva reglas del dominio. Las reglas viven una sola vez, en Rust
+ * (src-tauri/dominio, crate spd-dominio), y la interfaz las pide con `spd.<metodo>` del grupo «dominio».
  *
- * Se mira cada `import … from`, `export … from`, `import '…'` e `import(…)` de los .ts y .svelte de src/interfaz, se
- * resuelve la ruta y se rechaza la que cae en src/dominio y no es `import type` / `export type`.
+ * Desde que src/dominio desapareció (limpieza de Electron), la regla se vigila al revés y más estricta: un fichero de
+ * src/interfaz sólo puede importar
+ *  - paquetes (`svelte`, `@tauri-apps/api`…), y otros ficheros de src/interfaz;
+ *  - el contrato (src/servicios/api.ts o src/servicios/tipos-dominio.ts), y sólo con `import type` / `export type`
+ *    (los tipos desaparecen al compilar: no hay código de fuera en la interfaz).
+ *
+ * Se mira cada `import … from`, `export … from`, `import '…'` e `import(…)` de los .ts, .svelte, .js y .mjs de
+ * src/interfaz y se resuelve la ruta.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const INTERFAZ = join(RAIZ, 'src', 'interfaz');
-const DOMINIO = join(RAIZ, 'src', 'dominio');
+const CONTRATO = [join(RAIZ, 'src', 'servicios', 'api.ts'), join(RAIZ, 'src', 'servicios', 'tipos-dominio.ts')];
 
 function ficheros(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -38,27 +43,39 @@ function importsDe(codigo: string): { ruta: string; soloTipos: boolean; texto: s
   return out;
 }
 
-const caeEnDominio = (desde: string, ruta: string): boolean => {
-  if (!ruta.startsWith('.')) return false;
-  const destino = resolve(dirname(desde), ruta);
-  return destino === DOMINIO || destino.startsWith(DOMINIO + sep);
-};
+/** Motivo por el que un import no vale (null si vale). */
+function problema(desde: string, i: { ruta: string; soloTipos: boolean }): string | null {
+  if (!i.ruta.startsWith('.') && !i.ruta.startsWith('/')) return null;   // paquete
+  const destino = resolve(dirname(desde), i.ruta);
+  if (destino === INTERFAZ || destino.startsWith(INTERFAZ + sep)) return null;
+  if (CONTRATO.includes(destino)) return i.soloTipos ? null : 'del contrato sólo se importan tipos';
+  return 'fuera de src/interfaz';
+}
 
-test('ningún fichero de src/interfaz importa código de src/dominio (sólo `import type`)', () => {
+test('src/dominio ya no existe: las reglas sólo están en Rust', () => {
+  assert.equal(existsSync(join(RAIZ, 'src', 'dominio')), false);
+  assert.ok(existsSync(join(RAIZ, 'src-tauri', 'dominio', 'src', 'lib.rs')), 'falta el crate spd-dominio');
+});
+
+test('ningún fichero de src/interfaz importa código de fuera (sólo paquetes, la interfaz y `import type` del contrato)', () => {
   const lista = ficheros(INTERFAZ);
   assert.ok(lista.length > 30, 'no se han encontrado los ficheros de la interfaz');
   const malos: string[] = [];
+  let delContrato = 0;
   for (const f of lista) {
     for (const i of importsDe(readFileSync(f, 'utf8'))) {
-      if (!i.soloTipos && caeEnDominio(f, i.ruta)) malos.push(`${relative(RAIZ, f)}: ${i.texto.replace(/\s+/g, ' ')}`);
+      const p = problema(f, i);
+      if (p) malos.push(`${relative(RAIZ, f)}: ${i.texto.replace(/\s+/g, ' ')} (${p})`);
+      else if (i.ruta.includes('servicios/')) delContrato++;
     }
   }
-  assert.deepEqual(malos, [], 'La interfaz debe pedir las reglas al programa (spd.<metodo> del grupo dominio), no importarlas de src/dominio');
+  assert.deepEqual(malos, [], 'La interfaz debe pedir las reglas al programa (spd.<metodo> del grupo dominio), no importarlas');
+  assert.ok(delContrato > 10, 'el detector no ha visto los `import type` del contrato: ¿ha cambiado la forma de importar?');
 });
 
-test('el detector reconoce cada forma de importar (y deja pasar `import type`)', () => {
+test('el detector reconoce cada forma de importar (y deja pasar `import type` del contrato)', () => {
   const f = join(INTERFAZ, 'pantallas', 'X.svelte');
-  const malos = (codigo: string) => importsDe(codigo).filter((i) => !i.soloTipos && caeEnDominio(f, i.ruta)).length;
+  const malos = (codigo: string) => importsDe(codigo).filter((i) => problema(f, i) !== null).length;
   assert.equal(malos(`import { parsearGS1 } from '../../dominio/gs1.ts';`), 1);
   assert.equal(malos(`import {\n  a,\n  b,\n} from "../../dominio/etiquetas-hoja.ts";`), 1);
   assert.equal(malos(`import * as d from '../../dominio/gs1.ts';`), 1);
@@ -66,8 +83,12 @@ test('el detector reconoce cada forma de importar (y deja pasar `import type`)',
   assert.equal(malos(`export { GS } from '../../dominio/gs1.ts';`), 1);
   assert.equal(malos(`import '../../dominio/gs1.ts';`), 1);
   assert.equal(malos(`const m = await import('../../dominio/gs1.ts');`), 1);
-  assert.equal(malos(`import type { LecturaGS1 } from '../../dominio/gs1.ts';`), 0);
-  assert.equal(malos(`export type { LecturaGS1 } from '../../dominio/gs1.ts';`), 0);
+  assert.equal(malos(`import type { LecturaGS1 } from '../../dominio/gs1.ts';`), 1, 'ni siquiera tipos de fuera del contrato');
+  assert.equal(malos(`import { GRUPO_DE_METODO } from '../../servicios/metodos.ts';`), 1);
+  assert.equal(malos(`import { algo } from '../../servicios/api.ts';`), 1, 'del contrato, sólo tipos');
+  assert.equal(malos(`import type { LecturaGS1 } from '../../servicios/api.ts';`), 0);
+  assert.equal(malos(`export type { LecturaGS1 } from '../../servicios/tipos-dominio.ts';`), 0);
   assert.equal(malos(`import { spd } from '../api.ts';`), 0);
   assert.equal(malos(`import { x } from '../lib/dominio.ts';`), 0);   // la interfaz tiene su propio lib/dominio.ts
+  assert.equal(malos(`import { writable } from 'svelte/store';`), 0);
 });
