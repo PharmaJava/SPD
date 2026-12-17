@@ -12,7 +12,7 @@ a { color: var(--acento); }
   border-radius: var(--radio-s); border: 1px solid var(--borde); background: var(--superficie); color: var(--texto); cursor: pointer; }
 .btn:hover:not(:disabled) { background: var(--superficie-2); }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
-.btn.principal { background: var(--acento); border-color: var(--acento); color: #fff; }
+.btn.principal { background: var(--acento); border-color: var(--acento); color: var(--sobre-acento); }
 .btn.principal:hover:not(:disabled) { background: var(--acento-fuerte); }
 .btn.peligro { color: var(--bloqueo); border-color: var(--bloqueo); }
 .btn.enlace { border: none; background: none; color: var(--acento); padding: 0 .4rem; min-height: 32px; }

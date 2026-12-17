@@ -71,7 +71,7 @@ dialog.dialogo[open] { display: flex; flex-direction: column; }
 .pantalla-central .caja { width: min(520px, 100%); }
 .pantalla-central .caja.ancha { width: min(780px, 100%); }
 .logotipo { font-weight: 800; font-size: 1.6rem; color: var(--acento); letter-spacing: .02em; display: flex; align-items: center; gap: .6rem; margin-bottom: .6rem; }
-.insignia { min-width: 44px; height: 44px; padding: 0 .5rem; font-size: .9rem; border-radius: 12px; background: var(--acento); color: #fff; display: grid; place-items: center; font-weight: 800; }
+.insignia { min-width: 44px; height: 44px; padding: 0 .5rem; font-size: .9rem; border-radius: 12px; background: var(--acento); color: var(--sobre-acento); display: grid; place-items: center; font-weight: 800; }
 .progreso { margin-bottom: 1.2rem; }
 .progreso .barra-p { height: 8px; border-radius: 999px; background: var(--superficie-2); overflow: hidden; }
 .progreso .barra-p > span { display: block; height: 100%; background: var(--acento); transition: width .25s; }
@@ -186,7 +186,7 @@ dialog.dialogo[open] { display: flex; flex-direction: column; }
 .usuario-barra strong, .usuario-barra .suave { white-space: nowrap; }
 
 /* Saltar al contenido: invisible hasta que recibe el foco con el teclado */
-.saltar { position: absolute; left: .5rem; top: -4rem; z-index: 200; background: var(--acento); color: #fff; padding: .6rem 1rem; border-radius: var(--radio-s); font-weight: 700; border: 0; cursor: pointer; }
+.saltar { position: absolute; left: .5rem; top: -4rem; z-index: 200; background: var(--acento); color: var(--sobre-acento); padding: .6rem 1rem; border-radius: var(--radio-s); font-weight: 700; border: 0; cursor: pointer; }
 .saltar:focus { top: .5rem; }
 .contenido:focus, .contenido h1:focus { outline: none; }
 .contenido h1:focus-visible { outline: 3px solid var(--acento); outline-offset: 4px; }
