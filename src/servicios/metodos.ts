@@ -41,6 +41,7 @@ export const GRUPO_DE_METODO: Record<NombreMetodo, GrupoMetodo> = {
   constantesDominio: 'dominio', parsearGS1: 'dominio', normalizarCN: 'dominio', tomasDelPeriodo: 'dominio', avisosPauta: 'dominio',
   normalizarConfigImpresion: 'dominio', tamanoDeEtiqueta: 'dominio', componerImpresion: 'dominio', hojaDePrueba: 'dominio',
   bloqueosParaMostrar: 'dominio', ordenLlenado: 'dominio', sugerirCentros: 'dominio', buscarCentroIgual: 'dominio', resumenDescripcion: 'dominio',
+  validarRejilla: 'dominio', validarPosicionLibre: 'dominio', validarRollo: 'dominio', validarAjustable: 'dominio', libresDesde: 'dominio',
 };
 
 /** Nombres de todos los métodos del contrato. */

@@ -19,7 +19,7 @@ import type { PropuestaDescripcion } from '../dominio/descripcion-fisica.ts';
 import type { Clasificacion } from '../dominio/aptitud-spd.ts';
 import type { TrazabilidadAlerta } from '../dominio/alertas-calidad.ts';
 import type { VersionPublicada } from '../dominio/actualizaciones.ts';
-import type { ConfigImpresion, ModoImpresion, HtmlComponer } from '../dominio/etiquetas-hoja.ts';
+import type { ConfigImpresion, ModoImpresion, HtmlComponer, PlantillaHoja, RejillaHoja, PosicionLibre } from '../dominio/etiquetas-hoja.ts';
 import type { TipoCentro, OrigenPaciente, ResumenOrigen } from '../dominio/origen-paciente.ts';
 import type { LecturaGS1 } from '../dominio/gs1.ts';
 import type { TomaDia } from '../dominio/tipos.ts';
@@ -30,7 +30,8 @@ export type { TipoCentro, OrigenPaciente, ResumenOrigen };
 // Tipos del dominio que viajan por el contrato: la interfaz los toma de aquí, nunca de src/dominio.
 export type {
   ResultadoPreparacion, Aviso, PropuestaDescripcion, Clasificacion, TrazabilidadAlerta, VersionPublicada,
-  ConfigImpresion, ModoImpresion, HtmlComponer, LecturaGS1, TomaDia, Bloqueo, MapaBlister, CeldaBlister,
+  ConfigImpresion, ModoImpresion, HtmlComponer, PlantillaHoja, RejillaHoja, PosicionLibre, LecturaGS1, TomaDia, Bloqueo,
+  MapaBlister, CeldaBlister,
 };
 
 export type Resultado<T> = { ok: true; datos: T } | { ok: false; error: string; codigo?: string };
@@ -474,8 +475,16 @@ export interface ConstantesDominio {
   tamEtiquetaPorDefecto: { anchoMm: number; altoMm: number };
   gestionablesSinFirma: string[];
   tiposCentro: TipoCentro[];
+  /** Nombre de cada tipo de centro tal como se enseña. */
+  etiquetaTipoCentro: Record<TipoCentro, string>;
   /** Separador de grupos GS1 (carácter 29). */
   separadorGs: string;
+  modosImpresion: ModoImpresion[];
+  nombreModo: Record<ModoImpresion, string>;
+  /** Hojas de etiquetas habituales (valores de partida editables). */
+  plantillasHoja: PlantillaHoja[];
+  escalaMinPct: number;
+  escalaMaxPct: number;
 }
 
 /**
@@ -500,6 +509,13 @@ export interface ApiDominio {
   sugerirCentros(centros: CentroDto[], escrito: string): Promise<Resultado<CentroDto[]>>;
   buscarCentroIgual(centros: CentroDto[], nombre: string, excluirId?: number): Promise<Resultado<CentroDto | null>>;
   resumenDescripcion(p: PropuestaDescripcion): Promise<Resultado<string>>;
+  /** Motivos por los que no vale (lista vacía = vale). Reciben lo que haya en pantalla, aunque no sea un número. */
+  validarRejilla(r: unknown): Promise<Resultado<string[]>>;
+  validarPosicionLibre(p: unknown, rejilla: { filas: number; columnas: number }): Promise<Resultado<string[]>>;
+  validarRollo(r: unknown): Promise<Resultado<string[]>>;
+  validarAjustable(a: unknown): Promise<Resultado<string[]>>;
+  /** Etiquetas libres en la primera hoja desde `primera` (incluida). */
+  libresDesde(rejilla: RejillaHoja, primera: PosicionLibre): Promise<Resultado<number>>;
 }
 
 export type ApiSpd = ApiSistema & ApiClinica & ApiExterna & ApiDominio;
