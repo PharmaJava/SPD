@@ -1,6 +1,8 @@
 // Prueba de extremo a extremo de las pantallas U2 (cajas, preparar, documentos, medicamentos, auditoría)
 // con Chromium real contra el servidor de desarrollo REAL (datos temporales). Genera capturas en capturas/u2/.
 //   npm run build:interfaz && node tests/interfaz-u2.mjs
+//   Por defecto el backend es el de Rust (src-tauri/dev-servidor); SPD_SERVIDOR=ts usa scripts/dev-servidor.mjs
+//   (hasta que se borren los servicios TypeScript). SPD_CAPTURAS=capturas/rust/u2 → otra carpeta de capturas.
 import http from 'node:http';
 import { createRequire } from 'node:module';
 import { mkdtempSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
@@ -12,17 +14,27 @@ const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 process.env.PLAYWRIGHT_BROWSERS_PATH ??= '/opt/pw-browsers';
 const { chromium } = require('/opt/node22/lib/node_modules/playwright');
-const { digitoControlGS1, GS } = await import(pathToFileURL(join(RAIZ, 'src/dominio/gs1.ts')).href);
+// Dígito de control GS1 (módulo 10, pesos 3 y 1 desde la derecha) y separador de grupo: sólo para FABRICAR los
+// DataMatrix de prueba; lo que se comprueba es lo que hace el programa con ellos.
+const digitoControlGS1 = (d) => { let s = 0; [...d].reverse().forEach((c, i) => { s += Number(c) * (i % 2 === 0 ? 3 : 1); }); return (10 - (s % 10)) % 10; };
+const GS = '\x1d';
 
 const PUERTO_API = 5181, PUERTO_WEB = 5182;
 process.env.SPD_DEV_PUERTO = String(PUERTO_API);
 process.env.SPD_DATOS = mkdtempSync(join(tmpdir(), 'spd-u2-'));
-const CAP = join(RAIZ, 'capturas/u2'); mkdirSync(CAP, { recursive: true });
+const CAP = join(RAIZ, process.env.SPD_CAPTURAS ?? 'capturas/u2'); mkdirSync(CAP, { recursive: true });
 
 // ── servidor real + servidor estático con proxy /api ──
-const { crearServidorDev } = await import(pathToFileURL(join(RAIZ, 'scripts/dev-servidor.mjs')).href);
-const srv = await crearServidorDev({ rutaDatos: process.env.SPD_DATOS, carpetaImpresos: join(process.env.SPD_DATOS, 'impresos') });
-await new Promise(r => srv.servidor.listen(PUERTO_API, '127.0.0.1', r));
+let srv;
+if (process.env.SPD_SERVIDOR === 'ts') {
+  const { crearServidorDev } = await import(pathToFileURL(join(RAIZ, 'scripts/dev-servidor.mjs')).href);
+  const dev = await crearServidorDev({ rutaDatos: process.env.SPD_DATOS, carpetaImpresos: join(process.env.SPD_DATOS, 'impresos') });
+  await new Promise(r => dev.servidor.listen(PUERTO_API, '127.0.0.1', r));
+  srv = { cerrar: () => dev.cerrar() };
+} else {
+  const { arrancarServidorRust } = await import(pathToFileURL(join(RAIZ, 'tests/ayudas/servidor-rust.mjs')).href);
+  srv = await arrancarServidorRust({ puerto: PUERTO_API, datos: process.env.SPD_DATOS });
+}
 const DIST = join(RAIZ, 'dist/interfaz');
 const TIPOS = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.map': 'application/json' };
 const web = http.createServer((req, res) => {
@@ -68,6 +80,8 @@ const pag = await ctx.newPage();
 const errores = [];
 pag.on('pageerror', e => errores.push('pageerror: ' + e.message));
 pag.on('console', m => { if (m.type() === 'error' && !/favicon/.test(m.text())) errores.push('console: ' + m.text()); });
+const fallosApi = [];
+pag.on('response', async r => { const m = /\/api\/(\w+)$/.exec(r.url()); if (!m) return; try { const j = await r.json(); if (!j.ok) fallosApi.push(`${m[1]}: ${j.codigo ?? ''} ${j.error}`); } catch { /* sin cuerpo */ } });
 const base = `http://127.0.0.1:${PUERTO_WEB}/`;
 let fallos = 0, n = 0;
 const comprobar = (cond, msg) => { n++; if (!cond) { fallos++; console.error('  ✗', msg); } else console.log('  ✓', msg); };
@@ -111,6 +125,8 @@ try {
   await foto('01-cajas-escaneo');
   // manual: CN + lote + caducidad
   await P('escaneo').fill(cnMet); await pag.keyboard.press('Enter');
+  // La lectura del CN la hace el backend (asíncrona): se espera a que el foco llegue, como espera la persona.
+  await pag.waitForFunction(() => document.activeElement?.id === 'lote', null, { timeout: 3000 }).catch(() => {});
   comprobar(await sinFoco() === 'lote', 'tras el CN el foco pasa al lote');
   await pag.keyboard.type('MET2026A'); await pag.keyboard.press('Enter');
   comprobar(await sinFoco() === 'caducidad', 'y luego a la caducidad');
@@ -182,7 +198,8 @@ try {
   await foto('15-preparar-caja-ajena');
   // llenar todo
   let vueltas = 0;
-  while (await P('siguiente').count() && vueltas++ < 200) { await P('marcar-siguiente').click(); }
+  // Un segundo marcado en menos de 250 ms se ignora a propósito (doble clic): se marca a ritmo de persona.
+  while (await P('siguiente').count() && vueltas++ < 200) { await P('marcar-siguiente').click(); await pag.waitForTimeout(280); }
   const avance = await P('total-avance').innerText(); console.log('   avance:', avance);
   comprobar(/^(\d+) de \1 /.test(avance), 'todos los puestos marcados');
   await foto('16-preparar-llenar-completo');
@@ -258,6 +275,7 @@ try {
   fallos++; console.error('FALLO:', e.message); await pag.screenshot({ path: join(CAP, 'zz-fallo.png') }).catch(() => {});
 }
 if (errores.length) { console.error('Errores de consola:\n' + [...new Set(errores)].join('\n')); }
+if (fallosApi.length) console.log('Respuestas {ok:false} del backend (revisar si alguna no es esperada):\n  ' + [...new Set(fallosApi)].join('\n  '));
 await navegador.close(); web.close(); await srv.cerrar();
 console.log(`\n${n - fallos}/${n} comprobaciones correctas`);
 process.exit(fallos || errores.length ? 1 : 0);
