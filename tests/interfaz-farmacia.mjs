@@ -51,7 +51,8 @@ const api = async (m, ...args) => { const j = await llamarApi(m, ...args); if (!
 process.on('uncaughtException', async (e) => { console.error('FALLO al preparar los datos:', e.message); web.close(); await srv.cerrar(); process.exit(1); });
 
 // ── fechas (relativas a hoy: el recorrido vale cualquier día) ──
-const HOY = new Date().toISOString().slice(0, 10);
+// «Hoy» en hora de Madrid, como lo fecha el servidor (y como lo ve un equipo en España).
+const HOY = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Madrid' }).format(new Date());
 const mas = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 const diaSemana = (d) => { const x = new Date(d + 'T00:00:00Z').getUTCDay(); return x === 0 ? 7 : x; };   // 1 = lunes … 7 = domingo
 
