@@ -225,3 +225,17 @@ Pendiente de revisar (copiado del TS):
 - Una caja duplicada se admite con `confirmarDuplicado`; sólo queda el motivo en la auditoría.
 - La entrega está protegida dos veces con el mismo código ESTADO.
 - Sin ajuste, la validez del SPD es 14 días (configuración, no dato clínico).
+
+## Escritorio: impresión, PDF, ventana, inactividad y copias programadas (integrado)
+
+- Impresión y PDF con un WebView2 oculto (`ICoreWebView2_16::Print`, `ICoreWebView2_7::PrintToPdf`) e impresoras con `EnumPrintersW`: sin crates de PDF ni de impresión. Fuera de Windows devuelven «sólo está disponible en Windows».
+- La página oculta arranca en `about:blank`, sin scripts y con una CSP en `<meta>` dentro del documento, porque un `file://` no lleva cabeceras; su etiqueta no está en ninguna capacidad.
+- Con diálogo se usa `PrintDlgW` y luego `Print`, en vez de `ShowPrintUI`, que no avisa al terminar y no dejaría borrar el temporal.
+- Ventana creada desde Rust con `on_navigation` (sólo la interfaz), `on_new_window` denegado, permisos y descargas denegados; los enlaces de la lista blanca se abren con `open`.
+- Diálogos con `tauri-plugin-dialog` y portapapeles con `arboard`, los dos sólo desde Rust; la interfaz no recibe ningún permiso de plugin.
+- Inactividad: comando `actividad` (como mucho un envío por segundo desde `api.ts`), un hilo que relee `bloqueoMinutos` cada 30 s, y al vencer `sistema::bloquear_por_inactividad` + evento `spd:estado`.
+- Copias programadas: la primera a los 2 min y luego cada 3 h, una por día UTC.
+- El menú nativo no se porta: lo que ofrecía ya está en la interfaz. Se pierden los atajos Ctrl+L y la copia desde el menú.
+- `connect-src` pasa de `'none'` a `'self' ipc: http://ipc.localhost`, que es lo que necesita el IPC de Tauri; ningún origen remoto.
+
+Sin verificar (sólo se puede en Windows): impresión real, PDF, lista de impresoras, `PrintDlgW` y que WebView2 respete `@page`.

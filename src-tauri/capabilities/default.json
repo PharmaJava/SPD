@@ -1,7 +1,16 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Ventana principal: sólo el comando propio `invocar`. Sin fs, shell, http ni opener expuestos a la interfaz.",
-  "windows": ["principal"],
-  "permissions": ["core:app:default", "core:event:default", "core:window:default", "core:webview:default", "allow-invocar"]
+  "description": "Ventana principal: sólo los comandos propios `invocar` y `actividad`. Sin fs, shell, http, dialog ni opener expuestos a la interfaz.",
+  "windows": [
+    "principal"
+  ],
+  "permissions": [
+    "core:app:default",
+    "core:event:default",
+    "core:window:default",
+    "core:webview:default",
+    "allow-invocar",
+    "allow-actividad"
+  ]
 }
