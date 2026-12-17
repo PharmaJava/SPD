@@ -327,3 +327,12 @@ Cambios de comportamiento a revisar:
   enseña «No se ha podido componer la página…» en vez de los motivos del dominio. El efecto (no se imprime) es el mismo;
   los motivos siguen saliendo en el editor, que valida con `validarRejilla`/`validarRollo`/`validarAjustable` sobre `unknown`.
 - Al proponer el tratamiento de una caja, si no se puede leer el CN de algún tratamiento no se propone ninguno (lo elige la persona).
+
+## Servidor de desarrollo en Rust y recorridos de la interfaz
+
+- `src-tauri/dev-servidor` (crate `spd-dev-servidor`): el protocolo de `scripts/dev-servidor.mjs` (`POST /api/<metodo>` con `{"args":[…]}`, sólo 127.0.0.1, `Host`/`Origin` locales, CORS sólo para Vite, 404/400/405/413/415, `GET /salud`) sobre `invocar_en`, el MISMO despacho que el comando `invocar`. Es otro crate del workspace: nada de `spd` depende de él ni de `tiny_http`, así que no entra en el instalador. `npm run dev:servidor` lo usa; el `.mjs` queda como `dev:servidor-ts` hasta la limpieza.
+- Sin Tauri, el escritorio (impresoras, imprimir, PDF, diálogo de carpeta, portapapeles) y el actualizador responden `NO_IMPLEMENTADO`. CIMA sí (sólo sale el CN); `SPD_DEV_SIN_RED=1` la apaga.
+- Diferencia con el `.mjs`: la ruta se normaliza a mano (`.`, `..`, `%2e`, `\`), no con `new URL`; ante una ruta rara responde 404, nunca sirve otra cosa.
+- `api.ts` de la interfaz: fuera de Tauri (`isTauri()` falso) cada método va por `fetch('/api/…')`. Al pasar a Tauri se había quitado y en un navegador todo daba `SIN_CONEXION`. La actividad y el evento `spd:estado` sólo se enganchan en Tauri.
+- Recorridos con Chromium: `tests/interfaz-u1.mjs` (vite + `dev:servidor`), `tests/interfaz-u2.mjs` y `tests/interfaz-rust.mjs` (interfaz compilada + servidor de Rust, que arrancan ellos). `interfaz-rust.mjs` hace el flujo clínico entero desde una carpeta vacía y falla con cualquier `{ok:false}` no previsto o error de consola. Con `SPD_FORMAS=<fichero>` guardan la forma (claves, tipos, `null`) de cada respuesta: comparadas contra el `.mjs` (`SPD_SERVIDOR=ts`), las de los 67 métodos que se llaman son idénticas.
+- Encontrado al recorrerla (las tres en la interfaz; el backend de Rust hacía lo mismo que el TS): tras restaurar una copia la pantalla seguía con la sesión que el programa ya había cerrado; la lista de copias no se refrescaba al crear una; la ayuda de unidades de Cajas perdía un espacio. Pruebas: `src-tauri/src/pruebas_recorrido.rs`.

@@ -81,7 +81,11 @@ const errores = [];
 pag.on('pageerror', e => errores.push('pageerror: ' + e.message));
 pag.on('console', m => { if (m.type() === 'error' && !/favicon/.test(m.text())) errores.push('console: ' + m.text()); });
 const fallosApi = [];
-pag.on('response', async r => { const m = /\/api\/(\w+)$/.exec(r.url()); if (!m) return; try { const j = await r.json(); if (!j.ok) fallosApi.push(`${m[1]}: ${j.codigo ?? ''} ${j.error}`); } catch { /* sin cuerpo */ } });
+// SPD_FORMAS=<fichero>: guarda la FORMA de cada respuesta (claves, tipos, null) para comparar dos backends.
+const formas = [];
+const forma = (v) => v === null ? 'null' : Array.isArray(v) ? [...new Set(v.map(x => JSON.stringify(forma(x))))].sort().map(x => JSON.parse(x))
+  : typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, forma(v[k])])) : typeof v;
+pag.on('response', async r => { const m = /\/api\/(\w+)$/.exec(r.url()); if (!m) return; try { const j = await r.json(); if (process.env.SPD_FORMAS) formas.push({ metodo: m[1], forma: forma(j) }); if (!j.ok) fallosApi.push(`${m[1]}: ${j.codigo ?? ''} ${j.error}`); } catch { /* sin cuerpo */ } });
 const base = `http://127.0.0.1:${PUERTO_WEB}/`;
 let fallos = 0, n = 0;
 const comprobar = (cond, msg) => { n++; if (!cond) { fallos++; console.error('  ✗', msg); } else console.log('  ✓', msg); };
@@ -276,6 +280,7 @@ try {
 }
 if (errores.length) { console.error('Errores de consola:\n' + [...new Set(errores)].join('\n')); }
 if (fallosApi.length) console.log('Respuestas {ok:false} del backend (revisar si alguna no es esperada):\n  ' + [...new Set(fallosApi)].join('\n  '));
+if (process.env.SPD_FORMAS) (await import('node:fs')).writeFileSync(process.env.SPD_FORMAS, JSON.stringify(formas, null, 1));
 await navegador.close(); web.close(); await srv.cerrar();
 console.log(`\n${n - fallos}/${n} comprobaciones correctas`);
 process.exit(fallos || errores.length ? 1 : 0);
