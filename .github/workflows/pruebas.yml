@@ -42,7 +42,7 @@ jobs:
       - run: mkdir -p ../dist/interfaz && echo '<!doctype html>' > ../dist/interfaz/index.html
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
+      - run: cargo test --workspace --no-fail-fast
 
   # El mismo backend en Windows: lo único que compila y prueba de verdad DPAPI, SQLCipher con MSVC (OpenSSL
   # vendorizado, que necesita NASM) y el código de impresión con WebView2 (`cfg(windows)`).
@@ -65,4 +65,4 @@ jobs:
           New-Item -ItemType Directory -Force ..\dist\interfaz | Out-Null
           Set-Content ..\dist\interfaz\index.html '<!doctype html>'
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
+      - run: cargo test --workspace --no-fail-fast
