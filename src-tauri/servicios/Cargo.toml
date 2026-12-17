@@ -25,9 +25,19 @@ getrandom = "0.2"
 base64 = "0.22"
 hex = "0.4"
 unicode-normalization = "0.1"
+# QR y DataMatrix (port de bwip-js en `codigos.rs`): sólo las matrices; el SVG lo escribe el programa.
+qrcode = { version = "0.15", default-features = false, features = ["std"] }
+datamatrix = "0.3"
+# Red (CIMA y actualizador): cliente bloqueante (los métodos ya corren en `spawn_blocking`), TLS del sistema
+# (SChannel en Windows: respeta los certificados del equipo, como Chromium en la versión Electron) y proxy del sistema.
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "native-tls", "system-proxy"] }
+# Reglas de texto de CIMA (`\b` y `\s` de JS).
+regex = "1"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_Memory"] }
 
 [dev-dependencies]
 tempfile = "3"
+# Lector de QR independiente: las pruebas comprueban que el QR generado se vuelve a leer igual.
+rqrr = "0.11"

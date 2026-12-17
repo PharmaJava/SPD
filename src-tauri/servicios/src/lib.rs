@@ -3,7 +3,9 @@
 
 pub mod almacen;
 pub mod bd;
+pub mod cima;
 pub mod clinica;
+pub mod codigos;
 pub mod contexto;
 #[cfg(any(test, feature = "pruebas"))]
 pub mod contexto_pruebas;
@@ -17,6 +19,7 @@ pub mod llave;
 pub mod plantillas;
 pub mod preparacion;
 pub mod protector;
+pub mod red;
 pub mod sistema;
 
 #[cfg(test)]
