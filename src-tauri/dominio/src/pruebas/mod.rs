@@ -5,6 +5,7 @@ mod aptitud_spd;
 mod auditoria;
 mod caducidad_spd;
 mod calendario_pauta;
+mod casos_limite_qa;
 mod clave_recuperacion;
 mod consumo_envases;
 mod contexto_pruebas;
