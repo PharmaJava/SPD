@@ -30,9 +30,25 @@ La primera vez, SPD te guía en siete pasos: bienvenida, datos de la farmacia, d
 
 Si olvidas la contraseña: en la pantalla de entrada pulsa **«He perdido la contraseña»** y escribe la clave de recuperación.
 
-## 3. Dar de alta a un paciente
+## 3. La pantalla «Hoy»
 
-Menú **Pacientes → Nuevo paciente**. Obligatorios: nombre y primer apellido. Rellena fecha de nacimiento, DNI/NIE, tarjeta sanitaria y contacto, y revisa las alergias y datos de salud. Sin el DNI/NIE no se puede registrar la firma de los consentimientos (punto 8).
+Es lo primero que se ve al entrar. De arriba abajo:
+
+- Dos accesos directos: **Entrada de cajas** y **Preparar un blíster**.
+- Una línea con cuántos **bloqueos** (rojo) y avisos **para revisar** (ámbar) hay.
+- Las **cifras** del día (pacientes activos, preparaciones pendientes, cajas que caducan pronto…). Cada una lleva un icono y una palabra («Por hacer», «Revisar», «Ninguna»), no solo color; al pulsarla se abre su pantalla.
+- **Blísteres en curso**, en tres columnas: *por terminar de llenar*, *por validar* y *listos para entregar*. El botón de cada uno abre **ese** blíster en el paso que toca.
+- Los **avisos**, agrupados por gravedad, cada uno con el botón que lleva a resolverlo.
+
+Mientras no haya pacientes, **Hoy** enseña los **primeros pasos** (copias, medicamentos, primer paciente, cajas) con un botón para cada uno.
+
+**Atajos de teclado**: **/** o **Ctrl+K** buscan un paciente o medicamento; **Alt+1** … **Alt+7** van a cada sección del menú; **F1** enseña la lista completa (también en «Atajos de teclado», abajo a la izquierda).
+
+![Pantalla Hoy con blísteres en curso](img/hoy.png)
+
+## 4. Dar de alta a un paciente
+
+Menú **Pacientes → Nuevo paciente**. Obligatorios: nombre y primer apellido. Rellena fecha de nacimiento, DNI/NIE, tarjeta sanitaria y contacto, y revisa las alergias y datos de salud. Sin el DNI/NIE no se puede registrar la firma de los consentimientos (punto 9).
 
 En **«Origen del paciente»** elige:
 
@@ -43,7 +59,7 @@ En **«Origen del paciente»** elige:
 
 Tras crearlo verás su ficha, con avisos de lo que falta («Qué hay que hacer»): consentimientos, tratamientos…
 
-## 4. Medicamentos y pauta
+## 5. Medicamentos y pauta
 
 - En **Medicamentos** puedes buscar un medicamento en la **AEMPS (CIMA)** por su código nacional. A CIMA solo viaja el código nacional o el nombre del medicamento, **nunca datos de pacientes**. Lo que viene de CIMA se muestra con su fuente y **tú lo confirmas o lo corriges**. El aspecto del comprimido figura «por completar» hasta que un farmacéutico lo confirma.
 - En la ficha del paciente, pestaña **Tratamiento → Nuevo tratamiento**: indica el principio activo y la dosis, y después la **pauta**: qué días (todos, algunos, cada N días, ciclos, «solo si precisa») y cuántas unidades en cada momento del día. La tabla «Así quedaría la próxima semana» te permite comprobarlo antes de guardar.
@@ -52,7 +68,7 @@ Tras crearlo verás su ficha, con avisos de lo que falta («Qué hay que hacer»
 
 ![Editor de la pauta](img/pauta.png)
 
-## 5. Registrar las cajas
+## 6. Registrar las cajas
 
 Cada caja que entra se registra en **Cajas** (o desde la ficha del paciente → *Entrada de cajas*):
 
@@ -65,19 +81,22 @@ Ante la duda (código ambiguo, lote ilegible) el programa **bloquea y pregunta**
 
 ![Entrada de cajas](img/cajas.png)
 
-## 6. Preparar y validar el SPD
+## 7. Preparar y validar el SPD
 
-Menú **Preparar** (o «Preparar blíster» en la ficha). Tres pasos:
+Menú **Preparar** (o «Preparar blíster» en la ficha). Arriba se ven los cuatro pasos y en cuál estás:
 
-1. **Revisar**: el programa comprueba consentimientos, cajas y caducidades. Si falta algo, lo indica y no deja continuar.
+1. **Revisar**: el programa comprueba consentimientos, cajas y caducidades. Arriba resume en una línea si **se puede preparar** (verde o ámbar) o **todavía no** (rojo, con cuántas cosas faltan); debajo está cada problema con su botón para resolverlo. Si falta algo, no deja continuar.
 2. **Llenar**: sigue el orden de llenado e identifica cada caja leyendo su código con el lector. Una caja de otro paciente o caducada se rechaza.
 3. **Validar**: la validación la hace **un farmacéutico (o el titular) con su propio usuario**, comparando el blíster con el mapa. Un técnico o administrativo puede preparar pero **no validar**.
+4. **Etiqueta y entrega**: se enciende al validar. Desde ahí se imprime la etiqueta y la hoja del paciente y se registra quién lo recoge (punto 8).
+
+Los iconos **?** junto a algunas palabras (validez, caducidad del SPD, condiciones de la sala…) explican en una frase qué significan.
 
 La **caducidad del SPD es de 14 días** desde su preparación (ajustable hasta 30 solo si la farmacia lo activa en Ajustes y justifica cada uso). El programa guarda qué lote fue a qué blíster.
 
 ![Paso de validación del blíster](img/validar.png)
 
-## 7. Etiquetas e impresión
+## 8. Etiquetas e impresión
 
 Una vez validado el blíster aparecen **Etiqueta** y **Hoja del paciente** (plan de administración en A4):
 
@@ -92,7 +111,7 @@ Una vez validado el blíster aparecen **Etiqueta** y **Hoja del paciente** (plan
 
 ![Etiqueta del blíster y botones de impresión](img/etiqueta.png)
 
-## 8. Documentos y consentimientos
+## 9. Documentos y consentimientos
 
 En la ficha del paciente, pestaña **Documentos**, aparecen los documentos del servicio. Pulsa **«Preparar para firmar»**, imprímelo, que lo firme el paciente (o su representante) y pulsa **«Marcar como firmado»**.
 
@@ -122,7 +141,7 @@ Solo pueden hacerlo el titular y los farmacéuticos. En cada paciente el documen
 - En la pantalla **Hoy**, cada aviso que no afecta a la seguridad tiene **«Marcar como visto»** (queda atenuado) y **«Quitar»** (se oculta). **«Quitar todos los vistos»** oculta los ya vistos y **«Mostrar de nuevo»** los recupera. Lo mismo vale para el distintivo «Copia de seguridad atrasada». En este equipo solo se recuerda el *tipo* de aviso general que quitaste, nunca nombres de pacientes.
 - Los avisos de **seguridad** (consentimiento exigido que falta, caja caducada, alerta de calidad, alergia sin confirmar) y el de **copias sin carpeta** **no se pueden ocultar**.
 
-## 9. Copias de seguridad y restauración
+## 10. Copias de seguridad y restauración
 
 Los datos están **solo en este ordenador**. Una avería o un robo sin copia significa perderlo todo.
 
@@ -134,13 +153,13 @@ Los datos están **solo en este ordenador**. Una avería o un robo sin copia sig
 
 ![Copias de seguridad](img/ajustes-copias.png)
 
-## 10. Actualizaciones
+## 11. Actualizaciones
 
 **Ajustes → Actualizaciones**. El programa comprueba si hay una versión nueva en la página de versiones de GitHub (no envía ningún dato de la farmacia ni de pacientes). **Siempre pregunta antes**: nunca descarga ni instala nada sin que lo aceptes, y nunca se reinicia solo. Antes de instalar hace una **copia de seguridad** y comprueba el instalador. Puedes desactivar la búsqueda al abrir el programa y pulsar **Buscar actualizaciones** cuando te venga bien (no a mitad de una preparación).
 
 ![Actualizaciones](img/ajustes-actualizaciones.png)
 
-## 11. Si algo falla
+## 12. Si algo falla
 
 - **Olvidé la contraseña** → «He perdido la contraseña» + clave de recuperación (punto 2).
 - **El lector no escribe el código** → haz clic en el campo «Pasa el lector…» y prueba en *Ajustes → Lector de códigos*. Como alternativa escribe el código nacional, lote y caducidad a mano.
@@ -152,7 +171,7 @@ Los datos están **solo en este ordenador**. Una avería o un robo sin copia sig
 
 El historial de todo lo que se hace queda en **Auditoría**. Para dudas o errores escribe a través de **conveniodefarmacia.com**, indicando la versión (Ajustes → Acerca de) y **sin enviar nunca datos de pacientes**.
 
-## 12. Acerca de y donación voluntaria
+## 13. Acerca de y donación voluntaria
 
 SPD lo desarrolla **PharmaJava**, farmacéutico y programador. Es un programa **gratuito (freeware)**: la licencia permite usarlo y copiarlo sin cobrar, pero no venderlo ni modificarlo. Más herramientas para farmacia en **https://conveniodefarmacia.com**.
 

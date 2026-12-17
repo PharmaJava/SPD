@@ -102,7 +102,7 @@
       {#if cuantos('bloqueo')}<span class="etiqueta bloqueo"><Icono n="bloqueo" tam={14} /> {cuantos('bloqueo')} {cuantos('bloqueo') === 1 ? 'bloqueo' : 'bloqueos'}</span>{/if}
       {#if cuantos('atencion')}<span class="etiqueta atencion"><Icono n="alerta" tam={14} /> {cuantos('atencion')} para revisar</span>{/if}
       {#if cuantos('info')}<span class="etiqueta info"><Icono n="info" tam={14} /> {cuantos('info')} {cuantos('info') === 1 ? 'aviso' : 'avisos'}</span>{/if}
-      <span class="suave pequeno">{cuantos('bloqueo') ? 'Empieza por lo marcado en rojo: impide preparar o validar.' : 'Nada bloquea el trabajo de hoy.'}</span>
+      <span class="suave pequeno">{cuantos('bloqueo') ? 'Empieza por lo marcado en rojo: impide preparar o validar.' : 'Ningún aviso en rojo.'}</span>
     </div>
   {/if}
 

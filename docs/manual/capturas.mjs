@@ -237,6 +237,11 @@ try {
   await pag.evaluate(() => document.querySelector('.contenido')?.scrollBy(0, -16));
   await foto('etiqueta');
 
+  // ───────── Hoy, con el blíster validado en «Listos para entregar» ─────────
+  paso = 'hoy';
+  await ir('/hoy'); await pag.waitForSelector('[data-prueba="tablero-hoy"]');
+  await foto('hoy');
+
   // ───────── Ajustes ─────────
   paso = 'ajustes';
   await ir('/ajustes/copias'); await pag.waitForSelector('text=Copias al día'); await pag.waitForSelector('table:has-text("Restaurar")');
