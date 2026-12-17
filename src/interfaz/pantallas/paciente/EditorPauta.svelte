@@ -1,8 +1,8 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { spd } from '../../api.ts';
-  import type { TratamientoDto, MomentoTomaDto, PautaDto } from '../../../servicios/api.ts';
-  import { tomasDelPeriodo, avisosPauta, MAX_UNIDADES_POR_TOMA } from '../../../dominio/calendario-pauta.ts';
+  import type { TratamientoDto, MomentoTomaDto, PautaDto, TomaDia } from '../../../servicios/api.ts';
+  import { constantes, pedidor, vigente, type Pedido } from '../../lib/dominio.ts';
   import Dialogo from '../../componentes/Dialogo.svelte';
   import Campo from '../../componentes/Campo.svelte';
   import Aviso from '../../componentes/Aviso.svelte';
@@ -60,18 +60,31 @@
     if (p.patron !== 'si_precisa' && !p.dosis.length) return 'Indica la dosis en al menos un momento del día.';
     return null;
   }
+  const { maxUnidadesPorToma } = constantes();
   const borrador = $derived(pauta());
-  const avisos = $derived.by(() => { try { return avisosPauta(borrador as never, tratamiento?.principioActivo); } catch { return []; } });
+  // Avisos de la pauta y vista previa de la semana: los calcula el programa con la pauta que hay en pantalla. Mientras
+  // no llegan los de ESTA pauta (o si no se pueden pedir) no se deja guardar: guardar sin haber visto los avisos no.
+  let pedidoAvisos = $state<Pedido<string[]> | null>(null);
+  const pedirAvisos = pedidor((p: PautaDto, pa: string | null) => spd.avisosPauta(p, pa ?? undefined), (x) => (pedidoAvisos = x));
+  const entradasAvisos = $derived([borrador, tratamiento?.principioActivo ?? null] as [PautaDto, string | null]);
+  $effect(() => { pedirAvisos(entradasAvisos); });
+  const avisosR = $derived(vigente(pedidoAvisos, entradasAvisos));
+  const avisos = $derived(avisosR?.ok ? avisosR.datos : []);
   // Vista previa de 7 días: desde el primer día en que toca (si arranca antes de hoy, desde hoy).
   const inicioVista = $derived(vigenteDesde > hoyIso() ? vigenteDesde : hoyIso());
-  const vista = $derived.by(() => {
-    if (problemas(borrador) || borrador.patron === 'si_precisa') return null;
-    try {
-      const tomas = tomasDelPeriodo(borrador as never, inicioVista, sumarDias(inicioVista, 6));
-      const dias = Array.from({ length: 7 }, (_, i) => sumarDias(inicioVista, i));
-      return { dias, tomas };
-    } catch { return null; }
-  });
+  const pideVista = $derived(!problemas(borrador) && borrador.patron !== 'si_precisa');
+  let pedidoTomas = $state<Pedido<TomaDia[]> | null>(null);
+  const pedirTomas = pedidor((p: PautaDto, desde: string, hasta: string) => spd.tomasDelPeriodo(p, desde, hasta), (x) => (pedidoTomas = x));
+  const entradasTomas = $derived(pideVista ? [borrador, inicioVista, sumarDias(inicioVista, 6)] as [PautaDto, string, string] : null);
+  $effect(() => { if (entradasTomas) pedirTomas(entradasTomas); });
+  const tomasR = $derived(vigente(pedidoTomas, entradasTomas));
+  // Si la regla rechaza la pauta (DOMINIO) no hay vista previa, como antes; el servicio la rechazará al guardar con el
+  // mismo motivo. Cualquier otro fallo se dice y bloquea.
+  const vista = $derived(tomasR?.ok ? { dias: Array.from({ length: 7 }, (_, i) => sumarDias(inicioVista, i)), tomas: tomasR.datos } : null);
+  const errorRegla = $derived(
+    avisosR && !avisosR.ok ? `No se han podido comprobar los avisos de la pauta: ${avisosR.error}`
+    : tomasR && !tomasR.ok && tomasR.codigo !== 'DOMINIO' ? `No se ha podido preparar la vista previa: ${tomasR.error}` : null);
+  const calculando = $derived(!avisosR || (!!entradasTomas && !tomasR));
   function diaCorto(iso: string) { const d = new Date(iso + 'T00:00:00Z').getUTCDay(); return DIAS_SEMANA[(d + 6) % 7]!; }
 
   async function guardar() {
@@ -79,6 +92,7 @@
     if (!tratamiento) return;
     const p = pauta(); const prob = problemas(p);
     if (prob) { error = prob; return; }
+    if (calculando || errorRegla) { error = errorRegla ?? 'Espera a que se comprueben los avisos de la pauta.'; return; }
     ocupado = true;
     const r = await spd.guardarPauta(tratamiento.id, p);
     ocupado = false;
@@ -122,12 +136,13 @@
                   </select></div>
               {/each}
             </div>
-            <span class="ayuda">Como máximo {MAX_UNIDADES_POR_TOMA} unidades en cada toma.</span></div>
+            <span class="ayuda">Como máximo {maxUnidadesPorToma} unidades en cada toma.</span></div>
         {:else}<Aviso tipo="info">Esta medicación no se prepara en el blíster: queda anotada en el tratamiento y en la hoja del paciente.</Aviso>{/if}
       </div>
     </div>
 
     {#if avisos.length}{#each avisos as a}<Aviso tipo="atencion">{a}</Aviso>{/each}{/if}
+    {#if errorRegla}<Aviso tipo="bloqueo" titulo="No se puede guardar todavía">{errorRegla}</Aviso>{/if}
 
     {#if vista}
       <div class="seccion"><h3>Así quedaría la próxima semana</h3>
@@ -164,6 +179,6 @@
   {/if}
   {#snippet pie()}
     <button class="btn" onclick={oncancelar}>Cancelar</button>
-    <button class="btn principal" onclick={guardar} disabled={ocupado}>Guardar pauta</button>
+    <button class="btn principal" onclick={guardar} disabled={ocupado || calculando || !!errorRegla}>{calculando ? 'Comprobando…' : 'Guardar pauta'}</button>
   {/snippet}
 </Dialogo>

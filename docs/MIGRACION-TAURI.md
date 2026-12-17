@@ -239,3 +239,30 @@ Pendiente de revisar (copiado del TS):
 - `connect-src` pasa de `'none'` a `'self' ipc: http://ipc.localhost`, que es lo que necesita el IPC de Tauri; ningún origen remoto.
 
 Sin verificar (sólo se puede en Windows): impresión real, PDF, lista de impresoras, `PrintDlgW` y que WebView2 respete `@page`.
+
+## Interfaz conectada al dominio de Rust
+
+La interfaz (`src/interfaz`) ya no importa código de `src/dominio`: las reglas que aplicaba en pantalla las pide al
+programa con el grupo «dominio» del contrato (`ApiDominio` en `api.ts`, `src-tauri/src/metodos/dominio.rs`), que en
+Tauri las sirve `spd_dominio`. En Electron y en el servidor de desarrollo las sirve `src/servicios/dominio-api.ts`
+envolviendo `src/dominio`, sin lógica propia, hasta la limpieza final de Electron.
+
+| Decisión | Motivo |
+|---|---|
+| 19 métodos puros (no tocan la base ni piden sesión): `constantesDominio`, `parsearGS1`, `normalizarCN`, `tomasDelPeriodo`, `avisosPauta`, `normalizarConfigImpresion`, `tamanoDeEtiqueta`, `componerImpresion`, `hojaDePrueba`, `bloqueosParaMostrar`, `ordenLlenado`, `sugerirCentros`, `buscarCentroIgual`, `resumenDescripcion`, `validarRejilla`, `validarPosicionLibre`, `validarRollo`, `validarAjustable`, `libresDesde` | Son exactamente las reglas que importaba la interfaz; cada uno llama a una función del dominio y nada más |
+| Un error de la regla (`Err(String)`) → `{ok:false, codigo:'DOMINIO'}` con el mismo texto; un argumento mal formado → ARGUMENTOS | La interfaz distingue «la regla rechaza» (p. ej. no hay vista previa de una pauta inválida, como antes) de «no se ha podido preguntar» (se dice y se bloquea) |
+| Constantes (topes, listas de opciones, nombres de tipos de centro y de modos, plantillas de hoja, escala) en `constantesDominio`, pedidas una vez al arrancar; sin ellas `App.svelte` no enseña ninguna pantalla de trabajo | Una sola fuente; `textos-centro.ts` del WIP era una segunda copia de `ETIQUETA_TIPO_CENTRO` y se ha quitado |
+| `src/interfaz/lib/dominio.ts`: `pedidor` (sólo la última respuesta cuenta) y `vigente` (una respuesta sólo vale para las entradas con que se pidió, comparadas por su JSON) | Mientras se teclea, una respuesta lenta o de otras entradas nunca se toma por buena |
+| Mientras no llega la respuesta de lo que hay en pantalla, la acción que depende de ella queda bloqueada: imprimir/guardar PDF de la etiqueta, guardar la pauta, seguir a llenar, validar, marcar alvéolos y dar el blíster por preparado, guardar la caja | Antes era síncrono; ahora hay un momento sin respuesta y en ese momento no se puede dar nada por bueno |
+| En la impresión de la etiqueta se sigue enseñando la composición anterior mientras llega la nueva, pero **nunca imprimible** | Si la vista desapareciera en cada tecla, el campo que se está escribiendo (dentro de la vista) perdería el foco |
+| FormPaciente vuelve a preguntar `buscarCentroIgual` al guardar | Lo que se ve en pantalla puede ser de hace un momento; al guardar decide lo escrito en ese momento |
+| PasoValidar no deja validar hasta tener los bloqueos de esa evaluación tal como se enseñan | Antes el botón no dependía de ellos (el servicio vuelve a comprobar); ahora además nadie valida sin haberlos visto |
+| `avisos.ts` vive sólo en `src/interfaz/lib/reglas-avisos.ts`; se quita `src/dominio/avisos.ts` | El WIP lo había copiado y quedaban dos copias idénticas |
+| `tests/interfaz-sin-dominio.test.ts` falla si un fichero de `src/interfaz` importa de `src/dominio` algo que no sea `import type` | La regla 5 queda vigilada (comprobado añadiendo un import) |
+| Pruebas en `metodos/dominio.rs` (cada método contra la función del dominio y el fallo DOMINIO con su texto) y `tests/dominio-api.test.ts` (lo mismo para Electron) | Si el grupo deja de ser una envoltura, falla |
+
+Cambios de comportamiento a revisar:
+- Una configuración de impresión con un campo vacío (`null`) ya no llega a la regla de composición: da ARGUMENTOS y se
+  enseña «No se ha podido componer la página…» en vez de los motivos del dominio. El efecto (no se imprime) es el mismo;
+  los motivos siguen saliendo en el editor, que valida con `validarRejilla`/`validarRollo`/`validarAjustable` sobre `unknown`.
+- Al proponer el tratamiento de una caja, si no se puede leer el CN de algún tratamiento no se propone ninguno (lo elige la persona).

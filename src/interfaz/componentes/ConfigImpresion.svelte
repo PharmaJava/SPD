@@ -3,25 +3,51 @@
    * Editor del modo de impresión de la etiqueta (rollo, hoja de etiquetas, ajustable).
    * `rapido`: sólo lo que se toca al imprimir (modo, posición libre, escala y desplazamiento).
    * Completo (Ajustes → Impresoras): además el tamaño del rollo y las medidas de la hoja de etiquetas.
-   * Las comprobaciones de verdad las hace el dominio (etiquetas-hoja.ts); aquí sólo se enseñan sus motivos.
+   * Las comprobaciones las hace el programa (dominio de etiquetas-hoja); aquí sólo se enseñan sus motivos.
    */
   import Campo from './Campo.svelte';
-  import {
-    MODOS_IMPRESION, NOMBRE_MODO, PLANTILLAS_HOJA, validarRejilla, validarRollo, validarAjustable, validarPosicionLibre, libresDesde, ESCALA_MIN_PCT, ESCALA_MAX_PCT,
-  } from '../../dominio/etiquetas-hoja.ts';
-  import type { ConfigImpresion, ModoImpresion } from '../../dominio/etiquetas-hoja.ts';
+  import { spd } from '../api.ts';
+  import type { ConfigImpresion, ModoImpresion } from '../../servicios/api.ts';
+  import { constantes, pedidor, vigente, type Pedido } from '../lib/dominio.ts';
 
   let { config = $bindable(), rapido = false, alcambiar }: { config: ConfigImpresion; rapido?: boolean; alcambiar?: () => void } = $props();
 
-  const num = (v: unknown): number => (typeof v === 'number' ? v : Number(v));
+  const { modosImpresion, nombreModo, plantillasHoja, escalaMinPct, escalaMaxPct } = constantes();
   const rejilla = $derived(config.hoja);
-  const erroresHoja = $derived([...validarRejilla(rejilla), ...(validarRejilla(rejilla).length ? [] : validarPosicionLibre(rejilla.primeraLibre, rejilla))]);
-  const erroresRollo = $derived(validarRollo(config.rollo));
-  const erroresAjuste = $derived(validarAjustable(config.ajustable));
-  const idPlantilla = $derived(PLANTILLAS_HOJA.find((p) => (['columnas', 'filas', 'anchoMm', 'altoMm', 'margenSupMm', 'margenIzqMm', 'separacionHMm', 'separacionVMm'] as const).every((k) => p.rejilla[k] === rejilla[k]))?.id ?? 'personalizada');
+
+  // Los motivos los da el programa. Mientras no llegan (o si no se pueden pedir) se dice, y no se da nada por bueno.
+  interface Revision { erroresHoja: string[]; erroresRollo: string[]; erroresAjuste: string[]; libres: number | null }
+  async function revisar(c: ConfigImpresion): Promise<{ ok: true; datos: Revision } | { ok: false; error: string }> {
+    const [rj, ro, aj] = await Promise.all([spd.validarRejilla(c.hoja), spd.validarRollo(c.rollo), spd.validarAjustable(c.ajustable)]);
+    if (!rj.ok) return rj; if (!ro.ok) return ro; if (!aj.ok) return aj;
+    let erroresHoja = rj.datos;
+    if (!erroresHoja.length) {
+      const pl = await spd.validarPosicionLibre(c.hoja.primeraLibre, c.hoja);
+      if (!pl.ok) return pl;
+      erroresHoja = pl.datos;
+    }
+    let libres: number | null = null;
+    if (!erroresHoja.length) {
+      const l = await spd.libresDesde(c.hoja, c.hoja.primeraLibre);
+      if (!l.ok) return l;
+      libres = l.datos;
+    }
+    return { ok: true, datos: { erroresHoja, erroresRollo: ro.datos, erroresAjuste: aj.datos, libres } };
+  }
+  // Mientras se teclea se sigue enseñando la última revisión que llegó (son sólo motivos en pantalla: lo que se puede
+  // imprimir lo decide la composición de la página, que nunca usa una respuesta vieja).
+  let pedidoRevision = $state<Pedido<Revision> | null>(null); let ultima = $state<Revision | null>(null);
+  const pedirRevision = pedidor((c: ConfigImpresion) => revisar(c), (p) => { pedidoRevision = p; if (p.r.ok) ultima = p.r.datos; });
+  $effect(() => { pedirRevision([config]); });
+  const revision = $derived(vigente(pedidoRevision, [config]));
+  const mostrada = $derived(revision ? (revision.ok ? revision.datos : null) : ultima);
+  const erroresHoja = $derived(mostrada?.erroresHoja ?? []);
+  const erroresRollo = $derived(mostrada?.erroresRollo ?? []);
+  const erroresAjuste = $derived(mostrada?.erroresAjuste ?? []);
+  const idPlantilla = $derived(plantillasHoja.find((p) => (['columnas', 'filas', 'anchoMm', 'altoMm', 'margenSupMm', 'margenIzqMm', 'separacionHMm', 'separacionVMm'] as const).every((k) => p.rejilla[k] === rejilla[k]))?.id ?? 'personalizada');
 
   function elegirPlantilla(id: string | number | null | undefined) {
-    const p = PLANTILLAS_HOJA.find((x) => x.id === id);
+    const p = plantillasHoja.find((x) => x.id === id);
     if (!p) return;
     config.hoja = { ...p.rejilla, primeraLibre: { fila: 1, columna: 1 } };
     alcambiar?.();
@@ -29,7 +55,9 @@
 </script>
 
 <div class="apilado" data-prueba="config-impresion">
-  <Campo etiqueta="Cómo se imprime la etiqueta" tipo="seleccion" bind:valor={config.modo} opciones={MODOS_IMPRESION.map((m: ModoImpresion) => ({ valor: m, texto: NOMBRE_MODO[m] }))} id={rapido ? 'modo-rapido' : 'modo-ajustes'} />
+  {#if revision && !revision.ok}<div class="error-texto" role="alert">No se han podido comprobar las medidas: {revision.error}</div>
+  {:else if !mostrada}<div class="cargando-linea" data-prueba="config-comprobando">Comprobando las medidas…</div>{/if}
+  <Campo etiqueta="Cómo se imprime la etiqueta" tipo="seleccion" bind:valor={config.modo} opciones={modosImpresion.map((m: ModoImpresion) => ({ valor: m, texto: nombreModo[m] }))} id={rapido ? 'modo-rapido' : 'modo-ajustes'} />
   {#if config.modo === 'rollo'}
     {#if !rapido}
       <div class="fila">
@@ -43,7 +71,7 @@
     <div class="campo">
       <label for={rapido ? 'plantilla-hoja-rapida' : 'plantilla-hoja'}>Hoja de etiquetas</label>
       <select id={rapido ? 'plantilla-hoja-rapida' : 'plantilla-hoja'} value={idPlantilla} onchange={(e) => elegirPlantilla(e.currentTarget.value)}>
-        {#each PLANTILLAS_HOJA as p (p.id)}<option value={p.id}>{p.nombre}</option>{/each}
+        {#each plantillasHoja as p (p.id)}<option value={p.id}>{p.nombre}</option>{/each}
         <option value="personalizada">Personalizada (medidas editadas)</option>
       </select>
       <div class="ayuda">Valores de partida: comprueba las medidas con la caja de tus etiquetas{rapido ? ' y edítalas en Ajustes → Impresoras' : ' y edítalas aquí'} si hace falta.</div>
@@ -66,15 +94,15 @@
       <Campo etiqueta="Primera libre: fila" tipo="numero" bind:valor={config.hoja.primeraLibre.fila} min={1} max={rejilla.filas} pequeno id={rapido ? 'libre-fila-rapida' : 'libre-fila'} />
       <Campo etiqueta="Primera libre: columna" tipo="numero" bind:valor={config.hoja.primeraLibre.columna} min={1} max={rejilla.columnas} pequeno id={rapido ? 'libre-col-rapida' : 'libre-col'} />
     </div>
-    {#if !erroresHoja.length}<p class="suave sin-margen">En la primera hoja quedan {libresDesde(rejilla, rejilla.primeraLibre)} etiquetas libres, empezando en la fila {rejilla.primeraLibre.fila}, columna {rejilla.primeraLibre.columna}.</p>{/if}
+    {#if mostrada && mostrada.libres !== null}<p class="suave sin-margen">En la primera hoja quedan {mostrada.libres} etiquetas libres, empezando en la fila {rejilla.primeraLibre.fila}, columna {rejilla.primeraLibre.columna}.</p>{/if}
     {#each erroresHoja as e (e)}<div class="error-texto">{e}</div>{/each}
   {:else}
     <div class="fila" style="flex-wrap:wrap">
-      <Campo etiqueta="Escala (%)" tipo="numero" bind:valor={config.ajustable.escalaPct} min={ESCALA_MIN_PCT} max={ESCALA_MAX_PCT} step="1" pequeno id={rapido ? 'escala-rapida' : 'escala'} />
+      <Campo etiqueta="Escala (%)" tipo="numero" bind:valor={config.ajustable.escalaPct} min={escalaMinPct} max={escalaMaxPct} step="1" pequeno id={rapido ? 'escala-rapida' : 'escala'} />
       <Campo etiqueta="Desplazamiento X (mm)" tipo="numero" bind:valor={config.ajustable.dxMm} step="0.5" pequeno id={rapido ? 'dx-rapido' : 'dx'} />
       <Campo etiqueta="Desplazamiento Y (mm)" tipo="numero" bind:valor={config.ajustable.dyMm} step="0.5" pequeno id={rapido ? 'dy-rapido' : 'dy'} />
     </div>
-    <p class="suave sin-margen">La etiqueta se coloca en la esquina superior izquierda del folio A4, se escala entre {ESCALA_MIN_PCT} y {ESCALA_MAX_PCT} % y se desplaza X mm a la derecha e Y mm hacia abajo. Imprime la hoja de prueba para calibrar.</p>
+    <p class="suave sin-margen">La etiqueta se coloca en la esquina superior izquierda del folio A4, se escala entre {escalaMinPct} y {escalaMaxPct} % y se desplaza X mm a la derecha e Y mm hacia abajo. Imprime la hoja de prueba para calibrar.</p>
     {#each erroresAjuste as e (e)}<div class="error-texto">{e}</div>{/each}
   {/if}
   {#if config.modo !== 'rollo'}<p class="suave sin-margen"><strong>Al imprimir elige «Escala 100 %» o «Tamaño real» (nunca «Ajustar a la página»)</strong> y papel A4: si no, las etiquetas se desplazan.</p>{/if}

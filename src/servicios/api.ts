@@ -19,10 +19,20 @@ import type { PropuestaDescripcion } from '../dominio/descripcion-fisica.ts';
 import type { Clasificacion } from '../dominio/aptitud-spd.ts';
 import type { TrazabilidadAlerta } from '../dominio/alertas-calidad.ts';
 import type { VersionPublicada } from '../dominio/actualizaciones.ts';
-import type { ConfigImpresion } from '../dominio/etiquetas-hoja.ts';
+import type { ConfigImpresion, ModoImpresion, HtmlComponer, PlantillaHoja, RejillaHoja, PosicionLibre } from '../dominio/etiquetas-hoja.ts';
 import type { TipoCentro, OrigenPaciente, ResumenOrigen } from '../dominio/origen-paciente.ts';
+import type { LecturaGS1 } from '../dominio/gs1.ts';
+import type { TomaDia } from '../dominio/tipos.ts';
+import type { Bloqueo } from '../dominio/preparacion.ts';
+import type { MapaBlister, CeldaBlister } from '../dominio/disposicion-blister.ts';
 
 export type { TipoCentro, OrigenPaciente, ResumenOrigen };
+// Tipos del dominio que viajan por el contrato: la interfaz los toma de aquí, nunca de src/dominio.
+export type {
+  ResultadoPreparacion, Aviso, PropuestaDescripcion, Clasificacion, TrazabilidadAlerta, VersionPublicada,
+  ConfigImpresion, ModoImpresion, HtmlComponer, PlantillaHoja, RejillaHoja, PosicionLibre, LecturaGS1, TomaDia, Bloqueo,
+  MapaBlister, CeldaBlister,
+};
 
 export type Resultado<T> = { ok: true; datos: T } | { ok: false; error: string; codigo?: string };
 
@@ -454,7 +464,61 @@ export interface ApiExterna {
   listarVersiones(): Promise<Resultado<VersionPublicada[]>>;
 }
 
-export type ApiSpd = ApiSistema & ApiClinica & ApiExterna;
+// ───────────────────── Dominio (reglas puras que la interfaz necesita en pantalla) ─────────────────────
+
+/** Constantes de regla que la interfaz enseña (topes, listas de opciones). Se piden una vez al arrancar. */
+export interface ConstantesDominio {
+  maxUnidadesPorToma: number;
+  maxUnidadesEnvase: number;
+  diasAvisoCaducidadPorDefecto: number;
+  copiasMax: number;
+  tamEtiquetaPorDefecto: { anchoMm: number; altoMm: number };
+  gestionablesSinFirma: string[];
+  tiposCentro: TipoCentro[];
+  /** Nombre de cada tipo de centro tal como se enseña. */
+  etiquetaTipoCentro: Record<TipoCentro, string>;
+  /** Separador de grupos GS1 (carácter 29). */
+  separadorGs: string;
+  modosImpresion: ModoImpresion[];
+  nombreModo: Record<ModoImpresion, string>;
+  /** Hojas de etiquetas habituales (valores de partida editables). */
+  plantillasHoja: PlantillaHoja[];
+  escalaMinPct: number;
+  escalaMaxPct: number;
+}
+
+/**
+ * Las reglas del dominio que la interfaz aplica mientras se teclea o se compone algo en pantalla. Viven UNA sola vez
+ * (en el programa); aquí sólo se piden. No tocan la base ni exigen sesión. Si la regla falla (`ok: false`), la
+ * interfaz lo enseña y bloquea: nunca usa un valor por defecto.
+ */
+export interface ApiDominio {
+  constantesDominio(): Promise<Resultado<ConstantesDominio>>;
+  /** Lee un DataMatrix GS1. La fecha de hoy la pone el programa. */
+  parsearGS1(entrada: string, opciones?: { separadores?: string[] }): Promise<Resultado<LecturaGS1>>;
+  /** Código nacional de 6 dígitos (sin dígito de control) o null si no lo parece. */
+  normalizarCN(entrada: string): Promise<Resultado<string | null>>;
+  tomasDelPeriodo(pauta: PautaDto, desde: string, hasta: string): Promise<Resultado<TomaDia[]>>;
+  avisosPauta(pauta: PautaDto, principioActivo?: string): Promise<Resultado<string[]>>;
+  normalizarConfigImpresion(raw: unknown): Promise<Resultado<ConfigImpresion>>;
+  tamanoDeEtiqueta(config: ConfigImpresion, modo?: ModoImpresion): Promise<Resultado<{ anchoMm: number; altoMm: number }>>;
+  componerImpresion(htmlEtiqueta: string, config: ConfigImpresion, modo?: ModoImpresion, copias?: number): Promise<Resultado<HtmlComponer>>;
+  hojaDePrueba(config: ConfigImpresion, modo?: ModoImpresion): Promise<Resultado<HtmlComponer>>;
+  bloqueosParaMostrar(bloqueos: Bloqueo[], unidades?: { unidadesEsperadas: number; unidadesAsignadas: number; faltantes: { faltan: number }[] }): Promise<Resultado<Bloqueo[]>>;
+  ordenLlenado(mapa: MapaBlister, posicionInicial: 'izquierda' | 'derecha'): Promise<Resultado<CeldaBlister[]>>;
+  sugerirCentros(centros: CentroDto[], escrito: string): Promise<Resultado<CentroDto[]>>;
+  buscarCentroIgual(centros: CentroDto[], nombre: string, excluirId?: number): Promise<Resultado<CentroDto | null>>;
+  resumenDescripcion(p: PropuestaDescripcion): Promise<Resultado<string>>;
+  /** Motivos por los que no vale (lista vacía = vale). Reciben lo que haya en pantalla, aunque no sea un número. */
+  validarRejilla(r: unknown): Promise<Resultado<string[]>>;
+  validarPosicionLibre(p: unknown, rejilla: { filas: number; columnas: number }): Promise<Resultado<string[]>>;
+  validarRollo(r: unknown): Promise<Resultado<string[]>>;
+  validarAjustable(a: unknown): Promise<Resultado<string[]>>;
+  /** Etiquetas libres en la primera hoja desde `primera` (incluida). */
+  libresDesde(rejilla: RejillaHoja, primera: PosicionLibre): Promise<Resultado<number>>;
+}
+
+export type ApiSpd = ApiSistema & ApiClinica & ApiExterna & ApiDominio;
 /** Nombre de cada método del contrato (para registrar IPC/HTTP sin repetirlos a mano). */
 export type NombreMetodo = keyof ApiSpd;
 

@@ -363,7 +363,7 @@ test('interfaz: sin exigencia lo pendiente sale como información y no en rojo; 
   const docs = quitar(readFileSync('src/interfaz/pantallas/FichaDocumentos.svelte', 'utf8'));
   assert.match(docs, /estado && !estado\.exigido[\s\S]*?docs-no-exigidos/);
   assert.match(docs, /Gestionado por el centro, sin firma individual/);
-  assert.match(docs, /\{#if puedeGestionar && GESTIONABLES_SIN_FIRMA\.includes\(f\.p\.codigo\)/);
+  assert.match(docs, /\{#if puedeGestionar && constantes\(\)\.gestionablesSinFirma\.includes\(f\.p\.codigo\)/);
   const pac = quitar(readFileSync('src/interfaz/pantallas/Pacientes.svelte', 'utf8'));
   assert.match(pac, /\{#if centroElegido && puedeGestionar\}[\s\S]*?<AceptarTodoCentro/);
   const todo = quitar(readFileSync('src/interfaz/pantallas/paciente/AceptarTodoCentro.svelte', 'utf8'));

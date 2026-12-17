@@ -1,4 +1,6 @@
 /**
+ * (Presentación: vive en la interfaz, no en el programa. Ver docs/MIGRACION-TAURI.md, «Interfaz conectada al dominio de Rust».)
+ *
  * Avisos que la persona puede marcar como vistos o quitar de la pantalla «Hoy» (y del distintivo de copia atrasada).
  *
  * FUNCIONES PURAS. Dos reglas que no se tocan:

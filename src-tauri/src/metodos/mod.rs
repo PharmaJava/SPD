@@ -1,6 +1,6 @@
 //! Despachador del contrato por grupos (los de `src/servicios/metodos.ts`, con «clínica» partida en dos).
 //!
-//! Cada grupo vive en su fichero y sólo se toca ése: `sistema.rs`, `clinica.rs`, `preparacion.rs`, `externa.rs`.
+//! Cada grupo vive en su fichero y sólo se toca ése: `sistema.rs`, `clinica.rs`, `preparacion.rs`, `externa.rs`, `dominio.rs`.
 //!
 //! ## Cómo se porta un método (ejemplo de principio a fin)
 //!
@@ -35,6 +35,7 @@
 //! Un método que cambia el núcleo (desbloquear, iniciar sesión…) usa `estado.nucleo()` directamente.
 
 pub mod clinica;
+pub mod dominio;
 pub mod externa;
 pub mod preparacion;
 pub mod sistema;
@@ -75,8 +76,8 @@ pub struct Grupo {
     pub despachar: Despachador,
 }
 
-/// Los cuatro grupos, en el orden de metodos.ts.
-pub const GRUPOS: [Grupo; 4] = [
+/// Los cinco grupos, en el orden de metodos.ts.
+pub const GRUPOS: [Grupo; 5] = [
     Grupo {
         nombre: "sistema",
         metodos: sistema::METODOS,
@@ -96,6 +97,11 @@ pub const GRUPOS: [Grupo; 4] = [
         nombre: "externa",
         metodos: externa::METODOS,
         despachar: externa::despachar,
+    },
+    Grupo {
+        nombre: "dominio",
+        metodos: dominio::METODOS,
+        despachar: dominio::despachar,
     },
 ];
 

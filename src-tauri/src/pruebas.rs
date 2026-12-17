@@ -15,7 +15,7 @@ use crate::arg::{arg, arg_opcional, COD_ARGUMENTOS};
 use crate::comandos::{error_interno, invocar_en, proteger, MAX_ARGUMENTOS};
 use crate::contexto_app::con_contexto;
 use crate::estado::EstadoApp;
-use crate::metodos::{self, clinica, externa, preparacion, sistema};
+use crate::metodos::{self, clinica, dominio, externa, preparacion, sistema};
 
 const METODOS_TS: &str = include_str!("../../src/servicios/metodos.ts");
 const API_TS: &str = include_str!("../../src/servicios/api.ts");
@@ -42,7 +42,7 @@ fn grupos_ts() -> Vec<(String, String)> {
 /// Métodos declarados en las interfaces `ApiSistema`, `ApiClinica` y `ApiExterna` de api.ts.
 fn metodos_api_ts() -> BTreeSet<String> {
     let mut out = BTreeSet::new();
-    for interfaz in ["ApiSistema", "ApiClinica", "ApiExterna"] {
+    for interfaz in ["ApiSistema", "ApiClinica", "ApiExterna", "ApiDominio"] {
         let desde = API_TS
             .find(&format!("export interface {interfaz} {{"))
             .unwrap();
@@ -80,7 +80,7 @@ fn no_implementado() -> Value {
 #[test]
 fn la_lista_de_metodos_es_la_de_metodos_ts() {
     let ts = grupos_ts();
-    assert_eq!(ts.len(), 80, "{ts:?}");
+    assert_eq!(ts.len(), 99, "{ts:?}");
     let de = |g: &str| {
         ts.iter()
             .filter(|(_, x)| x == g)
@@ -103,9 +103,10 @@ fn la_lista_de_metodos_es_la_de_metodos_ts() {
     );
     assert!(preparacion::METODOS.contains(&"listarPlantillasDocumento"));
     assert_eq!(externa::METODOS, de("externa").as_slice());
+    assert_eq!(dominio::METODOS, de("dominio").as_slice());
     assert_eq!(
         ts.iter()
-            .filter(|(_, g)| !["sistema", "clinica", "externa"].contains(&g.as_str()))
+            .filter(|(_, g)| !["sistema", "clinica", "externa", "dominio"].contains(&g.as_str()))
             .count(),
         0
     );
@@ -147,7 +148,7 @@ fn cada_metodo_lo_atiende_solo_su_grupo() {
             resultado.get("ok").is_some_and(|v| v.is_boolean()),
             "{m}: {resultado}"
         );
-        if ["sistema", "clinica", "preparacion"].contains(&grupo.nombre) {
+        if ["sistema", "clinica", "preparacion", "dominio"].contains(&grupo.nombre) {
             assert_ne!(resultado, no_implementado(), "{m}");
         } else {
             assert_eq!(resultado, no_implementado(), "{m}");

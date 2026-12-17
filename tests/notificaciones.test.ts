@@ -13,8 +13,8 @@ import {
 import {
   aplicarEstado, claveAviso, ESTADO_AVISOS_VACIO, esAvisoProtegido, marcarVisto, quitarAviso, quitarVistos, restaurarAvisos,
   tiposGuardadosValidos, TIPOS_DE_SEGURIDAD,
-} from '../src/dominio/avisos.ts';
-import type { AvisoBasico } from '../src/dominio/avisos.ts';
+} from '../src/interfaz/lib/reglas-avisos.ts';
+import type { AvisoBasico } from '../src/interfaz/lib/reglas-avisos.ts';
 
 const lista = () => get(tostadas);
 
@@ -216,7 +216,10 @@ test('Hoy.svelte: los protegidos no llevan botones; los demás, «Marcar como vi
 test('PasoRevisar/PasoValidar: usan bloqueosParaMostrar y ya no repiten «qué falta exactamente»', () => {
   const r = readFileSync('src/interfaz/pantallas/preparacion/PasoRevisar.svelte', 'utf8').replace(/<!--[\s\S]*?-->/g, '');
   const v = readFileSync('src/interfaz/pantallas/preparacion/PasoValidar.svelte', 'utf8').replace(/<!--[\s\S]*?-->/g, '');
-  assert.match(r, /bloqueosParaMostrar\(evaluacion\.bloqueos, evaluacion\)/);
+  // La regla la sirve el programa (grupo dominio): se pide con las entradas de la evaluación.
+  assert.match(r, /spd\.bloqueosParaMostrar\(/);
+  assert.match(r, /entradasBloqueos\(evaluacion\)/);
   assert.doesNotMatch(r, /Qué falta exactamente/);
-  assert.match(v, /bloqueosParaMostrar\(ev\.bloqueos, ev\)/);
+  assert.match(v, /spd\.bloqueosParaMostrar\(/);
+  assert.match(v, /entradasBloqueos\(ev\)/);
 });

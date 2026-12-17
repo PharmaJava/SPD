@@ -3,7 +3,7 @@
 
   import { spd, datos } from '../api.ts';
   import type { EnvaseDto } from '../../servicios/api.ts';
-  import { DIAS_AVISO_CADUCIDAD_POR_DEFECTO } from '../../dominio/entrada-envase.ts';
+  import { constantes } from '../lib/dominio.ts';
   import { diasHasta, fecha, hoyIso } from '../lib/formato.ts';
   import '../estilos/u2.css';
   import Modal from './preparacion/Modal.svelte';
@@ -36,7 +36,7 @@
   function estadoCaducidad(c: string): { clase: string; texto: string } | null {
     const d = diasHasta(hoyIso(), c);
     if (d < 0) return { clase: 'bloqueo', texto: `Caducada hace ${-d} ${-d === 1 ? 'día' : 'días'}` };
-    if (d <= DIAS_AVISO_CADUCIDAD_POR_DEFECTO) return { clase: 'atencion', texto: d === 0 ? 'Caduca hoy' : `Caduca en ${d} ${d === 1 ? 'día' : 'días'}` };
+    if (d <= constantes().diasAvisoCaducidadPorDefecto) return { clase: 'atencion', texto: d === 0 ? 'Caduca hoy' : `Caduca en ${d} ${d === 1 ? 'día' : 'días'}` };
     return null;
   }
   const ESTADO: Record<string, string> = { en_uso: 'En uso', agotado: 'Agotada', devuelto: 'Devuelta al paciente', retirado: 'Retirada', desechado: 'Desechada' };
