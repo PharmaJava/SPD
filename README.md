@@ -33,10 +33,11 @@ gestiona su servicio de SPD de principio a fin:
 
 ## Documentación
 
-**¿Eres personal de farmacia?** Empieza por el [Manual de usuario](docs/manual/manual-usuario.md) ([PDF](docs/manual/manual-usuario.pdf), 7 páginas).
+**¿Eres personal de farmacia?** Empieza por el [Manual de usuario](docs/manual/manual-usuario.md) ([PDF](docs/manual/manual-usuario.pdf), 9 páginas).
 
 | Fichero | Qué contiene |
 |---|---|
+| [docs/capturas.md](docs/capturas.md) | Galería de capturas de pantalla del manual, con qué es cada una |
 | [docs/01-vision-y-alcance.md](docs/01-vision-y-alcance.md) | Qué es, para quién, qué entra y qué no |
 | [docs/02-arquitectura.md](docs/02-arquitectura.md) | Decisión de stack y por qué (ADR) |
 | [docs/03-modelo-de-datos.md](docs/03-modelo-de-datos.md) | Entidades y reglas; el DDL está en `db/schema.sql` |
