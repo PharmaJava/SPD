@@ -1,22 +1,35 @@
 /**
  * Acceso de la interfaz al programa. En Tauri `window.spd` lo monta este módulo: cada método del contrato
  * (servicios/api.ts) es una llamada al único comando del backend (`invocar`) con el nombre del método y sus argumentos.
+ * Fuera de Tauri (vite en un navegador, recorridos con Chromium) cada método es un `POST /api/<metodo>` con
+ * `{"args":[…]}` al servidor de desarrollo (`npm run dev:servidor`), que llama al MISMO despacho que `invocar`.
  *
  * Contrato: ningún método rechaza la promesa. Si la llamada no llega al backend, se devuelve un `Resultado` de fallo.
  */
-import { invoke } from '@tauri-apps/api/core';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { ApiSpd, Resultado } from '../servicios/api.ts';
 
+/** Fallo de una llamada que no llegó al backend. */
+const sinConexion = (e: unknown): Resultado<never> => ({
+  ok: false,
+  error: `No se pudo contactar con el programa: ${e instanceof Error ? e.message : String(e)}`,
+  codigo: 'SIN_CONEXION',
+});
+
+/** Puente HTTP de desarrollo (sin Tauri): mismo `Resultado` que `invocar`. */
+const porHttp = (metodo: string, args: unknown[]): Promise<Resultado<unknown>> =>
+  fetch(`/api/${encodeURIComponent(metodo)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ args }) })
+    .then(r => r.json() as Promise<Resultado<unknown>>)
+    .catch(sinConexion);
+
+const enTauri = typeof window !== 'undefined' && isTauri();
+
 if (typeof window !== 'undefined' && !window.spd) {
   window.spd = new Proxy({}, {
-    get: (_o, metodo) => (...args: unknown[]) =>
-      invoke<Resultado<unknown>>('invocar', { metodo: String(metodo), args })
-        .catch((e: unknown): Resultado<never> => ({
-          ok: false,
-          error: `No se pudo contactar con el programa: ${e instanceof Error ? e.message : String(e)}`,
-          codigo: 'SIN_CONEXION',
-        })),
+    get: (_o, metodo) => (...args: unknown[]) => enTauri
+      ? invoke<Resultado<unknown>>('invocar', { metodo: String(metodo), args }).catch(sinConexion)
+      : porHttp(String(metodo), args),
   }) as ApiSpd;
 }
 
@@ -36,7 +49,7 @@ export function limitarActividad(enviar: () => void, ahora: () => number = Date.
   };
 }
 
-if (typeof window !== 'undefined' && !(window as { __spdActividad?: boolean }).__spdActividad) {
+if (enTauri && !(window as { __spdActividad?: boolean }).__spdActividad) {
   (window as { __spdActividad?: boolean }).__spdActividad = true;
   // Actividad → backend (que es quien bloquea de verdad). Un fallo de envío no debe romper la interfaz.
   const avisar = limitarActividad(() => { void invoke('actividad').catch(() => {}); });
