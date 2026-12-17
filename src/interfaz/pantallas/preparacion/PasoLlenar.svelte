@@ -4,10 +4,9 @@
    * escaneando su caja) y la pantalla resalta el SIGUIENTE alvéolo con las unidades que van.
    * Lo marcado se guarda solo en este equipo para poder retomarlo tras una interrupción.
    */
-  import { onMount } from 'svelte';
-  import { ordenLlenado } from '../../../dominio/disposicion-blister.ts';
-  import { parsearGS1 } from '../../../dominio/gs1.ts';
-  import type { Ajustes, EvaluacionPreparacion } from '../../../servicios/api.ts';
+  import { spd } from '../../api.ts';
+  import type { Ajustes, CeldaBlister, EvaluacionPreparacion, MapaBlister, Resultado } from '../../../servicios/api.ts';
+  import { pedidor, vigente, type Pedido } from '../../lib/dominio.ts';
   import { fecha, unidades } from '../../lib/formato.ts';
   import '../../estilos/u2.css';
   import Leyenda from './Leyenda.svelte';
@@ -23,12 +22,26 @@
     onMarcar: (c: { temperatura: number; humedad: number; observaciones?: string }) => void; onHoja: () => void; onAtras: () => void;
   } = $props();
 
-  // ── tareas en orden de llenado (el orden de celdas lo da el dominio; aquí sólo se recorre) ──
+  // ── tareas en orden de llenado (el orden de celdas lo da el programa; aquí sólo se recorre) ──
+  // Hasta que llega el orden de ESTOS mapas no hay tareas ni se puede marcar nada (ni dar el blíster por preparado):
+  // con la lista vacía «faltan 0» y se daría por completo un blíster sin llenar.
+  async function ordenes(mapas: MapaBlister[], pos: 'izquierda' | 'derecha'): Promise<Resultado<CeldaBlister[][]>> {
+    const rs = await Promise.all(mapas.map((m) => spd.ordenLlenado(m, pos)));
+    const mal = rs.find((r) => !r.ok);
+    if (mal && !mal.ok) return mal;
+    return { ok: true, datos: rs.map((r) => (r.ok ? r.datos : [])) };
+  }
+  let pedidoOrden = $state<Pedido<CeldaBlister[][]> | null>(null);
+  const pedirOrden = pedidor(ordenes, (x) => (pedidoOrden = x));
+  const entradasOrden = $derived([evaluacion.mapas, ajustes?.posicionInicial ?? 'izquierda'] as [MapaBlister[], 'izquierda' | 'derecha']);
+  $effect(() => { pedirOrden(entradasOrden); });
+  const ordenR = $derived(vigente(pedidoOrden, entradasOrden));
+  const listo = $derived(!!ordenR?.ok);
   const tareas = $derived.by<Tarea[]>(() => {
     const out: Tarea[] = [];
-    const pos = ajustes?.posicionInicial ?? 'izquierda';
-    for (const mapa of evaluacion.mapas) {
-      for (const celda of ordenLlenado(mapa, pos)) {
+    if (!ordenR?.ok) return out;
+    for (const [i, mapa] of evaluacion.mapas.entries()) {
+      for (const celda of ordenR.datos[i] ?? []) {
         const al = evaluacion.alveolos.find(a => a.mapa === mapa.indice && a.fila === celda.fila && a.columna === celda.columna);
         for (const x of al?.contenido ?? []) out.push({ clave: `${mapa.indice}:${celda.fila}:${celda.columna}:${x.tratamientoId}`, mapa: mapa.indice, fila: celda.fila, columna: celda.columna, tratamientoId: x.tratamientoId, unidades: x.unidades, lote: x.lote });
       }
@@ -51,7 +64,8 @@
   let activo = $state<number | null>(null);
   const siguiente = $derived(activo === null ? null : tareas.find(t => t.tratamientoId === activo && !hechos.has(t.clave)) ?? null);
   const primerIncompleto = $derived(evaluacion.leyenda.find(m => (progreso[m.tratamientoId]?.hechos ?? 0) < (progreso[m.tratamientoId]?.total ?? 0))?.tratamientoId ?? null);
-  onMount(() => { activo = primerIncompleto; });
+  let iniciado = false;
+  $effect(() => { if (listo && !iniciado) { iniciado = true; activo = primerIncompleto; } });
 
   let mapaSel = $state(0);
   $effect(() => { if (siguiente) mapaSel = siguiente.mapa; });
@@ -78,6 +92,7 @@
   // Un doble clic (o una tecla que se repite) no puede marcar dos alvéolos: cada puesto se pone con las manos, no cabe otro marcado en un cuarto de segundo.
   let ultimoMarcado = 0;
   function marcarSiguiente(e?: Event) {
+    if (!listo) return;
     if (e instanceof KeyboardEvent && e.repeat) return;
     if (e instanceof MouseEvent && e.detail > 1) return;
     const ahora = performance.now();
@@ -88,13 +103,14 @@
     avanzarSiCompleto(s.tratamientoId);
   }
   function deshacer() {
-    if (!hechosLista.length) return;
+    if (!listo || !hechosLista.length) return;
     const ultima = hechosLista[hechosLista.length - 1];
     hechosLista = hechosLista.slice(0, -1);
     const t = tareas.find(x => x.clave === ultima); if (t) activo = t.tratamientoId;
     aviso = { g: 'info', t: 'Último alvéolo desmarcado.' };
   }
   function alternar(fila: number, columna: number) {
+    if (!listo) return;
     const aqui = tareas.filter(t => t.mapa === mapaActual.indice && t.fila === fila && t.columna === columna);
     const t = aqui.length === 1 ? aqui[0] : aqui.find(x => x.tratamientoId === activo);
     if (!t) { aviso = { g: 'atencion', t: 'En este alvéolo van dos medicamentos: elige antes cuál estás poniendo.' }; return; }
@@ -139,6 +155,7 @@
   const num = (s: string) => Number(s.replace(',', '.'));
   function pedirMarcar() {
     errorSala = '';
+    if (!listo) { errorSala = 'Todavía no está el orden de llenado del blíster: no se puede dar por preparado.'; return; }
     if (!temperatura.trim() || !humedad.trim() || !Number.isFinite(num(temperatura)) || !Number.isFinite(num(humedad))) { errorSala = 'Anota la temperatura y la humedad de la sala: son un registro obligatorio de la preparación.'; return; }
     if (faltan > 0) confirmando = true; else marcar();
   }
@@ -151,6 +168,11 @@
 
 <svelte:window onkeydown={teclaGlobal} />
 
+{#if ordenR && !ordenR.ok}
+  <Nota gravedad="bloqueo">No se ha podido preparar el orden de llenado: {ordenR.error}</Nota>
+{:else if !ordenR}
+  <div class="tarjeta cargando-linea">Preparando el orden de llenado…</div>
+{/if}
 <div class="dos-col">
   <section class="tarjeta" aria-labelledby="t-mapa-llenar">
     <div class="fila"><h2 id="t-mapa-llenar" class="sin-margen">Mapa del blíster</h2><span class="espacio"></span>
@@ -224,7 +246,7 @@
   <button class="btn" type="button" onclick={onAtras}>← Volver a revisar</button>
   <span class="espacio"></span>
   {#if faltan > 0}<span class="suave">Faltan {faltan} {faltan === 1 ? 'puesto' : 'puestos'} por marcar.</span>{/if}
-  <button class="btn principal grande" type="button" onclick={pedirMarcar} disabled={marcando} data-prueba="marcar-preparado">
+  <button class="btn principal grande" type="button" onclick={pedirMarcar} disabled={marcando || !listo} data-prueba="marcar-preparado">
     {marcando ? 'Guardando…' : yaPreparado ? 'Seguir a validar' : 'Marcar como preparado'} →</button>
 </div>
 
@@ -232,6 +254,6 @@
   <p>En pantalla faltan <strong>{faltan}</strong> {faltan === 1 ? 'puesto' : 'puestos'} por marcar. Sólo sigue si has comprobado que el blíster físico está completo y la pantalla se ha quedado atrás.</p>
   {#snippet pie()}
     <button class="btn" type="button" onclick={() => (confirmando = false)}>Todavía no, sigo llenando</button>
-    <button class="btn peligro" type="button" onclick={marcar} data-prueba="confirmar-completo">Sí, el blíster está completo</button>
+    <button class="btn peligro" type="button" onclick={marcar} disabled={!listo} data-prueba="confirmar-completo">Sí, el blíster está completo</button>
   {/snippet}
 </Modal>
