@@ -185,6 +185,9 @@
   let rPac = $state<PacienteResumen[]>([]); let rMed = $state<MedicamentoDto[]>([]); let sel = $state(0);
   let cajaBuscar: HTMLInputElement | undefined = $state();
   let temporizador: ReturnType<typeof setTimeout> | undefined;
+  // Texto de los resultados en pantalla y nº de búsqueda: Intro con resultados de un texto anterior no abre otra ficha
+  // (se apunta y se abre la primera de los buenos); una respuesta lenta antigua no pisa a la nueva.
+  let textoResultados: string | null = null; let busqueda = 0; let introPendiente = false;
   const lista = $derived([
     ...rPac.map(p => ({ clave: 'p' + p.id, etiqueta: p.nombreCompleto, detalle: p.centro ?? '', destino: `pacientes/${p.id}` })),
     ...rMed.map(m => ({ clave: 'm' + m.cn, etiqueta: m.nombre, detalle: 'CN ' + m.cn, destino: 'medicamentos' })),
@@ -196,20 +199,26 @@
     : `${lista.length} ${lista.length === 1 ? 'resultado' : 'resultados'}: ${rPac.length} ${rPac.length === 1 ? 'paciente' : 'pacientes'} y ${rMed.length} ${rMed.length === 1 ? 'medicamento' : 'medicamentos'}. Usa las flechas arriba y abajo.`);
   $effect(() => { if (abierto && lista.length) document.getElementById(idOpcion(sel))?.scrollIntoView({ block: 'nearest' }); });
   function alEscribir() {
-    clearTimeout(temporizador); sel = 0;
+    clearTimeout(temporizador); sel = 0; introPendiente = false;
     const t = texto.trim();
     if (t.length < 2) { abierto = false; rPac = []; rMed = []; return; }
     buscando = true; abierto = true;
     temporizador = setTimeout(async () => {
+      const mia = ++busqueda;
       const [a, b] = await Promise.all([spd.listarPacientes({ texto: t, estado: 'todos' }), spd.buscarMedicamentos(t)]);
-      rPac = a.ok ? a.datos.slice(0, 6) : []; rMed = b.ok ? b.datos.slice(0, 6) : []; buscando = false;
+      if (mia !== busqueda) return;
+      rPac = a.ok ? a.datos.slice(0, 6) : []; rMed = b.ok ? b.datos.slice(0, 6) : []; buscando = false; textoResultados = t;
+      if (introPendiente && t === texto.trim()) { introPendiente = false; if (lista.length) elegir(0); }
     }, 200);
   }
-  function elegir(i: number) { const it = lista[i]; if (!it) return; ir(it.destino); texto = ''; abierto = false; rPac = []; rMed = []; cajaBuscar?.blur(); }
+  function elegir(i: number) { const it = lista[i]; if (!it) return; introPendiente = false; textoResultados = null; ir(it.destino); texto = ''; abierto = false; rPac = []; rMed = []; cajaBuscar?.blur(); }
   function teclaBuscador(e: KeyboardEvent) {
     if (e.key === 'ArrowDown') { e.preventDefault(); if (!abierto && texto.trim().length >= 2) abierto = true; else sel = Math.min(sel + 1, lista.length - 1); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); sel = Math.max(sel - 1, 0); }
-    else if (e.key === 'Enter') { if (abierto && lista.length) { e.preventDefault(); elegir(sel); } }
+    else if (e.key === 'Enter') {
+      if (abierto && textoResultados !== texto.trim()) { e.preventDefault(); introPendiente = true; }
+      else if (abierto && lista.length) { e.preventDefault(); elegir(sel); }
+    }
     else if (e.key === 'Escape') { if (abierto) { e.preventDefault(); abierto = false; } else texto = ''; }
   }
   function atajos(e: KeyboardEvent) {
