@@ -218,4 +218,108 @@ mod pruebas {
         let r = gen(json!("hola"), "qrcode").unwrap();
         assert!(r.contains("viewBox=\"0 0 21 21\""));
     }
+
+    // ───────────── Ida y vuelta: lo que se genera se lee igual (añadidas) ─────────────
+
+    /// Reconstruye la matriz de módulos a partir del SVG (las tiras `M{x} {y}h{w}v1h-{w}z` de [`svg_de`]).
+    fn matriz_de_svg(svg: &str) -> (usize, usize, Vec<bool>) {
+        let vb = svg.split("viewBox=\"0 0 ").nth(1).unwrap();
+        let mut dims = vb.split('"').next().unwrap().split(' ');
+        let ancho: usize = dims.next().unwrap().parse().unwrap();
+        let alto: usize = dims.next().unwrap().parse().unwrap();
+        let d = svg
+            .split(" d=\"")
+            .nth(1)
+            .unwrap()
+            .split('"')
+            .next()
+            .unwrap();
+        let mut negro = vec![false; ancho * alto];
+        for tira in d.split('z').filter(|t| !t.is_empty()) {
+            let t = tira.strip_prefix('M').unwrap();
+            let (xy, resto) = t.split_once('h').unwrap();
+            let (x, y) = xy.split_once(' ').unwrap();
+            let (x, y): (usize, usize) = (x.parse().unwrap(), y.parse().unwrap());
+            let w: usize = resto.split_once('v').unwrap().0.parse().unwrap();
+            for i in x..x + w {
+                negro[y * ancho + i] = true;
+            }
+        }
+        (ancho, alto, negro)
+    }
+
+    /// Lee un QR del SVG con `rqrr`: se pinta con zona de silencio de 4 módulos y 4 píxeles por módulo.
+    fn leer_qr(svg: &str) -> String {
+        let (ancho, alto, negro) = matriz_de_svg(svg);
+        let (escala, margen) = (4usize, 4usize);
+        let (w, h) = ((ancho + 2 * margen) * escala, (alto + 2 * margen) * escala);
+        let mut img = rqrr::PreparedImage::prepare_from_greyscale(w, h, |x, y| {
+            let (mx, my) = (x / escala, y / escala);
+            let dentro = mx >= margen && my >= margen && mx < ancho + margen && my < alto + margen;
+            if dentro && negro[(my - margen) * ancho + (mx - margen)] {
+                0
+            } else {
+                255
+            }
+        });
+        let rejillas = img.detect_grids();
+        assert_eq!(rejillas.len(), 1, "debe haber exactamente un QR");
+        let (meta, texto) = rejillas[0].decode().unwrap();
+        assert_eq!(meta.ecc_level, 0, "nivel de corrección M (0 en rqrr)");
+        texto
+    }
+
+    #[test]
+    fn qr_de_la_clave_de_recuperacion_se_lee_igual() {
+        // La URI larga de verdad (32 bytes de clave → 52 caracteres Base32), con caracteres que se codifican.
+        let clave: Vec<u8> = (0u8..32)
+            .map(|i| i.wrapping_mul(37).wrapping_add(11))
+            .collect();
+        let uri = spd_dominio::clave_recuperacion::uri_autenticador(
+            &clave,
+            "Farmacia Pérez & Hijos, C/ Mayor 1 (Ávila)",
+        );
+        assert!(uri.len() > 150, "{uri}");
+        let svg = gen(json!(uri.clone()), "qrcode").unwrap();
+        assert_eq!(leer_qr(&svg), uri);
+        // Y al revés: la clave sale de la URI leída.
+        let leida = leer_qr(&svg);
+        let secreto = leida
+            .split("secret=")
+            .nth(1)
+            .unwrap()
+            .split('&')
+            .next()
+            .unwrap();
+        assert_eq!(
+            spd_dominio::clave_recuperacion::de_base32(secreto).unwrap(),
+            clave
+        );
+    }
+
+    #[test]
+    fn qr_texto_utf8_y_maximo_se_leen_igual() {
+        for t in [
+            "hola".to_string(),
+            "https://ejemplo.es/hoja?id=ñandú€".to_string(),
+            "x".repeat(MAX_TEXTO_CODIGO),
+        ] {
+            let svg = gen(json!(t.clone()), "qrcode").unwrap();
+            assert_eq!(leer_qr(&svg), t);
+        }
+    }
+
+    #[test]
+    fn datamatrix_gs1_con_gs_se_lee_igual() {
+        for t in [
+            "01084700000000011721010110ABC\u{1d}2100123",
+            "0108470000000001\u{1d}10LOTE-1\u{1d}17271231",
+            "SPD-ABC123",
+        ] {
+            let svg = gen(json!(t), "datamatrix").unwrap();
+            let (ancho, _alto, negro) = matriz_de_svg(&svg);
+            let bytes = datamatrix::DataMatrix::decode(&negro, ancho).unwrap();
+            assert_eq!(String::from_utf8(bytes).unwrap(), t, "{t:?}");
+        }
+    }
 }

@@ -9,6 +9,17 @@
 //!  - Un 200 sin datos NO es un éxito. El CN sólo se compara contra `presentaciones[].cn`.
 //!  - Lo que viene de CIMA es una PROPUESTA: `ranurado` y `spdAptitud` quedan en null.
 //!  - Tiempo límite de 8 s por petición (cuerpo incluido); un único reintento sólo ante error de red o 5xx.
+//!  - Redirecciones: el `fetch` del TS lleva `redirect: 'error'`, así que un 301/302/303/307/308 es un ERROR DE RED
+//!    (fetch rechaza la promesa): se reintenta una vez y se responde «No hay conexión con CIMA…». Aquí el cliente
+//!    no sigue redirecciones y [`pedir_una_vez`] convierte esos cinco estados en ese mismo error. La prueba TS
+//!    «otros códigos (403, 429, 301)» espera UNA llamada con 301 sólo porque su doble ignora `redirect`; se sigue
+//!    la semántica real de fetch (dos llamadas y aviso de conexión) y la prueba Rust lo dice.
+//!  - Las regex con `i` de JS (sin `u`) sólo pliegan mayúsculas sin cruzar ASCII/no ASCII: `ſ` no es `s` ni `K`
+//!    (Kelvin) es `k`. La bandera `(?i)` de la crate regex sí los pliega, así que las clases se escriben a mano
+//!    (`[sS]`, `[íÍ]`) con [`sin_mayusculas`].
+//!  - DUDA para el farmacéutico (copiada tal cual del TS): «…, 30 blister» (singular, sin la «e») NO se reconoce
+//!    como envase: la regex del TS es `blisteres?`, que exige «bliste-re». Se toma como 30 unidades. Lo mismo
+//!    «30 blíster». Las unidades del envase son una propuesta que confirma el farmacéutico.
 //!
 //! La lógica (interpretar la respuesta) va separada del transporte: [`consultar_cima`] recibe un `&dyn ClienteHttp`.
 
@@ -39,6 +50,8 @@ const MAX_CUERPO: usize = 2_000_000;
 const MAX_BYTES_CUERPO: usize = MAX_CUERPO * 3;
 const MAX_SECCION: usize = 6000;
 const ACCEPT: &str = "application/json, text/html;q=0.8";
+/// Estados de redirección de fetch (los que con `redirect: 'error'` hacen fallar la petición).
+const ES_REDIRECCION: [u16; 5] = [301, 302, 303, 307, 308];
 
 /// Opciones (inyectables en pruebas).
 pub struct OpcionesCima<'a> {
@@ -188,10 +201,36 @@ fn re(patron: &'static str, celda: &'static OnceLock<Regex>) -> &'static Regex {
     celda.get_or_init(|| Regex::new(patron).expect("regex"))
 }
 
+/// Patrón de regex que casa `palabra` sin distinguir mayúsculas COMO JS con `/i` y sin `/u`: cada letra ASCII pasa a
+/// `[xX]` y las vocales acentuadas a `[íÍ]`; nada más se pliega (ni `ſ` con `s` ni `K` de Kelvin con `k`, que sí
+/// pliega `(?i)` de la crate regex). Sólo admite letras, dígitos y `|()?` (lo que usan los patrones de aquí).
+fn sin_mayusculas(patron: &str) -> String {
+    let mut o = String::with_capacity(patron.len() * 4);
+    for c in patron.chars() {
+        match c {
+            'a'..='z' => o.push_str(&format!("[{c}{}]", c.to_ascii_uppercase())),
+            'á' => o.push_str("[áÁ]"),
+            'é' => o.push_str("[éÉ]"),
+            'í' => o.push_str("[íÍ]"),
+            'ó' => o.push_str("[óÓ]"),
+            'ú' => o.push_str("[úÚ]"),
+            '0'..='9' | '|' | '(' | ')' | '?' => o.push(c),
+            _ => panic!("sin_mayusculas: carácter no previsto {c:?}"),
+        }
+    }
+    o
+}
+
+fn re_dinamica(celda: &'static OnceLock<Regex>, crear: impl FnOnce() -> String) -> &'static Regex {
+    celda.get_or_init(|| Regex::new(&crear()).expect("regex"))
+}
+
 /// `replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, ' ')` (sin referencias hacia atrás: a mano).
 fn quitar_bloques(s: &str) -> String {
     static APERTURA: OnceLock<Regex> = OnceLock::new();
-    let apertura = re(r"(?i)<(script|style)(?-u:\b)", &APERTURA);
+    let apertura = re_dinamica(&APERTURA, || {
+        format!("<({})(?-u:\\b)", sin_mayusculas("script|style"))
+    });
     let mut salida = String::with_capacity(s.len());
     let mut pos = 0;
     while let Some(m) = apertura.find_at(s, pos) {
@@ -250,13 +289,15 @@ pub fn html_a_texto(html: &str) -> String {
     let sin_bloques = quitar_bloques(&corto);
     let saltos = SALTOS.get_or_init(|| {
         Regex::new(&format!(
-            r"(?i)</(?:p|div|li|tr|h[0-9]){S_JS}*>|<br{S_JS}*/?>"
+            r"</(?:{}|[hH][0-9]){S_JS}*>|<{}{S_JS}*/?>",
+            sin_mayusculas("p|div|li|tr"),
+            sin_mayusculas("br")
         ))
         .expect("regex")
     });
     let sin_etiquetas = saltos.replace_all(&sin_bloques, "\n");
     let sin_etiquetas = re(r"<[^>]*>", &ETIQUETAS).replace_all(&sin_etiquetas, " ");
-    let decod = re(r"(?i)&(#x?[0-9a-f]{1,6}|[a-z]{2,8});", &ENTIDADES).replace_all(
+    let decod = re(r"&(#[xX]?[0-9a-fA-F]{1,6}|[a-zA-Z]{2,8});", &ENTIDADES).replace_all(
         &sin_etiquetas,
         |c: &regex::Captures| {
             let e = &c[1];
@@ -313,6 +354,10 @@ fn pedir_una_vez(
         Err(ErrorHttp::Red(_)) => return Err(TipoFallo::Red),
     };
     let status = r.estado();
+    // `redirect: 'error'`: fetch rechaza una redirección como error de red (se reintenta una vez).
+    if ES_REDIRECCION.contains(&status) {
+        return Err(TipoFallo::Red);
+    }
     if status >= 500 {
         return Err(TipoFallo::Http);
     }
@@ -395,10 +440,13 @@ pub fn unidades_de_presentacion(nombre: Option<&str>) -> Option<f64> {
             Regex::new(&format!(r"^([0-9]{{1,4}}){S_JS}+\p{{L}}[\p{{L}} ]*$")).expect("regex")
         })
         .captures(cola)?;
-    if re(
-        r"(?i)(?-u:\b)(blisteres?|blísteres?|envases?|viales?|x)(?-u:\b)",
-        &ENVASES,
-    )
+    // `/\b(blisteres?|blísteres?|envases?|viales?|x)\b/i` de JS (ver [`sin_mayusculas`]).
+    if re_dinamica(&ENVASES, || {
+        format!(
+            "(?-u:\\b)({})(?-u:\\b)",
+            sin_mayusculas("blisteres?|blísteres?|envases?|viales?|x")
+        )
+    })
     .is_match(cola)
     {
         return None;

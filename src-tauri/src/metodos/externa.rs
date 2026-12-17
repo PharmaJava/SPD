@@ -5,8 +5,10 @@
 
 //! El grupo se reparte en dos submódulos para que se porten en paralelo sin pisarse:
 //!  - `red`: lo que sale a internet o genera códigos (CIMA, QR/DataMatrix, actualizador);
+//!  - `actualizador`: el adaptador real del actualizador (preferencias, diálogos, copia previa, lanzar y salir);
 //!  - `escritorio`: lo que toca el sistema operativo (impresoras, imprimir, PDF, diálogo de carpeta, portapapeles).
 
+pub mod actualizador;
 pub mod escritorio;
 pub mod red;
 

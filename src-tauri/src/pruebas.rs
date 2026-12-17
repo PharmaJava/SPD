@@ -123,6 +123,17 @@ fn la_lista_de_metodos_es_la_de_api_ts() {
     assert_eq!(rust, metodos_api_ts());
 }
 
+/// Métodos del grupo externo que responden sin plataforma (sin Tauri): los códigos y CIMA (sin cliente HTTP responde
+/// «Este equipo no puede consultar CIMA.»). Impresión, diálogos, portapapeles y actualizador necesitan el adaptador.
+const EXTERNOS_SIN_PLATAFORMA: [&str; 2] = ["consultarCima", "codigoSvg"];
+
+#[test]
+fn externos_sin_plataforma_son_del_grupo_externo() {
+    for m in EXTERNOS_SIN_PLATAFORMA {
+        assert!(externa::METODOS.contains(&m), "{m}");
+    }
+}
+
 #[test]
 fn cada_metodo_lo_atiende_solo_su_grupo() {
     let (_d, e) = estado();
@@ -148,9 +159,12 @@ fn cada_metodo_lo_atiende_solo_su_grupo() {
             resultado.get("ok").is_some_and(|v| v.is_boolean()),
             "{m}: {resultado}"
         );
-        if ["sistema", "clinica", "preparacion", "dominio"].contains(&grupo.nombre) {
+        if ["sistema", "clinica", "preparacion", "dominio"].contains(&grupo.nombre)
+            || EXTERNOS_SIN_PLATAFORMA.contains(&m)
+        {
             assert_ne!(resultado, no_implementado(), "{m}");
         } else {
+            // El resto del grupo externo necesita la plataforma (Tauri) que pone `lib.rs`: sin ella, NO_IMPLEMENTADO.
             assert_eq!(resultado, no_implementado(), "{m}");
         }
     }

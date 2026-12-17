@@ -240,6 +240,67 @@ Pendiente de revisar (copiado del TS):
 
 Sin verificar (sólo se puede en Windows): impresión real, PDF, lista de impresoras, `PrintDlgW` y que WebView2 respete `@page`.
 
+## Externo: CIMA, códigos y actualizador (integrado)
+
+Los 6 métodos de `src-tauri/src/metodos/externa/red.rs` (`codigoSvg`, `consultarCima`, `estadoActualizaciones`,
+`guardarPreferenciasActualizaciones`, `buscarActualizaciones`, `listarVersiones`) están conectados. La lógica está en
+`spd-servicios` (`cima.rs`, `codigos.rs`, `actualizador.rs`, `http.rs`) y el adaptador de la aplicación en
+`metodos/externa/actualizador.rs`.
+
+| Decisión | Motivo |
+|---|---|
+| Un solo `ClienteReqwest` (rustls + `ring`, sin redirecciones automáticas, proxy del sistema) para CIMA y el actualizador; se crea en `lib.rs`. Si no se puede crear, CIMA responde «Este equipo no puede consultar CIMA.» y el actualizador no se conecta | Lo que hacía `fetchExterno`. Sin OpenSSL del sistema ni aws-lc (cmake/nasm en Windows) |
+| `red.rs` clona el cliente o las dependencias y **suelta el cerrojo `externa`** antes de ir a la red; el núcleo sólo lo toma la copia previa, y la suelta ella misma | Un diálogo abierto o una descarga de minutos no bloquean la base ni el resto del grupo. Una prueba abre un «diálogo» y comprueba que los dos cerrojos están libres y que una segunda búsqueda da OCUPADO enseguida |
+| `ocupado` del actualizador en `EstadoRed` (compartido entre llamadas) | Es el `let ocupado` del cierre del TS |
+| `consultarCima`: un pánico da `disponible: false` con «No se pudo consultar CIMA: …»; un CN mal escrito sigue siendo el **fallo** `CN_NO_VALIDO` | Es el `catch` de `externo.ts`. En el TS el CN inválido no se lanzaba, se devolvía como fallo |
+| **CIMA, redirecciones**: 301/302/303/307/308 son un error de red. Se reintenta una vez y se da el aviso de «sin conexión» | El `fetch` del TS lleva `redirect: 'error'`. La prueba TS «otros códigos (403, 429, 301)» espera una sola llamada con 301 sólo porque su doble ignora `redirect`. Se sigue la semántica real, y la prueba Rust prueba el 301 aparte |
+| **CIMA, mayúsculas**: las regex que en JS llevan `/i` (sin `u`) se escriben con clases a mano (`[sS]`, `[íÍ]`) | `(?i)` de la crate regex pliega `ſ`→`s` y `K` (Kelvin)→`k`, y JS sin `u` no. Comprobado contra Node: «30 bliſteres» da 30 y `<ſcript>` no es un bloque |
+| Las 6 pruebas de `http_real` atacan `ClienteReqwest` contra un servidor local | Comprueban que no sigue redirecciones, que sólo envía `Accept`, `User-Agent` y `Host`, y que el tiempo límite corta la petición y también la lectura del cuerpo |
+| Preferencias del actualizador en `<datos>/actualizaciones.json`, **fuera de la base cifrada**, escritas con `fs_atomico` | Igual que el TS, porque hacen falta antes de desbloquear. El TS usaba `writeFile` sin más. No llevan datos de nadie |
+| Diálogos con `tauri-plugin-dialog` desde Rust y los textos del TS (`message` y `detail` van juntos en un solo texto) | Lo único que se ofrece es el `MessageDialogBuilder` |
+| **Orden de los botones**: «Más tarde» va primero en el aviso y «Cancelar» primero en el de cierre | El `TaskDialog` de Windows (rfd) hace predeterminado el primer botón, e Intro lo pulsaría. En Electron el `defaultId` y el `cancelId` eran el botón seguro. Cerrar el diálogo o recibir un resultado inesperado cuenta como «Más tarde». Sólo la etiqueta exacta «Instalar ahora» instala |
+| Descarga en `temp_dir()/spd-actualizacion-…`: carpeta 0700 y fichero 0600, abierto con `create_new` | El `mkdtemp` del TS. Nunca se escribe encima de un fichero que ya estuviera |
+| Antes de lanzar el instalador se hace un **bloqueo total** («cierre del programa») con un tope de 8 s; luego se lanza el instalador desligado y se sale con `app.exit(0)` | Es el `servicios.cerrar()` del TS |
+| **Diferencia**: si el instalador no arranca, SPD **no se cierra**. Queda bloqueado, se avisa a la interfaz (`spd:estado`) y se devuelve `LANZAR` | El TS salía igualmente y dejaba a la farmacia sin programa |
+| Plataforma `"win32"` sólo en Windows | En cualquier otro sistema, `buscarActualizaciones` responde `PLATAFORMA` sin salir a la red |
+| La comprobación al arrancar va en un hilo propio, a los 20 s y sólo si `!tauri::is_dev()`; no enseña errores ni lanza | Equivale a `app.isPackaged` y al `setTimeout` de `main.ts` |
+| `EXTERNOS_SIN_PLATAFORMA` = `consultarCima` y `codigoSvg` (en `src/pruebas.rs`) | Responden sin Tauri. El resto del grupo externo (impresión, diálogos, portapapeles y actualizador) da NO_IMPLEMENTADO sin su adaptador |
+| **2.0: el instalador se llama `SPD-<v>-x64-setup.exe`** (en `elegir_instalador`, sin distinguir mayúsculas). El de la 1.x era `SPD-<v>-win-x64.exe`. El TS de la 1.x no se toca | La 2.0 no importa los datos de la 1.x (otro formato y otra carpeta). Si conservara el nombre, una 1.x instalada **se actualizaría sola a un programa que abriría vacío**. Con el nombre nuevo, una 1.x ve las releases 2.x como «sin instalador», y una 2.x tampoco instala una release que sólo traiga el nombre antiguo (hay pruebas de las dos cosas) |
+
+Pruebas añadidas:
+- Las 12 pruebas del actualizador de servicios no se compilaban, porque faltaba `mod actualizador` en `pruebas/mod.rs`; por eso clippy avisaba de que `redir` no se usaba.
+- 7 de redirecciones:
+  - relativa;
+  - cadena de 5 saltos y más de 5;
+  - sin `Location` o con una que no es una URL;
+  - a un host parecido, con credenciales o con otro puerto;
+  - la API fuera de `api.github.com`;
+  - suma comprobada tras una redirección.
+- La prueba TS «enlaces externos» se traduce en `pruebas_ventana.rs`.
+- Pruebas de ida y vuelta: el QR de la URI `otpauth` de la clave de recuperación se lee con `rqrr` y sale idéntico, y de él sale la misma clave. El DataMatrix con GS se lee con `DataMatrix::decode`.
+- Mutaciones comprobadas:
+  - quitar la comprobación SHA-256: fallan 2 pruebas;
+  - quitar el control del host de la redirección: falla 1 (antes, ninguna, porque lo tapaba la lista de la petición siguiente);
+  - quitar los dos controles de host: fallan 3;
+  - 3xx de CIMA tratado como respuesta: fallan 2;
+  - volver a `(?i)`: falla 1;
+  - nombre del instalador de la 1.x: fallan varias;
+  - «Instalar» como decisión por defecto: fallan 2;
+  - no soltar el cerrojo: falla 1.
+
+Dudas para el farmacéutico (copiadas tal cual del TS):
+- «…, 30 blister» y «30 blíster», en singular, **no** se reconocen como envase: la regex es `blisteres?`. Se proponen como 30 unidades. Es una propuesta que confirma el farmacéutico, pero un envase de 30 blísteres podría proponerse como 30 unidades. Hay una prueba que lo fija.
+- El DataMatrix codifica el GS (0x1D) tal cual, como un byte, y no como FNC1. Se lee igual con `datamatrix`, pero no se ha probado con un lector GS1 real.
+
+Sin verificar aquí (sólo se puede en Windows):
+- los diálogos reales (`TaskDialog`): orden, botón predeterminado y que Esc cuente como «Más tarde»;
+- el lanzamiento desligado del instalador (`DETACHED_PROCESS`);
+- `app.exit` desde un hilo de trabajo;
+- el proxy del sistema y los certificados de Windows con rustls;
+- la petición real a CIMA y a GitHub: el entorno de desarrollo no llega a `cima.aemps.es`, igual que ya pasaba con el TS.
+
+El código `#[cfg(windows)]` del adaptador no se ha podido compilar en Linux, porque falta el objetivo MSVC.
+
 ## Interfaz conectada al dominio de Rust
 
 La interfaz (`src/interfaz`) ya no importa código de `src/dominio`: las reglas que aplicaba en pantalla las pide al

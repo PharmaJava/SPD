@@ -55,3 +55,6 @@ windows = { version = "0.62", features = [
 # `contexto_pruebas` para las pruebas de los grupos.
 spd-servicios = { path = "servicios", features = ["pruebas"] }
 tempfile = "3"
+# Sumas SHA-256 en las pruebas del actualizador.
+sha2 = "0.10"
+hex = "0.4"

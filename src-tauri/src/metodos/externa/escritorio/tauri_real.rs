@@ -58,15 +58,17 @@ fn texto(e: impl std::fmt::Display) -> String {
 
 /// Crea `carpeta` y dentro una carpeta nueva de uso exclusivo (0700 en Unix).
 pub fn crear_carpeta_exclusiva(carpeta: &Path) -> Result<PathBuf, String> {
+    crear_carpeta_exclusiva_con(carpeta, PREFIJO_TEMPORAL)
+}
+
+/// Como [`crear_carpeta_exclusiva`], con el prefijo dado (el actualizador usa `spd-actualizacion-`).
+pub fn crear_carpeta_exclusiva_con(carpeta: &Path, prefijo: &str) -> Result<PathBuf, String> {
     std::fs::create_dir_all(carpeta).map_err(texto)?;
     let semilla = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
     for i in 0..100u32 {
-        let c = carpeta.join(format!(
-            "{PREFIJO_TEMPORAL}{}-{semilla:x}-{i}",
-            std::process::id()
-        ));
+        let c = carpeta.join(format!("{prefijo}{}-{semilla:x}-{i}", std::process::id()));
         let mut b = std::fs::DirBuilder::new();
         #[cfg(unix)]
         std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
@@ -76,7 +78,7 @@ pub fn crear_carpeta_exclusiva(carpeta: &Path) -> Result<PathBuf, String> {
             Err(e) => return Err(texto(e)),
         }
     }
-    Err("No se pudo crear la carpeta temporal de impresión.".into())
+    Err("No se pudo crear la carpeta temporal.".into())
 }
 
 impl Escritorio for EscritorioTauri {
