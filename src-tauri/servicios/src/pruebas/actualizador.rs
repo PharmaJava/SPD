@@ -191,13 +191,15 @@ fn flujo_feliz_pregunta_sumas_descarga_verificada_confirma_cierre_copia_lanza() 
     let r = act(&m, &o).buscar(true).unwrap();
     assert_eq!(r.estado, EstadoBusquedaActualizacion::Instalando);
     let log: Vec<String> = m.log().into_iter().filter(|x| x != "escribe").collect();
+    // La ruta del instalador, con el separador de cada sistema (`\\` en Windows).
+    let instalador = PathBuf::from("/tmp/t").join("SPD-1.1.0-x64-setup.exe");
     assert_eq!(
         log,
         [
-            "preguntar",
-            "confirmarCierre",
-            "copia 1.1.0",
-            "lanza /tmp/t/SPD-1.1.0-x64-setup.exe"
+            "preguntar".to_string(),
+            "confirmarCierre".to_string(),
+            "copia 1.1.0".to_string(),
+            format!("lanza {}", instalador.display())
         ]
     );
 }
