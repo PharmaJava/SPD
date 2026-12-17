@@ -79,7 +79,7 @@ caducidad_spd = mínimo( caducidad de cada lote incluido,
   - nunca supera los 30 días ni la caducidad del lote que antes caduque.
   El aviso del ajuste dice claramente que es una desviación asumida por la
   farmacia. El programa informa; no oculta ni bloquea.
-- Implementado y probado: `src/dominio/caducidad-spd.ts`. Una preparación no
+- Implementado y probado: `src-tauri/dominio/src/caducidad_spd.rs`. Una preparación no
   se puede validar si su último día de administración excede la caducidad.
 
 ## Validación

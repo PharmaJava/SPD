@@ -11,7 +11,7 @@ pacientes ficticios en la farmacia.
 - [ ] Revisión de los borradores legales con abogado y Colegio
 
 ## Fase 1 — Núcleo de dominio (sin interfaz)
-Todo en `src/dominio/`, puro y probado:
+Todo en `src/dominio/` (hoy `src-tauri/dominio`, crate `spd-dominio`), puro y probado:
 - Calendario de pauta: de una `pauta_version` a «qué unidades, qué día, qué
   toma» (diario, días de semana, cada N días, ciclos, fracciones).
 - Consumo FEFO de envases y aviso de unidades que faltan / días de cobertura.
@@ -26,7 +26,7 @@ Todo en `src/dominio/`, puro y probado:
 - Cadena de hash de la auditoría.
 
 ## Fase 2 — Aplicación mínima usable (un puesto)
-- Esqueleto Electron, base cifrada, migraciones, usuarios y sesión.
+- Esqueleto Electron (en la 2.0, Tauri 2 + Rust), base cifrada, migraciones, usuarios y sesión.
 - Ajustes de la farmacia, momentos de toma, plantillas de blíster.
 - Pacientes, contactos, datos de salud.
 - Catálogo con CIMA y caché.

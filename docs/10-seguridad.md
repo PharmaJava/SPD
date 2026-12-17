@@ -1,5 +1,10 @@
 # 10. Seguridad
 
+> **Nota (2.0, Tauri + Rust):** donde abajo se habla de scrypt, del fichero `spd.datos` o de Electron, es la 1.x. En
+> la 2.0 la base es `spd.db` (SQLCipher en disco), la clave de datos se envuelve en `spd.llave` con **Argon2id** +
+> AES-256-GCM (modo contraseña) o con DPAPI (modo sin contraseña), y el fichero de estado firmado es `spd.estado`.
+> Detalle y equivalencias en [MIGRACION-TAURI.md](MIGRACION-TAURI.md).
+
 ## 10.1 Cifrado y claves (decidido)
 
 - Base de datos con **SQLCipher** (AES-256) y una **clave de datos aleatoria
@@ -52,7 +57,7 @@ datos**; el cifrado de la base es el mismo en los dos modos.
 | | Con contraseña (por defecto) | Sin contraseña de arranque |
 |---|---|---|
 | Fichero `spd.datos` | versión 1, `tipo: contrasena` | versión 2, `tipo: sistema` |
-| La clave de datos se envuelve con | scrypt(contraseña) + AES-256-GCM | Windows (**DPAPI** vía Electron `safeStorage`), ligada al **usuario de Windows** |
+| La clave de datos se envuelve con | scrypt(contraseña) + AES-256-GCM | Windows (**DPAPI**), ligada al **usuario de Windows** |
 | Al arrancar | pide la contraseña | abre solo (si Windows puede descifrar la clave) |
 | Intentos de contraseña | espera creciente | no existen (nada que adivinar) |
 | «Bloquear» / inactividad | cierra los datos | **cierra la sesión del usuario** y vuelve a «¿Quién eres?» (Windows reabriría los datos al instante); cerrar el programa sí lo cierra todo |
@@ -64,12 +69,11 @@ datos**; el cifrado de la base es el mismo en los dos modos.
   de Windows.» Cualquier proceso que corra como ese usuario puede pedirle a
   Windows que descifre la clave. Sí protege frente a quien se lleve el disco, el
   fichero o una copia a otro equipo u otro usuario de Windows.
-- **`ProtectorClave`** (`seguridad.ts`) es la interfaz inyectada
-  (`disponible`/`cifrar`/`descifrar`); la implementa
-  `src/principal/protector-clave.ts` sobre `safeStorage` **sólo en el proceso
-  principal** (en Linux se rechaza el respaldo `basic_text`). Los servicios no
-  dependen de Electron y se prueban con un doble. Si `safeStorage` no está
-  disponible el modo **no se permite** y se explica por qué (primer uso y Ajustes).
+- **`ProtectorClave`** (`src-tauri/servicios/src/protector.rs`) es la interfaz
+  inyectada (`disponible`/`cifrar`/`descifrar`); en Windows la implementa DPAPI
+  (`ProtectorDpapi`), ligada al usuario de Windows; fuera de Windows no hay
+  almacén y el modo no se ofrece. Los servicios se prueban con un doble. Si el
+  almacén no está disponible el modo **no se permite** y se explica por qué (primer uso y Ajustes).
   Antes de dar nada por bueno se comprueba que lo cifrado se descifra a la misma
   clave; si no, no se escribe nada.
 - **Migración, siempre con copia previa, motivo y auditoría**
@@ -92,7 +96,7 @@ datos**; el cifrado de la base es el mismo en los dos modos.
   de Windows basta con el sistema.
 - Restaurar en modo sin contraseña: no hay contraseña que confirmar; basta ser
   titular y escribir RESTAURAR.
-- Implementado y probado: `src/dominio/clave-recuperacion.ts`.
+- Implementado y probado: `src-tauri/dominio/src/clave_recuperacion.rs`.
 - Rate limit a los intentos de contraseña (espera creciente).
 - Los adjuntos (escaneos, fotos) van dentro de la base cifrada.
 
@@ -162,7 +166,12 @@ datos**; el cifrado de la base es el mismo en los dos modos.
 - Copia en la nube: **no** por defecto. Si la farmacia la quiere, cifrada en
   el puesto antes de subirla, y con contrato con el proveedor.
 
-## 10.5 Aplicación Electron
+## 10.5 Aplicación de escritorio
+
+> **Nota (2.0):** esta sección describe la 1.x (Electron). En Tauri 2 el equivalente es: ventana endurecida y
+> CSP de `tauri.conf.json` (`src-tauri/src/ventana.rs`), un único comando `invocar` con lista blanca de métodos,
+> impresión en una ventana oculta con CSP propia, y sin fuses (no hay Node ni asar). Ver
+> [MIGRACION-TAURI.md](MIGRACION-TAURI.md).
 
 - `contextIsolation`, `sandbox`, sin `nodeIntegration`, CSP estricta, sin
   contenido remoto en las ventanas (lo de CIMA se pide desde el proceso
