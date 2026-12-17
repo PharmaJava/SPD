@@ -496,3 +496,63 @@ fn marcha_atras_el_fichero_de_estado_manipulado_se_detecta_y_una_restauracion_de
         "{aviso:?}"
     );
 }
+
+// ───────────────────────────── copias-restauracion.test.ts ─────────────────────────────
+
+/// En el TS la prueba seguía con «una de esquema anterior (v0) se restaura y se migra»: el diseño SQLCipher no tiene
+/// bases antiguas que migrar (una base sin esquema se rechaza como dañada), así que esa mitad no aplica.
+#[test]
+fn compatibilidad_una_copia_de_un_esquema_posterior_se_rechaza_con_aviso_y_no_cambia_nada() {
+    let (mut e, _) = con_carpeta_y_sesion();
+    let carpeta = e.ruta.join("copias");
+    e.s().crear_copia().unwrap();
+    let primera = e.s().listar_copias().unwrap()[0].nombre.clone();
+    // Ficha de una versión más nueva.
+    let ficha = carpeta.join(format!("{primera}.json"));
+    let mut j: serde_json::Value = serde_json::from_slice(&fs::read(&ficha).unwrap()).unwrap();
+    j["esquema"] = (crate::bd::version_esquema() + 5).into();
+    fs::write(&ficha, serde_json::to_vec(&j).unwrap()).unwrap();
+    let l = e.s().listar_copias().unwrap();
+    let futura = l.iter().find(|c| c.nombre == primera).unwrap();
+    assert!(!futura.restaurable);
+    assert!(futura
+        .aviso_restauracion
+        .as_deref()
+        .unwrap_or("")
+        .contains("más nueva"));
+    mal(
+        e.s().restaurar_copia(&primera, PASS, None),
+        "COPIA_MAS_NUEVA",
+    );
+    // Ficha que miente (dice esquema 1) pero la base es de la 99: lo caza la apertura de la copia.
+    e.avanzar_ms(60_000);
+    e.s()
+        .bd()
+        .unwrap()
+        .exec("PRAGMA user_version = 99;")
+        .unwrap();
+    e.s().crear_copia().unwrap();
+    let actual = crate::bd::version_esquema();
+    e.s()
+        .bd()
+        .unwrap()
+        .exec(&format!("PRAGMA user_version = {actual};"))
+        .unwrap();
+    let mentirosa = e
+        .s()
+        .listar_copias()
+        .unwrap()
+        .into_iter()
+        .map(|c| c.nombre)
+        .find(|n| *n != primera)
+        .unwrap();
+    let ficha = carpeta.join(format!("{mentirosa}.json"));
+    let mut j: serde_json::Value = serde_json::from_slice(&fs::read(&ficha).unwrap()).unwrap();
+    j["esquema"] = 1.into();
+    fs::write(&ficha, serde_json::to_vec(&j).unwrap()).unwrap();
+    mal(
+        e.s().restaurar_copia(&mentirosa, PASS, None),
+        "COPIA_MAS_NUEVA",
+    );
+    assert_eq!(e.s().listar_usuarios().unwrap().len(), 1, "nada cambió");
+}
