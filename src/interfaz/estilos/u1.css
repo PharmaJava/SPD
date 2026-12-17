@@ -263,3 +263,14 @@ aside .par { grid-template-columns: max-content minmax(0, 1fr); }
   .contenido { padding: 1.2rem 1.2rem 2.5rem; }
   .barra { padding: .6rem 1.2rem; gap: .7rem; }
 }
+/* Ayuda contextual («?») */
+.ayuda-ctx { position: relative; display: inline-flex; vertical-align: middle; }
+.ayuda-boton { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--texto-suave); cursor: help; }
+.ayuda-boton:hover, .ayuda-boton[aria-expanded="true"] { color: var(--acento-fuerte); background: var(--acento-fondo); }
+.ayuda-globo { position: absolute; z-index: 30; top: calc(100% + 6px); left: -.6rem; width: max-content; max-width: min(340px, 70vw); padding: .65rem .8rem; border-radius: var(--radio-s);
+  background: var(--superficie); color: var(--texto); border: 1px solid var(--borde); box-shadow: var(--sombra), 0 8px 24px rgba(0,0,0,.12);
+  font-size: .88rem; font-weight: 400; line-height: 1.4; text-transform: none; letter-spacing: normal; white-space: normal; text-align: left; }
+@media (pointer: coarse) { .ayuda-boton { width: 44px; height: 44px; } }
+.etiqueta-boton { border: 0; font: inherit; font-size: .8rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: .25rem; }
+.etiqueta-boton:hover { text-decoration: underline; }
+.ficha-cab .etiqueta { display: inline-flex; align-items: center; gap: .25rem; }

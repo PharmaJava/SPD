@@ -139,3 +139,7 @@ dialog.u2-modal footer { padding: .9rem 1.4rem; border-top: 1px solid var(--bord
 .veredicto.atencion { background: var(--atencion-fondo); border-color: var(--atencion); } .veredicto.atencion > .icono-svg { color: var(--atencion); }
 .veredicto.bloqueo { background: var(--bloqueo-fondo); border-color: var(--bloqueo); } .veredicto.bloqueo > .icono-svg { color: var(--bloqueo); }
 .veredicto .icono-svg { flex: none; }
+/* La indicación «Pon …» no se estruja: si no cabe junto al botón, el botón baja a la línea siguiente */
+.indicacion-siguiente > .espacio { flex: 1 1 15rem; min-width: 0; }
+.indicacion-siguiente > .btn.grande { flex: 1 0 auto; max-width: 100%; }
+@media (min-width: 1500px) { .indicacion-siguiente > .btn.grande { flex: 0 0 auto; } }

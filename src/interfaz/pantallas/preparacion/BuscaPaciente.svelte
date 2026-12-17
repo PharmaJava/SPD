@@ -68,7 +68,8 @@
       {#if abierta}
         <ul id="busca-paciente-lista" role="listbox">
           {#if cargando && !resultados.length}<li class="suave">Buscando…</li>
-          {:else if !resultados.length}<li class="suave">Ningún paciente activo con ese nombre.</li>{/if}
+          {:else if !resultados.length && !texto.trim()}<li class="suave">Aún no hay pacientes activos. <a href="#/pacientes" onmousedown={(e) => e.preventDefault()}>Da de alta uno en Pacientes</a>.</li>
+          {:else if !resultados.length}<li class="suave">Ningún paciente activo con «{texto.trim()}». Prueba con un apellido.</li>{/if}
           {#each resultados as p, i (p.id)}
             <li role="option" aria-selected={i === indice} onmousedown={(e) => { e.preventDefault(); elegir(p); }}>
               <span class="negrita">{p.nombreCompleto}</span>

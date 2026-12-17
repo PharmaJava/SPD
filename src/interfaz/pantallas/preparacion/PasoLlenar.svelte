@@ -13,6 +13,7 @@
   import Mapa from './Mapa.svelte';
   import Modal from './Modal.svelte';
   import Nota from './Nota.svelte';
+  import Ayuda from '../../componentes/Ayuda.svelte';
   import { colorMed, guardarLocal, ir, leerLocal, pita } from './util.ts';
   import { QUE_HACER, solucionComun } from './ayuda-bloqueos.ts';
 
@@ -232,7 +233,7 @@
       <Leyenda leyenda={evaluacion.leyenda} {activo} {progreso} seleccionable mostrarDescripcion onElegir={elegir} />
     </section>
     <section class="tarjeta" aria-labelledby="t-sala">
-      <h2 id="t-sala">Condiciones de la sala</h2>
+      <h2 id="t-sala">Condiciones de la sala <Ayuda titulo="Condiciones de la sala">Temperatura y humedad de la zona donde se prepara, medidas al llenar. Quedan anotadas en el registro de este blíster.</Ayuda></h2>
       <div class="dos-campos">
         <div class="campo"><label for="temp">Temperatura (°C)</label><input id="temp" bind:value={temperatura} inputmode="decimal" data-prueba="temperatura" class:error={!!errorSala && !temperatura.trim()} /></div>
         <div class="campo"><label for="hum">Humedad (%)</label><input id="hum" bind:value={humedad} inputmode="decimal" data-prueba="humedad" class:error={!!errorSala && !humedad.trim()} /></div>

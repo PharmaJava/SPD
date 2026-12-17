@@ -10,6 +10,7 @@
   import Mapa from './Mapa.svelte';
   import Nota from './Nota.svelte';
   import Icono from '../../componentes/Icono.svelte';
+  import Ayuda from '../../componentes/Ayuda.svelte';
   import { ir, rutas } from './util.ts';
   import { QUE_HACER, solucionComun } from './ayuda-bloqueos.ts';
   import { SOLO_PARA_VALIDAR, type EntradaPreparar } from './tipos.ts';
@@ -105,7 +106,7 @@
     <span class="ayuda">Empieza el {fechaLarga(entrada.desde)}.</span>
   </div>
   <div class="campo">
-    <span class="negrita" style="font-size:.9rem" id="lbl-validez">Validez del SPD</span>
+    <span class="negrita" style="font-size:.9rem" id="lbl-validez">Validez del SPD <Ayuda titulo="Validez del SPD">Plazo máximo, contado desde el día de la preparación, durante el que se puede usar el blíster. El estándar de la farmacia se cambia en Ajustes → Validez del SPD; ampliarlo exige justificarlo.</Ayuda></span>
     {#if permiteExtendida}
       <div class="fila" role="group" aria-labelledby="lbl-validez">
         <button type="button" class="btn" class:principal={entrada.validez === estandar} aria-pressed={entrada.validez === estandar} disabled={bloqueada} onclick={() => (entrada.validez = estandar)}>{estandar} días (estándar)</button>
@@ -173,7 +174,7 @@
           {/if}
         </section>
         <section class="tarjeta" aria-labelledby="t-cad">
-          <h2 id="t-cad">Caducidad del SPD</h2>
+          <h2 id="t-cad">Caducidad del SPD <Ayuda titulo="Caducidad del SPD">La fecha que irá en la etiqueta: la más temprana entre el final de la validez y la caducidad de las cajas que se usan. Debajo se dice cuál de las dos manda.</Ayuda></h2>
           {#if cad?.caducidadSpd}
             <div class="negrita" style="font-size:1.4rem" data-prueba="caducidad-spd">{fecha(cad.caducidadSpd)}</div>
             <div class="suave">{porque}</div>

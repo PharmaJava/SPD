@@ -9,6 +9,7 @@
   import Pestanas from '../componentes/Pestanas.svelte';
   import Icono from '../componentes/Icono.svelte';
   import Cobertura from '../componentes/Cobertura.svelte';
+  import Ayuda from '../componentes/Ayuda.svelte';
   import NoEncontrado from './NoEncontrado.svelte';
   import Resumen from './paciente/Resumen.svelte';
   import Datos from './paciente/Datos.svelte';
@@ -49,6 +50,17 @@
   const cob = $derived(coberturaVista(cobertura));
   const anios = $derived(edad(paciente?.fechaNacimiento));
   const centroDe = $derived(paciente?.centroId != null ? (centros.find(c => c.id === paciente!.centroId) ?? { nombre: 'Centro', tipo: 'otro' as const }) : null);
+  // «¿Se puede preparar?» de un vistazo: lo mismo que enumera el Resumen («Qué hay que hacer»), contado.
+  const pendientes = $derived.by(() => {
+    const act = (tratamientos ?? []).filter(t => !t.finalizadoEn);
+    let n = 0;
+    if (consent && !consent.completo && consent.exigido) n++;
+    if (!act.length) n++;
+    n += act.filter(t => t.emblistable && !t.pautaVigenteTexto).length;
+    n += act.filter(t => t.emblistable && t.medicamento && t.medicamento.descripcionEstado !== 'confirmada').length;
+    n += act.filter(t => t.emblistable && t.pautaVigenteTexto && (t.coberturaDias ?? 0) <= 0).length;
+    return n;
+  });
   const contador = $derived((tratamientos ?? []).filter(t => !t.finalizadoEn).length);
 </script>
 
@@ -72,9 +84,14 @@
         {:else}<span class="suave">Ninguna registrada</span>{/if}
         {#if otros.length}<div class="etiquetas" style="margin-top:.2rem">{#each otros as o (o.id)}<span class="etiqueta atencion">{SALUD_TIPOS[o.tipo]}: {o.descripcion}</span>{/each}</div>{/if}
       </div>
-      <div class="dato"><span class="rotulo">Consentimiento</span>
-        {#if !consent}<span class="suave">…</span>{:else if consent.completo}<span class="etiqueta ok">Completo</span>{:else if !consent.exigido}<span class="etiqueta info" title="La farmacia no exige los consentimientos para validar">Pendientes (no exigidos)</span>{:else}<span class="etiqueta atencion">Faltan documentos</span>{/if}</div>
-      <div class="dato"><span class="rotulo">Cobertura</span><Cobertura dias={cobertura} /></div>
+      <div class="dato"><span class="rotulo">Consentimiento <Ayuda titulo="Consentimiento">Los documentos del servicio que el paciente (o quien le representa) tiene que tener firmados. Si la farmacia los exige y falta alguno, no se puede validar ningún blíster. Se gestionan en la pestaña Documentos.</Ayuda></span>
+        {#if !consent}<span class="suave">…</span>{:else if consent.completo}<span class="etiqueta ok"><Icono n="ok" tam={13} /> Completo</span>{:else if !consent.exigido}<span class="etiqueta info" title="La farmacia no exige los consentimientos para validar">Pendientes (no exigidos)</span>{:else}<span class="etiqueta atencion"><Icono n="alerta" tam={13} /> Faltan documentos</span>{/if}</div>
+      <div class="dato"><span class="rotulo">Para preparar</span>
+        {#if !tratamientos || !consent}<span class="suave">…</span>
+        {:else if paciente.estado !== 'activo'}<span class="etiqueta atencion"><Icono n="alerta" tam={13} /> {ESTADOS_PACIENTE[paciente.estado]}</span>
+        {:else if pendientes}<button class="etiqueta atencion etiqueta-boton" type="button" onclick={() => irA('resumen')} data-prueba="pendientes-ficha"><Icono n="alerta" tam={13} /> {pendientes} {pendientes === 1 ? 'cosa pendiente' : 'cosas pendientes'}</button>
+        {:else}<span class="etiqueta ok"><Icono n="ok" tam={13} /> Sin pendientes</span>{/if}</div>
+      <div class="dato"><span class="rotulo">Cobertura <Ayuda titulo="Cobertura">Días que cubren las cajas registradas con la pauta actual. Se cuenta el medicamento que antes se acaba: si uno no tiene cajas, sale «Sin cobertura».</Ayuda></span><Cobertura dias={cobertura} /></div>
     </div>
   </div>
 

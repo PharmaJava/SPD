@@ -178,8 +178,14 @@
     {#if error}<Nota gravedad="bloqueo">{error}</Nota>{/if}
     {#if cargando}<div class="cargando-linea">Buscando…</div>
     {:else if !lista.length}
+      {#if !soloIncompletas && !texto.trim()}
+        <div class="vacio" data-prueba="catalogo-vacio"><h2>Aún no hay medicamentos en el catálogo</h2>
+          <p>Da de alta cada medicamento que vayas a emblistar (o búscalo por su código nacional) y confirma cómo es el comprimido.</p>
+          <button class="btn" type="button" onclick={altaDesdeBusqueda}>Añadir el primero</button></div>
+      {:else}
       <div class="vacio">{soloIncompletas ? 'No hay fichas pendientes: todos los aspectos están confirmados.' : 'No hay ningún medicamento con ese nombre o código.'}
         {#if !soloIncompletas}<div class="margen-s"><button class="btn" type="button" onclick={altaDesdeBusqueda}>Darlo de alta</button></div>{/if}</div>
+      {/if}
     {:else}
       <div class="scroll-x">
         <table class="tabla" data-prueba="lista-med">
