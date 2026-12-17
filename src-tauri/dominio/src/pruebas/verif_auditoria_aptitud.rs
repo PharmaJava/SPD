@@ -214,6 +214,7 @@ fn fuzz_cadenas_intactas_verifican_cualquier_mutacion_se_detecta_salvo_borrar_la
         assert!(verificar_cadena(&c).ok);
         let mut m = c.clone();
         let tipo = g.ri(7);
+        #[allow(clippy::needless_late_init)] // (corregido también en integración)
         let descripcion;
         match tipo {
             0 => {
