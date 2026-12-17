@@ -127,9 +127,24 @@ try {
   for (let i = 0; i < await campos.count(); i++) { const et = await campos.nth(i).evaluate(e => document.querySelector(`label[for="${e.id}"]`).textContent); const k = +/\d+/.exec(et)[0]; await campos.nth(i).fill(grupos[k - 1]); }
   await sigue(); await pag.waitForSelector('text=Todo listo');
   await pag.getByRole('button', { name: /Empezar a usar/ }).click();
-  await pag.waitForSelector('text=Todo al día');
+  // Sin carpeta de copias no se hace ninguna copia: «Hoy» lo dice en rojo (bloqueo que no se puede quitar).
+  const AVISO_SIN_CARPETA = 'No se está haciendo ninguna copia de seguridad';
+  const avisoHoy = (texto) => P('aviso-hoy').filter({ hasText: texto });
+  await avisoHoy(AVISO_SIN_CARPETA).waitFor();
   comprobar(true, 'primer uso terminado: pantalla «Hoy»');
+  const tareaSinCarpeta = avisoHoy(AVISO_SIN_CARPETA);
+  comprobar(await tareaSinCarpeta.evaluate(e => e.classList.contains('bloqueo')), 'sin carpeta de copias, «Hoy» enseña un bloqueo');
+  comprobar(await pag.locator('section[aria-label="Hay que resolver ya"]').filter({ hasText: AVISO_SIN_CARPETA }).count() === 1, 'el aviso va en «Hay que resolver ya»');
+  comprobar(await tareaSinCarpeta.locator('[data-prueba="aviso-quitar"]').count() === 0, 'el aviso de copias sin carpeta no se puede quitar');
+  await P('sin-copias-barra').waitFor();
+  comprobar(await pag.getByText('Copia de seguridad atrasada').count() === 0, 'la barra dice «Sin copias de seguridad», no «atrasada»');
   await foto('02-hoy');
+  await tareaSinCarpeta.getByRole('button', { name: /^Elegir carpeta/ }).click();
+  await pag.waitForSelector('text=Ninguna: no se están haciendo copias');
+  comprobar(pag.url().endsWith('#/ajustes/copias'), '«Elegir carpeta» lleva a Ajustes → Copias de seguridad');
+  comprobar(await P('sin-carpeta-copias').evaluate(e => getComputedStyle(e).color) === await pag.locator('.aviso.bloqueo').first().evaluate(e => getComputedStyle(e).color), 'en Ajustes, «Ninguna» sale en rojo');
+  await foto('02b-ajustes-copias-sin-carpeta');
+  await ir('/hoy');
 
   // ───────── 2. Iniciar sesión (tras bloquear) ─────────
   etapa('iniciar-sesion');
@@ -137,7 +152,7 @@ try {
   await pag.getByLabel(/Contraseña de la farmacia/).fill(PASS); await pag.keyboard.press('Enter');
   await pag.waitForSelector('text=¿Quién eres?'); await foto('03-quien-eres');
   await pag.getByLabel('PIN').fill(PIN); await pag.keyboard.press('Enter');
-  await pag.waitForSelector('text=Todo al día');
+  await avisoHoy(AVISO_SIN_CARPETA).waitFor();
   comprobar(await pag.getByText('Titular de Pruebas').first().isVisible(), 'sesión iniciada con el PIN del titular');
 
   // Datos de la farmacia que los consentimientos exigen (sin ellos no se puede registrar la firma).
@@ -284,12 +299,23 @@ try {
   const carpetaCopias = join(DATOS, 'copias-elegidas'); mkdirSync(carpetaCopias, { recursive: true });
   const rAj = await (await fetch(`http://127.0.0.1:${PUERTO_API}/api/guardarAjustes`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ args: [{ carpetaCopias }] }) })).json();
   comprobar(rAj.ok, 'carpeta de copias guardada en los ajustes' + (rAj.ok ? '' : ': ' + rAj.error));
-  await ir('/hoy'); await ir('/ajustes/copias');
+  // Con el diálogo de verdad, Ajustes avisa al resto de la interfaz; aquí se guardó por detrás, así que se recarga.
+  await pag.reload(); await ir('/hoy');
+  await avisoHoy('Todavía no se ha hecho ninguna copia de seguridad.').waitFor();
+  comprobar(await P('sin-copias-barra').count() === 0, 'con carpeta elegida, la barra ya no dice «Sin copias de seguridad»');
+  comprobar(await avisoHoy(AVISO_SIN_CARPETA).count() === 0, 'con carpeta elegida, desaparece el bloqueo de «Hoy»');
+  comprobar(await avisoHoy('Todavía no se ha hecho ninguna copia de seguridad.').evaluate(e => e.classList.contains('atencion')), 'con carpeta y sin copias, «Hoy» avisa (atención)');
+  await foto('21-hoy-1-con-carpeta-sin-copias');
+  await ir('/ajustes/copias');
+  comprobar(await P('sin-carpeta-copias').count() === 0 && (await pag.locator('dl.par').first().innerText()).includes(carpetaCopias), 'Ajustes enseña la carpeta elegida');
   await pag.getByRole('button', { name: 'Crear copia ahora' }).click();
   await pag.waitForSelector('text=Copia de seguridad creada.');
   await pag.waitForSelector('table:has-text("Restaurar")');
   comprobar(await pag.getByRole('button', { name: /^Restaurar la copia/ }).count() === 1, 'la copia aparece en la lista');
   await cerrarTostadas(); await foto('21-copia');
+  await ir('/hoy'); await pag.waitForSelector('.cifras'); await pag.waitForTimeout(300);
+  comprobar(await P('aviso-hoy').filter({ hasText: /copia de seguridad/ }).count() === 0, 'con una copia reciente, «Hoy» ya no avisa de copias');
+  await foto('21-hoy-2-con-copia'); await ir('/ajustes/copias');
 
   // Restaurar esa copia (la contraseña de la farmacia y la palabra RESTAURAR): los datos siguen ahí.
   etapa('restaurar');
