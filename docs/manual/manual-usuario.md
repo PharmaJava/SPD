@@ -32,7 +32,7 @@ Si olvidas la contraseña: en la pantalla de entrada pulsa **«He perdido la con
 
 ## 3. Dar de alta a un paciente
 
-Menú **Pacientes → Nuevo paciente**. Obligatorios: nombre y primer apellido. Rellena fecha de nacimiento, tarjeta sanitaria y contacto, y revisa las alergias y datos de salud.
+Menú **Pacientes → Nuevo paciente**. Obligatorios: nombre y primer apellido. Rellena fecha de nacimiento, DNI/NIE, tarjeta sanitaria y contacto, y revisa las alergias y datos de salud. Sin el DNI/NIE no se puede registrar la firma de los consentimientos (punto 8).
 
 En **«Origen del paciente»** elige:
 
@@ -94,7 +94,9 @@ Una vez validado el blíster aparecen **Etiqueta** y **Hoja del paciente** (plan
 
 ## 8. Documentos y consentimientos
 
-En la ficha del paciente, pestaña **Documentos**, aparecen los documentos del servicio. Pulsa **«Preparar para firmar»**, imprímelo, que lo firme el paciente (o su representante) y marca el documento como firmado.
+En la ficha del paciente, pestaña **Documentos**, aparecen los documentos del servicio. Pulsa **«Preparar para firmar»**, imprímelo, que lo firme el paciente (o su representante) y pulsa **«Marcar como firmado»**.
+
+Para registrar la firma el documento tiene que estar completo: los datos de la farmacia (Ajustes → Farmacia: NIF, dirección, contacto de protección de datos…) y los del paciente y de quien firma (por ejemplo, su DNI/NIE). Si falta alguno, el programa dice cuál y no deja marcarlo como firmado hasta completarlo.
 
 - Son **obligatorios para validar** el consentimiento informado del servicio y la información de protección de datos. Sin ellos no se puede validar ningún blíster (salvo que el titular lo desactive, ver más abajo).
 - Los textos son **genéricos y son borradores: revísalos con un profesional del derecho antes de usarlos** en tu farmacia. El documento impreso no lleva ninguna marca ni aviso del programa: es solo el texto del documento.
