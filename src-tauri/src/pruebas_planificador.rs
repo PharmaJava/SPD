@@ -42,6 +42,10 @@ fn una_por_dia_reintenta_si_falla_ignora_sin_carpeta() {
     avanzar(&mut p, &mut ahora, 2000, &mut paso);
     assert_eq!(llamadas.get(), 1);
     assert!(fallos.borrow().is_empty());
+    assert!(
+        p.ultimo_dia.is_none(),
+        "sin carpeta el día no se da por hecho: al elegirla, el siguiente turno copia"
+    );
     *resultado.borrow_mut() = Err(ErrorSpd::new("disco lleno", "COPIA_FALLIDA"));
     avanzar(&mut p, &mut ahora, HORA, &mut paso);
     assert_eq!(llamadas.get(), 2);
