@@ -116,13 +116,15 @@ Solo pueden hacerlo el titular y los farmacéuticos. En cada paciente el documen
 
 - Los mensajes breves que salen abajo a la derecha se cierran **con un clic**. Los de error y atención se cierran solos a los **10 segundos** si no tienes el ratón encima; si el mismo mensaje se repite, no se apila: sale una vez con «×3», por ejemplo. Cuando hay varios, aparece **«Cerrar todas»**.
 - En la pantalla **Hoy**, cada aviso que no afecta a la seguridad tiene **«Marcar como visto»** (queda atenuado) y **«Quitar»** (se oculta). **«Quitar todos los vistos»** oculta los ya vistos y **«Mostrar de nuevo»** los recupera. Lo mismo vale para el distintivo «Copia de seguridad atrasada». En este equipo solo se recuerda el *tipo* de aviso general que quitaste, nunca nombres de pacientes.
-- Los avisos de **seguridad** (consentimiento exigido que falta, caja caducada, alerta de calidad, alergia sin confirmar) **no se pueden ocultar**.
+- Los avisos de **seguridad** (consentimiento exigido que falta, caja caducada, alerta de calidad, alergia sin confirmar) y el de **copias sin carpeta** **no se pueden ocultar**.
 
 ## 9. Copias de seguridad y restauración
 
 Los datos están **solo en este ordenador**. Una avería o un robo sin copia significa perderlo todo.
 
-**Ajustes → Copias de seguridad**: elige una carpeta (mejor un disco externo o la nube de la farmacia) y pulsa **Crear copia ahora**. Las copias van **cifradas**. Haz una al terminar cada jornada o al menos cada semana; si se atrasa, aparece un aviso arriba.
+**Ajustes → Copias de seguridad**: elige una carpeta (mejor un disco externo, un USB o la nube de la farmacia) y pulsa **Crear copia ahora**. Las copias van **cifradas**. Haz una al terminar cada jornada o al menos cada semana; si se atrasa, aparece un aviso arriba.
+
+**Mientras no elijas una carpeta no se hace ninguna copia**: ni la que pides con **Crear copia ahora** ni la automática diaria. El programa no guarda copias por su cuenta en el mismo disco, porque una avería del ordenador se las llevaría con los datos. Por eso, hasta que la elijas, la pantalla **Hoy** muestra en rojo «No se está haciendo ninguna copia de seguridad», que no se puede quitar, y en Ajustes la carpeta aparece como «Ninguna: no se están haciendo copias». Con la carpeta elegida, si aún no hay ninguna copia, **Hoy** también lo avisa. La copia que se hace antes de instalar una actualización o de cambiar la contraseña sí se guarda, si no hay carpeta, en la carpeta de datos del programa: sirve para deshacer ese cambio, no como copia de seguridad.
 
 **Restaurar**: en la lista de copias pulsa **Restaurar…**, escribe la contraseña de la farmacia (si no usas contraseña de arranque, no hace falta) y la palabra **RESTAURAR**. Una copia hecha sin contraseña de arranque solo se abre en el mismo equipo y usuario de Windows; en otro hay que escribir su clave de recuperación. Cuidado: **sustituye todos los datos actuales** y se pierde lo hecho después de la copia (antes se guarda una copia del estado actual por si te arrepientes). Solo el titular puede restaurar.
 

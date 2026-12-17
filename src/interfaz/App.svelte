@@ -299,7 +299,10 @@
             </div>
           {/if}
         </div>
-        {#if copias?.atrasada && aplicarEstado([AVISO_COPIA], $estadoAvisos).visibles.length}
+        {#if copias && !copias.carpeta}
+          <!-- Sin carpeta no se hace ninguna copia: no es un retraso ni se puede quitar (igual que el bloqueo de «Hoy»). -->
+          <a class="etiqueta bloqueo" href="#/ajustes/copias" style="text-decoration:none" data-prueba="sin-copias-barra"><Icono n="bloqueo" tam={14} /> Sin copias de seguridad: elige carpeta</a>
+        {:else if copias?.atrasada && aplicarEstado([AVISO_COPIA], $estadoAvisos).visibles.length}
           <span class="fila" style="gap:.2rem">
             <a class="etiqueta atencion" href="#/ajustes/copias" style="text-decoration:none"><Icono n="alerta" tam={14} /> Copia de seguridad atrasada</a>
             <button class="btn enlace" type="button" onclick={() => sacarAviso(AVISO_COPIA)} aria-label="Quitar el aviso de copia de seguridad atrasada" title="Quitar este aviso"><Icono n="x" tam={14} /></button>

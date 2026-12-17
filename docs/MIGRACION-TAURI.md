@@ -336,3 +336,28 @@ Cambios de comportamiento a revisar:
 - `api.ts` de la interfaz: fuera de Tauri (`isTauri()` falso) cada método va por `fetch('/api/…')`. Al pasar a Tauri se había quitado y en un navegador todo daba `SIN_CONEXION`. La actividad y el evento `spd:estado` sólo se enganchan en Tauri.
 - Recorridos con Chromium: `tests/interfaz-u1.mjs` (vite + `dev:servidor`), `tests/interfaz-u2.mjs` y `tests/interfaz-rust.mjs` (interfaz compilada + servidor de Rust, que arrancan ellos). `interfaz-rust.mjs` hace el flujo clínico entero desde una carpeta vacía y falla con cualquier `{ok:false}` no previsto o error de consola. Con `SPD_FORMAS=<fichero>` guardan la forma (claves, tipos, `null`) de cada respuesta: comparadas contra el `.mjs` (`SPD_SERVIDOR=ts`), las de los 67 métodos que se llaman son idénticas.
 - Encontrado al recorrerla (las tres en la interfaz; el backend de Rust hacía lo mismo que el TS): tras restaurar una copia la pantalla seguía con la sesión que el programa ya había cerrado; la lista de copias no se refrescaba al crear una; la ayuda de unidades de Cajas perdía un espacio. Pruebas: `src-tauri/src/pruebas_recorrido.rs`.
+
+### Copias: aviso sin carpeta (cambio respecto a la 1.x)
+
+Decidido por el farmacéutico: «aviso rojo + carpeta obligatoria». En la 1.x, si la farmacia no elegía carpeta, no se
+hacía ninguna copia (`SIN_CARPETA_COPIAS` en la manual y en la automática diaria) y nada lo decía: el panel sólo
+avisaba de una copia de hace más de 7 días, y además leía `ultima_copia` de `ajuste`, que nadie escribía (ni el TS
+ni el port), así que ese aviso no salía nunca. Ajustes enseñaba «La carpeta por defecto del programa», que para
+esas copias no existe.
+
+| Cambio | Motivo |
+|---|---|
+| Panel «Hoy»: sin carpeta, tarea `sin_carpeta_copias` de gravedad **bloqueo**, la primera de `ORDEN_TIPO`, con la acción `elegirCarpetaCopias` (botón «Elegir carpeta» → Ajustes → Copias de seguridad) | Al ser bloqueo, la interfaz no deja marcarla como vista ni quitarla (`esAvisoProtegido`) |
+| Con carpeta y sin ninguna copia en ella, `sin_copias` (**atención**). Con copias, `copia_atrasada` si la última tiene más de 7 días (sin cambios) | — |
+| `estado_copias_panel` lee las copias que **hay** en la carpeta (`copias::estado_de_copias`, la misma fuente que `estadoCopias`), no `ultima_copia` | Un dato que nadie escribe no puede decidir un aviso. Sólo cuentan las copias con nombre propio, fecha no futura y cabecera; una carpeta que no existe (USB desconectado) cuenta como «sin copias» |
+| No se copia a escondidas en el mismo disco: la copia manual y la automática siguen dando `SIN_CARPETA_COPIAS`. El planificador no lo anota como fallo ni da el día por hecho: al elegir carpeta, el siguiente turno copia | El aviso lo da el panel, no el planificador |
+| La copia previa a una actualización y la de antes de cambiar la contraseña siguen usando la carpeta del programa si no hay otra (`carpeta_de_copias()`, `carpeta_copias_por_defecto`) | Sirven para deshacer ese cambio, no son copias de seguridad, y no cuentan para el panel |
+| Ajustes: sin carpeta, aviso rojo y «Ninguna: no se están haciendo copias»; la barra superior dice «Sin copias de seguridad: elige carpeta» (rojo, no se puede quitar) en vez de «Copia de seguridad atrasada» | Lo que se enseña es lo que pasa |
+
+Pruebas: `panel_sin_carpeta_*`, `panel_con_carpeta_y_sin_ninguna_copia_avisa`,
+`panel_con_carpeta_y_copia_reciente_no_dice_nada_de_copias` y la de `copia_atrasada` (ahora con ficheros), en
+`clinica_base_clinico.rs`; de punta a punta por `invocar`, `hoy_avisa_en_rojo_sin_carpeta_de_copias_y_deja_de_avisar_al_copiar`
+(`pruebas_recorrido.rs`); y en Chromium, `tests/interfaz-rust.mjs` (capturas `02-hoy`, `02b-ajustes-copias-sin-carpeta`,
+`21-hoy-1-con-carpeta-sin-copias` y `21-hoy-2-con-copia`). Mutaciones comprobadas: quitar el bloqueo (fallan 2), quitar
+el aviso de «sin copias» (falla 1), bajar el bloqueo a atención (fallan 2), cambiar el orden (falla 1), cambiar la regla
+de los 7 días (fallan 2) y copiar sin carpeta a la del programa (fallan 2 de `spd` y 2 de `spd-servicios`).

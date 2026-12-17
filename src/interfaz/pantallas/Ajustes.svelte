@@ -422,9 +422,10 @@
     {:else if activa === 'copias'}
       <div class="tarjeta apilado"><h2>Copias de seguridad</h2>
         {#if !copias || !aj}<Cargando />{:else}
-          {#if copias.atrasada}<Aviso tipo="atencion" titulo="Copia atrasada">{copias.ultima ? 'La última copia es del ' + fechaHora(copias.ultima) + '.' : 'Todavía no has hecho ninguna copia.'} Haz una ahora.</Aviso>
+          {#if !(aj.carpetaCopias ?? copias.carpeta)}<Aviso tipo="bloqueo" titulo="No se están haciendo copias de seguridad">Elige una carpeta de copias, mejor en un disco externo o un USB. Mientras no haya carpeta no se hace ninguna copia, ni la manual ni la automática diaria.</Aviso>
+          {:else if copias.atrasada}<Aviso tipo="atencion" titulo="Copia atrasada">{copias.ultima ? 'La última copia es del ' + fechaHora(copias.ultima) + '.' : 'Todavía no has hecho ninguna copia.'} Haz una ahora.</Aviso>
           {:else}<Aviso tipo="ok" titulo="Copias al día">Última copia: {fechaHora(copias.ultima)}.</Aviso>{/if}
-          <dl class="par"><dt>Copias guardadas</dt><dd>{copias.total}</dd><dt>Carpeta</dt><dd>{aj.carpetaCopias ?? copias.carpeta ?? 'La carpeta por defecto del programa'}</dd></dl>
+          <dl class="par"><dt>Copias guardadas</dt><dd>{copias.total}</dd><dt>Carpeta</dt><dd>{#if aj.carpetaCopias ?? copias.carpeta}{aj.carpetaCopias ?? copias.carpeta}{:else}<strong class="error-texto" style="font-size:inherit" data-prueba="sin-carpeta-copias">Ninguna: no se están haciendo copias</strong>{/if}</dd></dl>
           <div class="fila"><button class="btn" onclick={elegirCarpeta}>Elegir carpeta…</button><span class="espacio"></span>
             <button class="btn principal" onclick={hacerCopia} disabled={haciendo}>{haciendo ? 'Creando copia…' : 'Crear copia ahora'}</button></div>
           <p class="suave pequeno sin-margen">Las copias van cifradas. Guarda también una copia fuera del ordenador (otro disco o la nube de la farmacia).</p>
