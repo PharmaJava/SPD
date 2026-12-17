@@ -7,8 +7,7 @@
   import { onMount, tick } from 'svelte';
   import { spd, datos } from '../api.ts';
   import type { Ajustes, EntradaEnvaseParams, MedicamentoDto, ResultadoEntradaEnvase, TratamientoDto } from '../../servicios/api.ts';
-  import { normalizarCN, parsearGS1, GS } from '../../dominio/gs1.ts';
-  import { MAX_UNIDADES_ENVASE } from '../../dominio/entrada-envase.ts';
+  import { constantes, pedidor, vigente, type Pedido } from '../lib/dominio.ts';
   import { mensajeError } from '../componentes/util.ts';
   import Dialogo from '../componentes/Dialogo.svelte';
   import { fecha, hoyIso } from '../lib/formato.ts';
@@ -52,8 +51,16 @@
   let campoUnidades: HTMLInputElement | undefined = $state();
   let btnGuardar: HTMLButtonElement | undefined = $state();
 
+  const { separadorGs: GS, maxUnidadesEnvase } = constantes();
+
   // ── derivados ──
-  const cn6 = $derived(normalizarCN(cn));
+  // El CN de 6 cifras lo lee el programa. Mientras no llega el de lo escrito AHORA no hay CN (no se puede guardar).
+  let pedidoCn = $state<Pedido<string | null> | null>(null);
+  const pedirCn = pedidor((t: string) => spd.normalizarCN(t), (x) => (pedidoCn = x));
+  $effect(() => { pedirCn([cn]); });
+  const cnR = $derived(vigente(pedidoCn, [cn]));
+  const cn6 = $derived(cnR?.ok ? cnR.datos : null);
+  const errorCn = $derived(cnR && !cnR.ok ? `No se ha podido leer el código nacional: ${cnR.error}` : '');
   const unidadesTexto = $derived(unidadesTxt.trim() ? unidadesTxt : medicamento?.unidadesEnvase ? String(medicamento.unidadesEnvase) : '');
   const unidades = $derived(Number(unidadesTexto.replace(',', '.')));
   const unidadesOk = $derived(Number.isFinite(unidades) && unidades > 0 && Number.isInteger(unidades));
@@ -117,19 +124,24 @@
     const c = cn6;
     medicamento = undefined;
     if (!c) return;
-    let vigente = true;
+    let sigue = true;
     spd.obtenerMedicamento(c).then(r => {
-      if (!vigente) return;
+      if (!sigue) return;
       medicamento = r.ok ? r.datos : undefined;
       if (r.ok && r.datos) {
-        proponerTratamiento(c, r.datos);
+        void proponerTratamiento(c, r.datos);
       }
     });
-    return () => { vigente = false; };
+    return () => { sigue = false; };
   });
-  function proponerTratamiento(c: string, m: MedicamentoDto) {
-    const exacto = tratamientos.filter(t => t.cnPreferente && normalizarCN(t.cnPreferente) === c);
+  async function proponerTratamiento(c: string, m: MedicamentoDto) {
     tratamientoId = '';      // cada medicamento nuevo empieza sin tratamiento: nunca se arrastra el de la caja anterior
+    const lista = tratamientos;
+    const cns = await Promise.all(lista.map(t => (t.cnPreferente ? spd.normalizarCN(t.cnPreferente) : Promise.resolve(null))));
+    if (cn6 !== c) return;   // mientras tanto se ha cambiado de caja
+    // Si no se ha podido leer algún CN, no se propone nada: lo elige la persona.
+    if (cns.some(r => r && !r.ok)) { errorEscaneo = 'No se ha podido proponer el tratamiento: elígelo en la lista.'; return; }
+    const exacto = lista.filter((t, i) => { const r = cns[i]; return !!r && r.ok && r.datos === c; });
     if (exacto.length === 1) { tratamientoId = exacto[0].id; return; }
     const pa = (m.principiosActivos ?? '').toLowerCase();
     const parecidos = pa ? tratamientos.filter(t => t.principioActivo && pa.includes(t.principioActivo.toLowerCase())) : [];
@@ -162,14 +174,24 @@
     if (conservarNada) { cn = ''; lote = ''; caducidad = ''; serie = ''; lectura = ''; }
     ambiguas = null; unidadesEditadas = false; unidadesTxt = ''; exito = ''; errorGuardar = '';
   }
+  // La lectura la hace el programa. Si llega otro escaneo antes de que vuelva, sólo cuenta el último.
+  let escaneos = 0;
+  const fallaLectura = (error: string) => { pita(); errorEscaneo = `No se ha podido leer el código: ${error} Vuelve a escanear la caja o escribe los datos a mano.`; };
   async function procesarEscaneo(bruto: string) {
     const t = bruto.trim(); errorEscaneo = ''; exito = '';
     if (!t) return;
+    const mio = ++escaneos;
     const sep = ajustes?.lector.separadorGs ?? '';
     if (pareceDataMatrix(t, sep)) {
-      const l = parsearGS1(bruto, { separadores: sep ? [sep] : [] });
+      const rl = await spd.parsearGS1(bruto, { separadores: sep ? [sep] : [] });
+      if (mio !== escaneos) return;
+      if (!rl.ok) { fallaLectura(rl.error); return; }
+      const l = rl.datos;
       if (l.gtin === undefined) {
-        const comoCn = normalizarCN(t);
+        const rc = await spd.normalizarCN(t);
+        if (mio !== escaneos) return;
+        if (!rc.ok) { fallaLectura(rc.error); return; }
+        const comoCn = rc.datos;
         if (comoCn) { limpiarCaja(); cn = comoCn; }
         else { pita(); errorEscaneo = 'No he podido leer ese código. Vuelve a escanear la caja o escribe el código nacional, el lote y la caducidad a mano.'; return; }
       } else {
@@ -180,7 +202,10 @@
         if (!l.cn) errorEscaneo = 'Ese código no es de un envase español: escribe el código nacional a mano.';
       }
     } else {
-      const c = normalizarCN(t);
+      const rc = await spd.normalizarCN(t);
+      if (mio !== escaneos) return;
+      if (!rc.ok) { fallaLectura(rc.error); return; }
+      const c = rc.datos;
       if (!c) { pita(); errorEscaneo = 'No reconozco ese código. El código nacional tiene 6 o 7 cifras.'; return; }
       limpiarCaja(); cn = c;
     }
@@ -312,10 +337,11 @@
       <h2 id="t-datos">Datos de la caja</h2>
       <div class="dos-campos">
         <div class="campo campo-grande"><label for="cn">Código nacional (CN)</label>
-          <input id="cn" bind:value={cn} inputmode="numeric" autocomplete="off" class="mono" data-prueba="cn" /></div>
+          <input id="cn" bind:value={cn} inputmode="numeric" autocomplete="off" class="mono" data-prueba="cn" />
+          {#if errorCn}<span class="error-texto" role="alert">{errorCn}</span>{/if}</div>
         <div class="campo campo-grande"><label for="unidades">Unidades de la caja</label>
           <input id="unidades" bind:this={campoUnidades} value={unidadesTexto} oninput={(e) => { unidadesTxt = e.currentTarget.value; unidadesEditadas = true; }} onkeydown={enterUnidades} inputmode="numeric" autocomplete="off" class="mono" data-prueba="unidades" />
-          <span class="ayuda">Un número entero entre 1 y {MAX_UNIDADES_ENVASE}.{#if medicamento?.unidadesEnvase} Del medicamento: {medicamento.unidadesEnvase}.{/if}</span></div>
+          <span class="ayuda">Un número entero entre 1 y {maxUnidadesEnvase}.{#if medicamento?.unidadesEnvase} Del medicamento: {medicamento.unidadesEnvase}.{/if}</span></div>
         <div class="campo campo-grande"><label for="lote">Lote <span class="suave">(obligatorio)</span></label>
           <input id="lote" bind:this={campoLote} bind:value={lote} oninput={alLote} onblur={() => { lote = normalizarLote(lote); }} onkeydown={pasarA(() => campoCaducidad)} autocomplete="off" spellcheck="false" data-prueba="lote" /></div>
         <div class="campo campo-grande"><label for="caducidad">Caducidad <span class="suave">(obligatoria)</span></label>

@@ -6,10 +6,7 @@
   import { onMount } from 'svelte';
   import { spd, datos } from '../api.ts';
   import type { MedicamentoDto, RespuestaCima, UsuarioPublico } from '../../servicios/api.ts';
-  import type { PropuestaDescripcion } from '../../dominio/descripcion-fisica.ts';
-  import type { Clasificacion } from '../../dominio/aptitud-spd.ts';
-  import { resumenDescripcion } from '../../dominio/descripcion-fisica.ts';
-  import { normalizarCN } from '../../dominio/gs1.ts';
+  import type { PropuestaDescripcion, Clasificacion } from '../../servicios/api.ts';
   import '../estilos/u2.css';
   import Modal from './preparacion/Modal.svelte';
   import Nota from './preparacion/Nota.svelte';
@@ -41,6 +38,8 @@
 
   // CIMA y ficha técnica
   let consultando = $state(false); let cima = $state<RespuestaCima | null>(null); let errorCima = $state('');
+  // Frase del aspecto que propone CIMA: la compone el programa al llegar la respuesta.
+  let resumenCima = $state<string | null>(null); let errorResumenCima = $state('');
   let textoFicha = $state(''); let analizando = $state(false); let errorFicha = $state('');
   let verFicha = $state(false);
 
@@ -76,19 +75,27 @@
   function elegir(m: MedicamentoDto) { sel = m; cargarForm(m); }
   const tocar = () => { modificado = true; okForm = ''; };
 
-  function aplicarPropuesta(d: PropuestaDescripcion | undefined, a: Clasificacion | null | undefined) {
+  /** Aplica la propuesta al formulario. La frase la compone el programa: si no llega, no se aplica NADA (ni a medias). */
+  async function aplicarPropuesta(d: PropuestaDescripcion | undefined, a: Clasificacion | null | undefined): Promise<boolean> {
+    let resumen = '';
+    if (d) {
+      const r = await spd.resumenDescripcion(d);
+      if (!r.ok) { errorForm = `No se ha podido aplicar la propuesta: ${r.error}`; return false; }
+      resumen = r.datos;
+    }
     if (d) {
       const cols = d.colores.filter(c => COLORES.includes(c));
       f.color1 = cols[0] ?? f.color1; f.color2 = cols[1] ?? '';
       const [ct = '', pf = ''] = (d.forma ?? '').split(',').map(x => x.trim());
       if (CONTORNOS.includes(ct)) f.contorno = ct; if (PERFILES.includes(pf)) f.perfil = pf;
       if (d.marcas.length) f.marcas = d.marcas.join(' / ');
-      f.descripcion = resumenDescripcion(d) || f.descripcion;
+      f.descripcion = resumen || f.descripcion;
       propuestaAvisos = d.avisos; propuestaRanura = d.ranura !== 'ninguna' && d.ranura !== 'sin_dato';
       // La ranura puede no servir para partir: se deja «sin confirmar» a propósito
     }
     if (a) { f.aptitud = a.estado; f.motivo = a.motivo; }
     tocar();
+    return true;
   }
 
   function colorTexto() { return [f.color1, f.color2].filter(Boolean).join(', '); }
@@ -110,10 +117,15 @@
 
   async function consultarCima() {
     if (!sel) return;
-    consultando = true; errorCima = ''; cima = null;
+    consultando = true; errorCima = ''; cima = null; resumenCima = null; errorResumenCima = '';
     const r = await spd.consultarCima(sel.cn);
+    if (!r.ok) { consultando = false; errorCima = r.error; return; }
+    if (r.datos.descripcion) {
+      const rr = await spd.resumenDescripcion(r.datos.descripcion);
+      if (rr.ok) resumenCima = rr.datos; else errorResumenCima = rr.error;
+    }
     consultando = false;
-    if (!r.ok) errorCima = r.error; else cima = r.datos;
+    cima = r.datos;
   }
   async function analizarFicha() {
     if (!sel || !textoFicha.trim()) return;
@@ -121,13 +133,21 @@
     const r = await spd.analizarFichaTecnica(textoFicha, sel.nombre, sel.formaFarmaceutica ?? undefined);
     analizando = false;
     if (!r.ok) { errorFicha = r.error; return; }
-    aplicarPropuesta(r.datos.descripcion, r.datos.aptitud);
-    okForm = 'Propuesta aplicada al formulario. Revísala y, si es correcta, confírmala.';
+    if (await aplicarPropuesta(r.datos.descripcion, r.datos.aptitud)) okForm = 'Propuesta aplicada al formulario. Revísala y, si es correcta, confírmala.';
   }
 
+  /** «Darlo de alta» desde una búsqueda sin resultados: si lo buscado es un CN, se lleva al formulario. */
+  async function altaDesdeBusqueda() {
+    const r = await spd.normalizarCN(texto);
+    abrirAlta(r.ok ? r.datos ?? '' : '');
+    if (!r.ok) errorAlta = `No se ha podido leer el código nacional de la búsqueda (${r.error}): escríbelo a mano.`;
+  }
   function abrirAlta(cn = '') { alta = { cn, nombre: '', forma: 'Comprimido', unidades: '' }; errorAlta = ''; altaAbierta = true; }
   async function darDeAlta() {
-    const cn = normalizarCN(alta.cn);
+    errorAlta = '';
+    const rc = await spd.normalizarCN(alta.cn);
+    if (!rc.ok) { errorAlta = `No se ha podido leer el código nacional: ${rc.error}`; return; }
+    const cn = rc.datos;
     if (!cn) { errorAlta = 'El código nacional tiene 6 o 7 cifras.'; return; }
     if (!alta.nombre.trim()) { errorAlta = 'Escribe el nombre del medicamento tal como viene en la caja.'; return; }
     const u = alta.unidades.trim() ? Number(alta.unidades.replace(',', '.')) : null;
@@ -159,7 +179,7 @@
     {#if cargando}<div class="cargando-linea">Buscando…</div>
     {:else if !lista.length}
       <div class="vacio">{soloIncompletas ? 'No hay fichas pendientes: todos los aspectos están confirmados.' : 'No hay ningún medicamento con ese nombre o código.'}
-        {#if !soloIncompletas}<div class="margen-s"><button class="btn" type="button" onclick={() => abrirAlta(normalizarCN(texto) ?? '')}>Darlo de alta</button></div>{/if}</div>
+        {#if !soloIncompletas}<div class="margen-s"><button class="btn" type="button" onclick={altaDesdeBusqueda}>Darlo de alta</button></div>{/if}</div>
     {:else}
       <div class="scroll-x">
         <table class="tabla" data-prueba="lista-med">
@@ -205,10 +225,10 @@
           <Nota gravedad="info" id="cima-no">No he podido consultar CIMA ahora. {cima.aviso ?? ''} Puedes rellenar la ficha a mano o pegar el texto de la ficha técnica.</Nota>
         {:else if cima}
           <Nota gravedad="info" id="cima-si">
-            <strong>CIMA propone:</strong> {cima.medicamento?.nombre ?? sel.nombre}{cima.descripcion ? ` — ${resumenDescripcion(cima.descripcion) || 'sin descripción del aspecto'}` : ''}.
+            <strong>CIMA propone:</strong> {cima.medicamento?.nombre ?? sel.nombre}{cima.descripcion ? ` — ${errorResumenCima ? `(no se ha podido componer la descripción: ${errorResumenCima})` : resumenCima || 'sin descripción del aspecto'}` : ''}.
             {#if cima.aptitud}<br />Aptitud SPD sugerida: <strong>{APTITUD[cima.aptitud.estado]?.t}</strong> — {cima.aptitud.motivo}{/if}
             {#if cima.aviso}<br />{cima.aviso}{/if}
-            {#snippet accion()}<button class="btn" type="button" onclick={() => aplicarPropuesta(cima?.descripcion, cima?.aptitud)}>Usar la propuesta</button>{/snippet}
+            {#snippet accion()}<button class="btn" type="button" onclick={() => void aplicarPropuesta(cima?.descripcion, cima?.aptitud)}>Usar la propuesta</button>{/snippet}
           </Nota>
         {/if}
 
