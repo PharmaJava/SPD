@@ -1,4 +1,4 @@
-//! Ciclo de una preparación (port de la primera mitad de `src/servicios/clinica-preparacion.ts`):
+//! Ciclo de una preparación (port de la primera mitad del antiguo `src/servicios/clinica-preparacion.ts`):
 //! borrador → preparado → validado → entregado (o anulado).
 //!
 //! - `crear_preparacion` guarda un BORRADOR (no descuenta unidades).

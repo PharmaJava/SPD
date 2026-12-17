@@ -1,7 +1,7 @@
 /**
  * Tipos del dominio que viajan por el contrato (`api.ts`). Las reglas viven en Rust (`src-tauri/dominio`, crate
  * spd-dominio); estos tipos son la FORMA de lo que el programa devuelve, copiada sin cambios de los antiguos
- * `src/dominio/*.ts` (cada bloque dice de qué fichero salió). Sólo tipos: este fichero no genera código.
+ * `src/dominio/*.ts` (retirados con Electron; cada bloque dice de qué fichero salió). Sólo tipos: este fichero no genera código.
  *
  * La interfaz no los importa de aquí: los toma de `api.ts`, que los reexporta.
  */

@@ -1,6 +1,6 @@
 //! Servidor de DESARROLLO del contrato (`src/servicios/api.ts`) por HTTP, sobre el backend de Rust.
 //!
-//! Port de `scripts/dev-servidor.mjs` con EXACTAMENTE el mismo protocolo, pero cada método llega a
+//! Port del antiguo `scripts/dev-servidor.mjs` con EXACTAMENTE el mismo protocolo, pero cada método llega a
 //! [`spd_lib::comandos::invocar_en`], el mismo despacho que el comando `invocar` de Tauri: no hay una segunda lógica.
 //! Lo usan las pantallas Svelte con `npm run dev:interfaz` (Vite proxifica `/api` → aquí) y los recorridos con Chromium.
 //! En el programa instalado NO existe: es otro crate del workspace y nada de `spd` depende de él.

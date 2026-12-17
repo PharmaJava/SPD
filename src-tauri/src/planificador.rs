@@ -1,4 +1,4 @@
-//! Copia automática (port de `src/principal/planificador-copias.ts`): intenta una copia cifrada cada pocas horas y
+//! Copia automática (port del antiguo `src/principal/planificador-copias.ts`): intenta una copia cifrada cada pocas horas y
 //! como máximo una por día (UTC) mientras el programa esté abierto. Un fallo no se repite en bucle: se reintenta en
 //! el siguiente turno y se anota (sin datos de pacientes). Sin carpeta de copias configurada no es un fallo del
 //! planificador ni se anota: no se copia a ningún otro sitio, el día NO se da por hecho (en cuanto se elija carpeta,

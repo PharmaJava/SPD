@@ -1,4 +1,4 @@
-//! Base de datos en disco cifrada con SQLCipher 4 (sustituye a `src/servicios/db.ts`, que usaba sql.js en memoria).
+//! Base de datos en disco cifrada con SQLCipher 4 (sustituye al antiguo `src/servicios/db.ts`, que usaba sql.js en memoria).
 //!
 //! - La clave es la clave de datos de 32 bytes, pasada CRUDA (`PRAGMA key = "x'…'"`): SQLCipher no deriva nada.
 //! - Una base nueva recibe `db/schema.sql` entero (versión 3) y después las migraciones numeradas de `MIGRACIONES`.

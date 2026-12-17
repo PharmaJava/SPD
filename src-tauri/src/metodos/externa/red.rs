@@ -1,5 +1,5 @@
 //! Grupo «Externo», parte «red»: CIMA, códigos QR/DataMatrix y actualizador. Sólo los métodos de esta parte; el resto
-//! los atiende el otro submódulo. Port de `consultarCima` y `codigoSvg` de `src/principal/externo.ts` y de los cuatro
+//! los atiende el otro submódulo. Port de `consultarCima` y `codigoSvg` del antiguo `src/principal/externo.ts` y de los cuatro
 //! métodos del actualizador que `main.ts` añadía a `externoCompleto`.
 //!
 //! - `codigoSvg` no necesita nada: responde siempre.

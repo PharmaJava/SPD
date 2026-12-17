@@ -1,5 +1,5 @@
 //! Almacén: la base cifrada `spd.db` (SQLCipher) + su fichero de claves `spd.llave` en la carpeta de datos
-//! (equivalente de `src/servicios/almacen.ts` para el diseño nuevo).
+//! (equivalente del antiguo `src/servicios/almacen.ts` para el diseño nuevo).
 //!
 //! Lo que cambia frente al TS, y por qué:
 //! - La base se escribe en disco transacción a transacción: ya no hay guardado diferido (`persistir`/`flush` con

@@ -1,4 +1,4 @@
-//! Ayudas comunes de los servicios clínicos base (port de `src/servicios/clinica/comun.ts`): sesión, fechas, texto y
+//! Ayudas comunes de los servicios clínicos base (port del antiguo `src/servicios/clinica/comun.ts`): sesión, fechas, texto y
 //! validaciones pequeñas. Sin acceso a disco ni red (sólo el `Contexto`).
 
 use chrono::{DateTime, Datelike, Duration, NaiveDate, SecondsFormat, Utc, Weekday};

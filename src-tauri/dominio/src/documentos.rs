@@ -1,4 +1,4 @@
-//! Port de `src/dominio/documentos.ts`.
+//! Port del antiguo `src/dominio/documentos.ts`.
 //!
 //! Renderizado de las plantillas de consentimiento (docs/09-consentimientos.md) y estado de los consentimientos
 //! firmados de un paciente.

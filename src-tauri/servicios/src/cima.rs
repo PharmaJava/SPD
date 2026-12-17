@@ -1,4 +1,4 @@
-//! Cliente de CIMA (AEMPS): port de `src/servicios/cima.ts`. La petición sale desde Rust, nunca desde la interfaz.
+//! Cliente de CIMA (AEMPS): port del antiguo `src/servicios/cima.ts`. La petición sale desde Rust, nunca desde la interfaz.
 //!
 //! ⚠️ No se ha podido probar contra la API real desde el entorno de desarrollo. Todo lo recibido se valida y cualquier
 //! respuesta rara se trata como `disponible: false` con aviso, nunca como dato (ver el comentario del TS).

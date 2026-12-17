@@ -1,4 +1,4 @@
-//! Port de `src/dominio/preparacion.ts`.
+//! Port del antiguo `src/dominio/preparacion.ts`.
 //!
 //! Evaluación de una PREPARACIÓN de SPD (docs/04 §4.3-4.4): ¿se puede validar?
 //!

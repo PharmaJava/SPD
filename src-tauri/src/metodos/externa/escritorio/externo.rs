@@ -1,4 +1,4 @@
-//! Port de `crearExterno` (`src/principal/externo.ts`) para impresoras, impresión, PDF, carpeta y portapapeles.
+//! Port de `crearExterno` (del antiguo `src/principal/externo.ts`) para impresoras, impresión, PDF, carpeta y portapapeles.
 //!
 //! Todo lo que toca el sistema entra por [`Escritorio`] (la `DepsExterno` del TS): la lógica se prueba con dobles en
 //! cualquier sistema y el adaptador real (Tauri + WebView2, `tauri_real.rs`) es fino.

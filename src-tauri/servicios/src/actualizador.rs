@@ -1,4 +1,4 @@
-//! Actualizaciones online: port de `src/principal/actualizaciones.ts` y `texto-actualizacion.ts`. Consulta SÓLO las
+//! Actualizaciones online: port del antiguo `src/principal/actualizaciones.ts` y `texto-actualizacion.ts`. Consulta SÓLO las
 //! releases públicas de PharmaJava/SPD por HTTPS. Las reglas (URL, versiones, sumas) son las de
 //! `spd_dominio::actualizaciones`; aquí va el flujo y la red.
 //!

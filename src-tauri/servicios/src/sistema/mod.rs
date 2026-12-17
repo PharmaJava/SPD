@@ -1,4 +1,4 @@
-//! Grupo «sistema» (port de `src/servicios/sistema.ts`): acceso a los datos cifrados, sesión, usuarios, farmacia,
+//! Grupo «sistema» (port del antiguo `src/servicios/sistema.ts`): acceso a los datos cifrados, sesión, usuarios, farmacia,
 //! ajustes, momentos, auditoría y copias.
 //!
 //! Reglas de acceso (doc 10.2): titular → todo; farmacéutico → ajustes, momentos, auditoría, copias; técnico y

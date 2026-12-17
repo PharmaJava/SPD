@@ -1,5 +1,5 @@
 //! Tipos compartidos del dominio (fechas ISO AAAA-MM-DD; cantidades en unidades de medicamento, admiten
-//! fracciones 0.5 / 0.25). Sin lógica. Port de `src/dominio/tipos.ts`.
+//! fracciones 0.5 / 0.25). Sin lógica. Port del antiguo `src/dominio/tipos.ts`.
 //!
 //! Los números que el dominio VALIDA (días de la semana, cada N días, ciclos, unidades) son `f64`, igual que en
 //! TypeScript: así un 2,5 llega a la regla y recibe su mensaje en vez de fallar al deserializar.

@@ -1,5 +1,6 @@
 //! Dominio de SPD: reglas puras (sin disco, red ni interfaz). Única copia de la lógica (regla 5 de CLAUDE.md).
-//! Cada módulo es el port de `src/dominio/<nombre>.ts`; sus pruebas viven en `pruebas/`.
+//! Cada módulo es el port del antiguo `src/dominio/<nombre>.ts` (TypeScript, retirado con Electron: está en el historial
+//! de git); sus pruebas viven en `pruebas/`.
 
 pub mod actualizaciones;
 pub mod alergias_medicacion;

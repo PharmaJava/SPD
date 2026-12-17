@@ -1,4 +1,4 @@
-//! Seguridad de las ventanas (port de `src/principal/seguridad-ventana.ts`). La lógica es pura y se prueba sola;
+//! Seguridad de las ventanas (port del antiguo `src/principal/seguridad-ventana.ts`). La lógica es pura y se prueba sola;
 //! `endurecer` la engancha al constructor de la ventana principal.
 //!
 //!  - CSP estricta (la de `tauri.conf.json`; ver `CSP_INTERFAZ` y sus diferencias con Electron abajo).

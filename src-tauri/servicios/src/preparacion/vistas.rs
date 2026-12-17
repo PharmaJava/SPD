@@ -1,4 +1,4 @@
-//! Port de `src/servicios/preparacion/vistas.ts`: HTML imprimible de una preparación (etiqueta con el motor de
+//! Port del antiguo `src/servicios/preparacion/vistas.ts`: HTML imprimible de una preparación (etiqueta con el motor de
 //! etiquetas del dominio y hoja A4 del paciente) y los métodos `vistaEtiqueta` / `vistaHojaPaciente`.
 //!
 //! Reglas (regla 1): nada se imprime «a medias»; sólo una preparación VALIDADA (o entregada) es imprimible, las

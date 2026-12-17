@@ -1,4 +1,4 @@
-//! Port de `src/servicios/preparacion/carga.ts`: carga de la base y evaluación de una preparación.
+//! Port del antiguo `src/servicios/preparacion/carga.ts`: carga de la base y evaluación de una preparación.
 //!
 //! Lee del paciente todo lo que necesita el dominio, llama a `evaluar_preparacion` y completa el resultado con lo
 //! que la interfaz necesita para pintar (leyenda y alvéolos). Aquí NO se escribe nada.
