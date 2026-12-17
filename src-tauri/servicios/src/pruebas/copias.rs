@@ -209,7 +209,7 @@ fn crear_copia_errores_claros() {
 }
 
 #[test]
-fn estado_atrasada_sin_carpeta_sin_copias_o_pasados_2_dias() {
+fn estado_atrasada_sin_carpeta_sin_copias_o_pasados_30_dias() {
     let c = tempfile::tempdir().unwrap();
     let cs = c.path().display().to_string();
     let e = estado_de_copias(None, Utc::now());
@@ -224,13 +224,13 @@ fn estado_atrasada_sin_carpeta_sin_copias_o_pasados_2_dias() {
     );
     fs::write(c.path().join("spd-20261102-100000.datos"), cab()).unwrap();
     fs::write(c.path().join("spd-20261031-100000.datos"), cab()).unwrap();
-    let e = estado_de_copias(Some(&cs), f("2026-11-03T10:00:00Z"));
+    let e = estado_de_copias(Some(&cs), f("2026-11-20T10:00:00Z"));
     assert_eq!(
         (e.ultima.as_deref(), e.total, e.atrasada),
         (Some("2026-11-02T10:00:00.000Z"), 2, false)
     );
-    assert!(!estado_de_copias(Some(&cs), f("2026-11-04T10:00:00Z")).atrasada);
-    assert!(estado_de_copias(Some(&cs), f("2026-11-04T10:00:01Z")).atrasada);
+    assert!(!estado_de_copias(Some(&cs), f("2026-12-02T10:00:00Z")).atrasada);
+    assert!(estado_de_copias(Some(&cs), f("2026-12-02T10:00:01Z")).atrasada);
 }
 
 #[test]

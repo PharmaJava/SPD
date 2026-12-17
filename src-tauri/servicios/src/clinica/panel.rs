@@ -15,11 +15,10 @@ use crate::contexto::Contexto;
 use chrono::{DateTime, Utc};
 
 use crate::contrato::{CifrasHoy, EstadoCopias, GravedadTarea, PanelHoy, TareaHoy};
-use crate::copias::estado_de_copias;
+use crate::copias::{estado_de_copias, DIAS_COPIA_ATRASADA};
 use crate::error::ResultadoSpd;
 
 const UMBRAL_COBERTURA_DIAS: i64 = 7;
-const DIAS_COPIA_ATRASADA: i64 = 7;
 const ORDEN_TIPO: [&str; 13] = [
     "sin_carpeta_copias",
     "sin_consentimiento",

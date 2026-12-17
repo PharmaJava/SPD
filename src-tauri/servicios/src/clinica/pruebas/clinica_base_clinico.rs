@@ -1526,7 +1526,7 @@ fn panel_ficha_de_medicamento_en_uso_sin_confirmar_y_revision_vencida() {
 }
 
 #[test]
-fn panel_copia_atrasada_solo_si_la_ultima_copia_de_la_carpeta_es_de_hace_mas_de_7_dias() {
+fn panel_copia_atrasada_solo_si_la_ultima_copia_de_la_carpeta_es_de_hace_mas_de_30_dias() {
     let m = farma();
     // Un `ultima_copia` en los ajustes (lo que leía el TS y nadie escribía) no cuenta: mandan los ficheros.
     m.bd()
@@ -1535,13 +1535,13 @@ fn panel_copia_atrasada_solo_si_la_ultima_copia_de_la_carpeta_es_de_hace_mas_de_
             [],
         )
         .unwrap();
-    let c = carpeta_de_copias(&m, &["20261026-080000"]);
+    let c = carpeta_de_copias(&m, &["20261003-080000"]);
     let p = panel(&m);
     assert_eq!(p["copias"]["atrasada"], false);
     assert_eq!(p["copias"]["total"], 1);
     assert_eq!(p["tareas"].as_array().unwrap().len(), 0);
-    std::fs::remove_file(c.path().join("spd-20261026-080000.datos")).unwrap();
-    let _c = carpeta_de_copias(&m, &["20261010-080000"]);
+    std::fs::remove_file(c.path().join("spd-20261003-080000.datos")).unwrap();
+    let _c = carpeta_de_copias(&m, &["20261002-080000"]);
     let p = panel(&m);
     assert_eq!(p["copias"]["atrasada"], true);
     assert_eq!(tipos(&p), ["copia_atrasada"]);
@@ -1549,7 +1549,7 @@ fn panel_copia_atrasada_solo_si_la_ultima_copia_de_la_carpeta_es_de_hace_mas_de_
     assert!(p["tareas"][0]["texto"]
         .as_str()
         .unwrap()
-        .contains("10/10/2026"));
+        .contains("02/10/2026"));
 }
 
 #[test]
