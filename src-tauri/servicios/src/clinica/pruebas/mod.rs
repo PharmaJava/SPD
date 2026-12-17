@@ -4,6 +4,7 @@
 mod clinica_base;
 mod clinica_base_clinico;
 mod correcciones;
+mod endurecimiento;
 mod origen_paciente;
 
 use chrono::{DateTime, Utc};

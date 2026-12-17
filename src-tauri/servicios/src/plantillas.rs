@@ -1,4 +1,4 @@
-//! Plantillas de documentos embebidas en el programa (port de `src/servicios/plantillas-documentos.ts`, que se
+//! Plantillas de documentos embebidas en el programa (port del antiguo `src/servicios/plantillas-documentos.ts`, que se
 //! generaba desde `plantillas/consentimientos/*.md`). Aquí se incluyen los mismos ficheros al compilar: no hay copia
 //! que se desincronice.
 

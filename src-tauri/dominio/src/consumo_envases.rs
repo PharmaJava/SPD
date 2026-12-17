@@ -1,4 +1,4 @@
-//! Port de `src/dominio/consumo-envases.ts`.
+//! Port del antiguo `src/dominio/consumo-envases.ts`.
 //!
 //! Consumo de envases (cajas custodiadas) al preparar un SPD.
 //!

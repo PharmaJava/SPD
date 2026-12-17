@@ -2,6 +2,12 @@
 
 **Estado:** propuesta · **Fecha:** 28-oct-2026
 
+> **Actualización (versión 2.0): el stack pasó a Tauri 2 + Rust.** Lo de abajo es la decisión ORIGINAL (Electron +
+> TypeScript), que se conserva como historia. Hoy la impresión con tamaño exacto la resuelve WebView2 desde Rust, la
+> base es SQLCipher en disco, la clave se protege con Argon2id o DPAPI, el dominio es el crate `spd-dominio`
+> (`src-tauri/dominio`) y la interfaz sigue siendo Svelte 5. Electron, sql.js y el TypeScript del proceso principal,
+> los servicios y el dominio se retiraron (ver [MIGRACION-TAURI.md](MIGRACION-TAURI.md), «Limpieza de Electron»).
+
 ## Requisitos que deciden
 
 | Requisito | Peso |

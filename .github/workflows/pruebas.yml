@@ -1,7 +1,9 @@
-# Pruebas: en cada push y pull request, en Linux.
-#  1) npm ci            instala EXACTAMENTE lo que dice package-lock.json.
-#  2) npm test          pruebas del dominio, servicios y proceso principal (node --test, sin Electron).
-#  3) npm run typecheck comprobación de tipos de todo el código y de las pruebas.
+# Pruebas: en cada push y pull request.
+#  1) npm ci                 instala EXACTAMENTE lo que dice package-lock.json.
+#  2) npm test               pruebas de la interfaz (node --test): las reglas y los servicios se prueban en Rust.
+#  3) npm run typecheck      comprobación de tipos del contrato, la interfaz y las pruebas.
+#  4) npm run build:interfaz la interfaz compila (Vite + Svelte).
+#  Y el backend de Rust (Tauri 2) en Linux y en Windows: fmt, clippy y cargo test del workspace.
 name: Pruebas
 on: [push, pull_request]
 jobs:
@@ -13,12 +15,10 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-      # ELECTRON_SKIP_BINARY_DOWNLOAD: las pruebas no ejecutan Electron; así no se descargan ~100 MB.
       - run: npm ci
-        env:
-          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       - run: npm test
       - run: npm run typecheck
+      - run: npm run build:interfaz
 
   # Backend Rust (Tauri 2): dominio puro, servicios cifrados y capa Tauri.
   rust:

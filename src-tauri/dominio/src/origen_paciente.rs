@@ -1,4 +1,4 @@
-//! Port de `src/dominio/origen-paciente.ts`.
+//! Port del antiguo `src/dominio/origen-paciente.ts`.
 //!
 //! Origen del paciente: individual (vive en su domicilio) o procedente de un centro. Dominio puro.
 //!

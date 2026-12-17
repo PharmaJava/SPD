@@ -12,6 +12,8 @@ pub mod ventana;
 #[cfg(test)]
 mod pruebas;
 #[cfg(test)]
+mod pruebas_acceso;
+#[cfg(test)]
 mod pruebas_recorrido;
 
 use std::sync::Arc;

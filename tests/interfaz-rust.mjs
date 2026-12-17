@@ -30,14 +30,7 @@ const DIST = join(RAIZ, 'dist/interfaz');
 if (!existsSync(join(DIST, 'index.html'))) { console.error('Falta la interfaz compilada: npm run build:interfaz'); process.exit(2); }
 
 // ── backend de Rust + servidor estático con proxy /api (sin Origin, Host local, como Vite) ──
-// SPD_SERVIDOR=ts: el mismo recorrido contra scripts/dev-servidor.mjs (sólo para comparar, hasta la limpieza).
-let srv;
-if (process.env.SPD_SERVIDOR === 'ts') {
-  const { crearServidorDev } = await import(pathToFileURL(join(RAIZ, 'scripts/dev-servidor.mjs')).href);
-  const dev = await crearServidorDev({ rutaDatos: DATOS, carpetaImpresos: join(DATOS, 'impresos') });
-  await new Promise(r => dev.servidor.listen(PUERTO_API, '127.0.0.1', r));
-  srv = { cerrar: () => dev.cerrar() };
-} else srv = await arrancarServidorRust({ puerto: PUERTO_API, datos: DATOS, sinRed: true });
+const srv = await arrancarServidorRust({ puerto: PUERTO_API, datos: DATOS, sinRed: true });
 const TIPOS = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.map': 'application/json' };
 const web = http.createServer((req, res) => {
   if (req.url.startsWith('/api/')) {

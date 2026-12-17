@@ -1,4 +1,4 @@
-//! Port de `src/dominio/auditoria.ts`.
+//! Port del antiguo `src/dominio/auditoria.ts`.
 //!
 //! Registro de auditoría inmutable con cadena de hash SHA-256.
 //!

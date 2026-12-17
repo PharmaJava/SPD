@@ -17,7 +17,7 @@
 | Idea | Cómo queda en SPD |
 |---|---|
 | Flujo en etapas separadas (preparar → revisar → corregir) | Ya está: `borrador → preparado → validado → entregado → anulado`, con **validación obligatoria por un farmacéutico** y registro de quién hizo cada paso |
-| Disposición configurable del blíster (rotación, sentido, día de inicio, lado de arranque) | **Implementado**: `src/dominio/disposicion-blister.ts` (15 pruebas, 4 mutaciones). Y columnas nuevas en `plantilla_blister` |
+| Disposición configurable del blíster (rotación, sentido, día de inicio, lado de arranque) | **Implementado**: `src-tauri/dominio/src/disposicion_blister.rs` (en la 1.x, `src/dominio/disposicion-blister.ts`: 15 pruebas, 4 mutaciones). Y columnas nuevas en `plantilla_blister` |
 | Buscar por lote | Más: **trazabilidad inversa completa** (alerta de calidad → envases en custodia → blísteres preparados → blísteres entregados) |
 | Uso de medicamentos | Informe de consumo por medicamento y periodo, con cobertura (días que le quedan a cada paciente) |
 | Albarán de entrega a centros | Tablas `albaran_entrega` y `albaran_linea`: un albarán por centro con varios blísteres, quien recibe y firma |

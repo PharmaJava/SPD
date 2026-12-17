@@ -91,3 +91,54 @@ fn fortaleza_y_politica_de_la_contrasena() {
         "mi-contraseña-farmacia"
     );
 }
+
+// Procedencia: tests/correcciones-funcionales.test.ts, punto 5.
+#[test]
+fn c5_politica_unica_de_contrasena_10_caracteres_y_fortaleza_aceptable_la_misma_que_el_medidor() {
+    let nivel = |p: &str| fortaleza_contrasena(p).nivel;
+    assert_eq!(nivel("corta"), 0);
+    assert_eq!(nivel("qwertyuiop"), 1);
+    assert_eq!(nivel("Qwertyuiop"), 2);
+    assert_eq!(nivel("qwertyuiopasdf"), 2);
+    assert_eq!(nivel("Qwertyuiopasd1!"), 4);
+    assert_eq!(
+        nivel("contraseña-larga-1"),
+        0,
+        "empieza por una palabra típica"
+    );
+    assert_eq!(nivel("aaaaaaaaaaaaaaaa"), 0);
+    assert_eq!(fortaleza_contrasena("Qwertyuiop").texto, "Aceptable");
+    // 5, null y undefined del TS no son texto: en Rust no llegan (la interfaz manda siempre una cadena).
+    for mala in [
+        "",
+        "corta",
+        "123456789",
+        "abcdefghi",
+        "qwertyuiop",
+        "contraseña-larga-1",
+        "aaaaaaaaaaaaaaaa",
+        "password12345",
+    ] {
+        assert_eq!(
+            exigir_contrasena_valida(mala).unwrap_err().codigo,
+            COD_CONTRASENA_DEBIL,
+            "{mala}"
+        );
+    }
+    assert!(exigir_contrasena_valida("corta")
+        .unwrap_err()
+        .mensaje
+        .contains("al menos 10 caracteres"));
+    assert!(exigir_contrasena_valida("qwertyuiop")
+        .unwrap_err()
+        .mensaje
+        .contains("demasiado fácil de adivinar"));
+    for buena in [
+        "Qwertyuiop",
+        "qwertyuiopasdf",
+        "mi-frase-de-paso",
+        "Farmacia#2026",
+    ] {
+        assert_eq!(exigir_contrasena_valida(buena).unwrap(), buena);
+    }
+}

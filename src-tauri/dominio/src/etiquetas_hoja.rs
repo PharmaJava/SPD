@@ -1,4 +1,4 @@
-//! Port de `src/dominio/etiquetas-hoja.ts`: modos de impresión de la etiqueta del SPD (doc 07, §7.6).
+//! Port del antiguo `src/dominio/etiquetas-hoja.ts`: modos de impresión de la etiqueta del SPD (doc 07, §7.6).
 //!
 //! FUNCIONES PURAS: sin DOM, sin disco. Cálculo en milímetros y generación de HTML con `@page` y posiciones
 //! absolutas en mm: lo impreso NO depende de los márgenes de la impresora (hay que imprimir con «Escala 100 %»

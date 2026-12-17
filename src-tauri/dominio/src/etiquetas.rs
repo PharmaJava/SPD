@@ -1,4 +1,4 @@
-//! Port de `src/dominio/etiquetas.ts`: motor de plantillas de etiqueta del SPD (doc 07, §7.3-7.4).
+//! Port del antiguo `src/dominio/etiquetas.ts`: motor de plantillas de etiqueta del SPD (doc 07, §7.3-7.4).
 //!
 //! FUNCIONES PURAS: sin DOM, sin disco. Generan cadenas (HTML con CSS en mm).
 //! El código (QR, DataMatrix…) lo dibuja otra capa: aquí sólo se emite un

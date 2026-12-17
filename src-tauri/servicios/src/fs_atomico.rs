@@ -1,4 +1,4 @@
-//! Escritura atómica de ficheros (port de `src/servicios/fs-atomico.ts`): temporal → fsync → rename.
+//! Escritura atómica de ficheros (port del antiguo `src/servicios/fs-atomico.ts`): temporal → fsync → rename.
 //! Un corte de luz deja el fichero anterior entero o el nuevo entero, nunca uno a medias.
 
 use std::fs::{self, OpenOptions};

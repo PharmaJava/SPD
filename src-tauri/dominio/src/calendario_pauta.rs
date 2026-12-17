@@ -1,4 +1,4 @@
-//! Port de `src/dominio/calendario-pauta.ts`.
+//! Port del antiguo `src/dominio/calendario-pauta.ts`.
 //!
 //! Calendario de una pauta: qué días toca toma y cuántas unidades.
 //!

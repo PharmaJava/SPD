@@ -8,6 +8,7 @@ mod calendario_pauta;
 mod clave_recuperacion;
 mod consumo_envases;
 mod contexto_pruebas;
+mod correcciones_funcionales;
 mod correcciones_tester;
 mod descripcion_fisica;
 mod disposicion_blister;

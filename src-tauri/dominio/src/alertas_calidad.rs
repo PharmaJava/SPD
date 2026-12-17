@@ -1,4 +1,4 @@
-//! Port de `src/dominio/alertas-calidad.ts`.
+//! Port del antiguo `src/dominio/alertas-calidad.ts`.
 //!
 //! Alertas de calidad (AEMPS) sobre cajas YA custodiadas y trazabilidad inversa (docs/04-flujos.md §4.7).
 //!

@@ -1,5 +1,9 @@
 # 14. Distribución del instalador (decidido: desde GitHub)
 
+> **Nota (2.0):** lo que dice abajo de `electron-builder` y `electron-updater` es de la 1.x. Hoy el instalador NSIS
+> lo hace `npm run tauri:build` (en Actions, `.github/workflows/release.yml`) y el actualizador es el propio del
+> programa (`src-tauri/servicios/src/actualizador.rs`); ver «Paso de la 1.x (Electron) a la 2.0 (Tauri)».
+
 ## Cómo
 
 Cada versión es una **release de GitHub** con el instalador de Windows

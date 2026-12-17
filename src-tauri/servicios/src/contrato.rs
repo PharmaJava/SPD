@@ -28,7 +28,7 @@ pub use spd_dominio::origen_paciente::{OrigenPaciente, ResumenOrigen, TipoCentro
 
 use crate::error::{ResultadoSpd, COD_ERROR_INTERNO};
 
-/// `ResultadoPreparacion` de `src/dominio/preparacion.ts`. TODO preparacion: sustituir por el tipo de `spd-dominio`
+/// `ResultadoPreparacion` del antiguo `src/dominio/preparacion.ts`. TODO preparacion: sustituir por el tipo de `spd-dominio`
 /// cuando esté portado (hoy `dominio/src/preparacion.rs` está vacío). Es un mapa porque `EvaluacionPreparacion` lo
 /// extiende (`#[serde(flatten)]`).
 pub type ResultadoPreparacion = Map<String, Value>;

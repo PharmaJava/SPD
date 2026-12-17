@@ -1,4 +1,4 @@
-//! Port de `src/dominio/actualizaciones.ts`.
+//! Port del antiguo `src/dominio/actualizaciones.ts`.
 //!
 //! Actualizaciones del programa: lógica PURA (sin red, disco ni interfaz). A partir del JSON de las releases de
 //! GitHub decide qué versión es más nueva (semver), qué fichero es el instalador y cuál la lista de sumas SHA-256,

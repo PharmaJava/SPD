@@ -1,4 +1,4 @@
-//! Copias de seguridad (port de `src/servicios/copias.ts`, con el formato de fichero nuevo).
+//! Copias de seguridad (port del antiguo `src/servicios/copias.ts`, con el formato de fichero nuevo).
 //!
 //! Una copia es UN fichero `spd-AAAAMMDD-HHMMSS.datos` (UTC) en la carpeta de copias:
 //!

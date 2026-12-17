@@ -1,4 +1,4 @@
-//! Ayudas PURAS de impresión (port de `src/principal/impresion.ts`): conversiones y validación de lo que llega de la
+//! Ayudas PURAS de impresión (port del antiguo `src/principal/impresion.ts`): conversiones y validación de lo que llega de la
 //! interfaz. Sin Tauri ni WebView2: se prueban en cualquier sistema.
 //!
 //! Diferencia con Electron: `webContents.print` pedía el papel en micras; `ICoreWebView2PrintSettings` lo pide en

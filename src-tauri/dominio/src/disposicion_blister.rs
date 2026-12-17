@@ -1,4 +1,4 @@
-//! Port de `src/dominio/disposicion-blister.ts`.
+//! Port del antiguo `src/dominio/disposicion-blister.ts`.
 //!
 //! Disposición del blíster: en qué fila y columna cae cada día y cada toma.
 //!

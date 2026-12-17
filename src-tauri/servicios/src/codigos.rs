@@ -1,4 +1,4 @@
-//! QR y DataMatrix en SVG, sin red (port de `src/servicios/codigos.ts`).
+//! QR y DataMatrix en SVG, sin red (port del antiguo `src/servicios/codigos.ts`).
 //!
 //! Se usa para el QR de la etiqueta (enlace a la hoja A4 del SPD) y para códigos de custodia. El texto se codifica
 //! TAL CUAL (sus bytes UTF-8): este módulo no interpreta nada. Límites: un texto vacío, demasiado largo o con

@@ -1,4 +1,4 @@
-//! Port de `src/servicios/preparacion/util.ts`: sesión, fechas en hora de Madrid, ajustes y lectura de filas.
+//! Port del antiguo `src/servicios/preparacion/util.ts`: sesión, fechas en hora de Madrid, ajustes y lectura de filas.
 //!
 //! Las filas se leen como mapa JSON ([`R`]) igual que el `Record<string, any>` del TS, y se convierten con las
 //! reglas de JS (`String(x)`, `Number(x)`, `x ?? null`), para que cada conversión haga lo mismo que en el TS.
