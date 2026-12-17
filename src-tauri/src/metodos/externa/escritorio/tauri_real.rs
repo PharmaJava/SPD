@@ -69,9 +69,15 @@ pub fn crear_carpeta_exclusiva_con(carpeta: &Path, prefijo: &str) -> Result<Path
         .map_or(0, |d| d.as_nanos());
     for i in 0..100u32 {
         let c = carpeta.join(format!("{prefijo}{}-{semilla:x}-{i}", std::process::id()));
-        let mut b = std::fs::DirBuilder::new();
         #[cfg(unix)]
-        std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
+        let b = {
+            let mut b = std::fs::DirBuilder::new();
+            std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
+            b
+        };
+        // En Windows la carpeta hereda los permisos de la carpeta de datos del usuario.
+        #[cfg(not(unix))]
+        let b = std::fs::DirBuilder::new();
         match b.create(&c) {
             Ok(()) => return Ok(c),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
