@@ -20,6 +20,10 @@
   let editandoDatos = $state<Partial<TratamientoDto> | null>(null); let errDatos = $state<Record<string, string>>({}); let errGeneral = $state<string | null>(null); let ocupado = $state(false);
   let conPauta = $state<TratamientoDto | null>(null); let finalizando = $state<TratamientoDto | null>(null); let versiones = $state<number | null>(null);
   let cnNombre = $state<string | null>(null);
+  // Lo que avisa el programa al guardar una pauta o finalizar (p. ej. un blíster ya hecho que lleva la pauta anterior o el
+  // medicamento suspendido). Se queda en pantalla hasta que alguien lo lee: no es una tostada que se va sola.
+  let avisosTrasCambio = $state<string[]>([]);
+  const avisosNuevos = (antes: TratamientoDto | null, despues: TratamientoDto) => (despues.avisos ?? []).filter(a => !(antes?.avisos ?? []).includes(a));
 
   $effect(() => { if (verFinalizados) spd.listarTratamientos(pacienteId, true).then(r => { if (r.ok) finalizados = r.datos.filter(t => t.finalizadoEn); }); });
   const activos = $derived((tratamientos ?? []).filter(t => !t.finalizadoEn));
@@ -54,7 +58,7 @@
   }
   async function finalizar(motivo: string) {
     const t = finalizando!; const r = await spd.finalizarTratamiento(t.id, motivo);
-    if (r.ok) { finalizando = null; avisar('Tratamiento finalizado.'); alcambiar(); if (verFinalizados) verFinalizados = false; } else { finalizando = null; avisar(r.error, 'bloqueo', 6000); }
+    if (r.ok) { finalizando = null; avisosTrasCambio = avisosNuevos(t, r.datos); avisar('Tratamiento finalizado.'); alcambiar(); if (verFinalizados) verFinalizados = false; } else { finalizando = null; avisar(r.error, 'bloqueo', 6000); }
   }
   const sinAspecto = (t: TratamientoDto) => t.emblistable && t.medicamento && t.medicamento.descripcionEstado !== 'confirmada';
 </script>
@@ -64,6 +68,13 @@
   <label class="marca"><input type="checkbox" bind:checked={verFinalizados} />Ver también los finalizados</label>
   <button class="btn principal" onclick={nuevo}>Nuevo tratamiento</button>
 </div>
+
+{#if avisosTrasCambio.length}
+  <div data-prueba="avisos-tras-cambio">
+    <Aviso tipo="atencion" titulo="Revisa esto antes de seguir">{#each avisosTrasCambio as a}<span style="display:block">{a}</span>{/each}</Aviso>
+    <button class="btn" type="button" onclick={() => (avisosTrasCambio = [])}>Entendido</button>
+  </div>
+{/if}
 
 {#if !tratamientos}<Cargando />
 {:else if !activos.length}
@@ -132,7 +143,7 @@
 </Dialogo>
 
 {#key conPauta?.id}
-  <EditorPauta tratamiento={conPauta} {momentos} oncancelar={() => (conPauta = null)} onguardado={() => { conPauta = null; alcambiar(); }} />
+  <EditorPauta tratamiento={conPauta} {momentos} oncancelar={() => (conPauta = null)} onguardado={(d) => { avisosTrasCambio = avisosNuevos(conPauta, d); conPauta = null; alcambiar(); }} />
 {/key}
 
 <Confirmar abierto={!!finalizando} titulo="Finalizar tratamiento" mensaje={`¿Dejar de preparar ${finalizando?.principioActivo ?? ''}? Queda en el historial; no se borra.`}

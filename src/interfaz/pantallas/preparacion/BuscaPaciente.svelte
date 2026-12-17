@@ -20,6 +20,10 @@
   let entrada: HTMLInputElement | undefined = $state();
   let temporizador: ReturnType<typeof setTimeout> | undefined;
   let peticion = 0;
+  // Texto con el que se pidieron los `resultados` que hay en pantalla. Si se ha escrito otra cosa, son de otra búsqueda:
+  // Intro NO puede elegir uno de ellos (elegiría a otro paciente). Se apunta y se elige al llegar los buenos.
+  let textoResultados = $state<string | null>(null);
+  let intro = false;
 
   onMount(async () => {
     if (idInicial && !paciente) {
@@ -34,20 +38,26 @@
     temporizador = setTimeout(async () => {
       const mi = ++peticion; cargando = true; error = '';
       try {
-        const r = await datos(spd.listarPacientes({ texto: texto.trim(), estado: 'activo' }));
+        const pedido = texto.trim();
+        const r = await datos(spd.listarPacientes({ texto: pedido, estado: 'activo' }));
         if (mi !== peticion) return;
-        resultados = r.slice(0, 8); indice = 0; abierta = true;
+        resultados = r.slice(0, 8); indice = 0; abierta = true; textoResultados = pedido;
+        if (intro && pedido === texto.trim()) { intro = false; if (resultados[0]) elegir(resultados[0]); }
       } catch (e) { error = mensaje(e); } finally { if (mi === peticion) cargando = false; }
     }, 180);
   }
   function elegir(p: PacienteResumen) {
-    paciente = { id: p.id, nombre: p.nombreCompleto }; abierta = false; texto = ''; resultados = [];
+    intro = false;
+    paciente = { id: p.id, nombre: p.nombreCompleto }; abierta = false; texto = ''; resultados = []; textoResultados = null;
     onElegir?.(paciente);
   }
   function tecla(e: KeyboardEvent) {
     if (e.key === 'ArrowDown') { e.preventDefault(); if (!abierta) buscar(); indice = Math.min(indice + 1, resultados.length - 1); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); indice = Math.max(indice - 1, 0); }
-    else if (e.key === 'Enter') { if (abierta && resultados[indice]) { e.preventDefault(); elegir(resultados[indice]); } }
+    else if (e.key === 'Enter') {
+      if (textoResultados !== texto.trim()) { e.preventDefault(); intro = true; buscar(); }
+      else if (abierta && resultados[indice]) { e.preventDefault(); elegir(resultados[indice]); }
+    }
     else if (e.key === 'Escape') { abierta = false; }
   }
   function cambiar() { paciente = null; setTimeout(() => entrada?.focus(), 0); }
@@ -62,7 +72,7 @@
     </div>
   {:else}
     <div class="busca">
-      <input id="busca-paciente" bind:this={entrada} bind:value={texto} oninput={buscar} onkeydown={tecla} onfocus={() => { if (!resultados.length) buscar(); else abierta = true; }}
+      <input id="busca-paciente" bind:this={entrada} bind:value={texto} oninput={() => { intro = false; buscar(); }} onkeydown={tecla} onfocus={() => { if (!resultados.length) buscar(); else abierta = true; }}
         onblur={() => setTimeout(() => (abierta = false), 150)}
         placeholder="Escribe el nombre o los apellidos…" autocomplete="off" role="combobox" aria-expanded={abierta} aria-controls="busca-paciente-lista" aria-autocomplete="list" />
       {#if abierta}

@@ -56,7 +56,7 @@ const DATAMATRIX = `01${gtin14}17281231${'10' + LOTE}${GS}21SERIE0001`;
 
 // ── navegador ──
 const navegador = await chromium.launch();
-const ctx = await navegador.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, locale: 'es-ES' });
+const ctx = await navegador.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, locale: 'es-ES', timezoneId: 'Europe/Madrid' });  // como un equipo en España: el servidor fecha «hoy» en hora de Madrid
 const pag = await ctx.newPage();
 const errores = [];
 pag.on('pageerror', e => errores.push('pageerror: ' + e.message));

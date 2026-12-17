@@ -10,7 +10,7 @@ const CAP = process.env.SPD_CAPTURAS ?? 'capturas/u1/';
 mkdirSync(CAP, { recursive: true });
 const errores = [];
 const fallosApi = [];
-const b = await chromium.launch(); const _cl = b.close.bind(b); const pg = await (await b.newContext({ viewport: { width: 1280, height: 800 }, locale: 'es-ES' })).newPage();
+const b = await chromium.launch(); const _cl = b.close.bind(b); const pg = await (await b.newContext({ viewport: { width: 1280, height: 800 }, locale: 'es-ES', timezoneId: 'Europe/Madrid' })).newPage();
 pg.on('console', m => { if (m.type() === 'error') errores.push(m.text()); });
 pg.on('pageerror', e => errores.push('pageerror ' + e.message));
 // Cada {ok:false} del backend (los esperados se ven en la lista: contraseña mala, clave que no coincide…).

@@ -246,7 +246,9 @@ fn particiones(t: &[u16]) -> Vec<Particion> {
 pub fn parsear_gs1(entrada: &str, op: &OpcionesGS1) -> LecturaGS1 {
     let hoy = op.hoy.unwrap_or_else(|| chrono::Utc::now().date_naive());
     let mut out = LecturaGS1::default();
-    let mut t = quitar_prefijo(entrada.trim_end_matches(['\r', '\n'])).to_string();
+    // Espacios, tabuladores e Intro alrededor: los añade el lector (sufijo o prefijo en modo teclado). El GS1 no admite
+    // espacios en sus campos (juego de caracteres 82), así que nunca son parte del lote ni del nº de serie.
+    let mut t = quitar_prefijo(entrada.trim_matches(|c: char| c.is_ascii_whitespace())).to_string();
     for s in op.separadores.iter().flatten() {
         if !s.is_empty() {
             t = t.replace(s.as_str(), GS);
