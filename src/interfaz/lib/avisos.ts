@@ -1,5 +1,5 @@
 /**
- * Estado de los avisos de «Hoy» marcados como vistos o quitados (reglas en dominio/avisos.ts).
+ * Estado de los avisos de «Hoy» marcados como vistos o quitados (reglas en reglas-avisos.ts).
  * En memoria de la sesión; sólo los TIPOS de avisos generales (sin paciente) se recuerdan en el equipo, nunca nombres.
  */
 import { writable, get } from 'svelte/store';
