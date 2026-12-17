@@ -1,6 +1,6 @@
 //! Traducción de `tests/etiquetas-hoja.test.ts` (mismas aserciones; una prueba por cada `test(...)`).
 //!
-//! No se traduce la parte que prueba `src/principal/impresion.ts` (`argumentosPdf`: el tamaño de página del
+//! No se traduce la parte que probaba el antiguo `src/principal/impresion.ts` (`argumentosPdf`: el tamaño de página del
 //! PDF en pulgadas). No es dominio: la impresión se rehace en la capa Tauri y su prueba irá allí.
 
 use regex::Regex;
