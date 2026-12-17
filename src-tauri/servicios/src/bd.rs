@@ -74,6 +74,21 @@ fn danada() -> ErrorSpd {
     )
 }
 
+/// SQLCipher sólo autentica las páginas que lee: se leen TODAS (HMAC de cada página y estructura de SQLite). Una base
+/// truncada o con una página tocada se rechaza aquí, antes de usarla, en vez de fallar a mitad de una operación.
+pub fn comprobar_integridad(bd: &Connection) -> ResultadoSpd<()> {
+    let mal: Option<String> = bd
+        .query_row("PRAGMA cipher_integrity_check", [], |f| f.get(0))
+        .ok();
+    let integra: String = bd
+        .query_row("PRAGMA integrity_check", [], |f| f.get(0))
+        .unwrap_or_default();
+    if mal.is_some() || integra != "ok" {
+        return Err(danada());
+    }
+    Ok(())
+}
+
 impl Bd {
     fn envolver(conn: Connection) -> Bd {
         Bd {
@@ -140,6 +155,7 @@ impl Bd {
         )
         .map_err(|_| danada())?;
         let bd = Self::desbloquear(conn, Some(clave))?;
+        comprobar_integridad(&bd)?;
         if bd.version()? < 1 {
             return Err(ErrorSpd::corrupto("la base no tiene esquema"));
         }
