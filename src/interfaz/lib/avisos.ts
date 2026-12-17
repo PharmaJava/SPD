@@ -3,8 +3,8 @@
  * En memoria de la sesión; sólo los TIPOS de avisos generales (sin paciente) se recuerdan en el equipo, nunca nombres.
  */
 import { writable, get } from 'svelte/store';
-import type { AvisoBasico, EstadoAvisos } from '../../dominio/avisos.ts';
-import { ESTADO_AVISOS_VACIO, marcarVisto, quitarAviso, quitarVistos, restaurarAvisos } from '../../dominio/avisos.ts';
+import type { AvisoBasico, EstadoAvisos } from './reglas-avisos.ts';
+import { ESTADO_AVISOS_VACIO, marcarVisto, quitarAviso, quitarVistos, restaurarAvisos } from './reglas-avisos.ts';
 import { guardarTiposAvisosQuitados, leerTiposAvisosQuitados } from '../componentes/util.ts';
 
 export const estadoAvisos = writable<EstadoAvisos>({ ...ESTADO_AVISOS_VACIO, tiposQuitados: leerTiposAvisosQuitados() });

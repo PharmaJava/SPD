@@ -9,6 +9,7 @@ import { crearClinicaBase } from '../servicios/clinica-base.ts';
 import { crearClinicaPreparacion } from '../servicios/clinica-preparacion.ts';
 import type { ProtectorClave } from '../servicios/seguridad.ts';
 import { ensamblarApi } from './ensamblar.ts';
+import { crearDominio } from '../servicios/dominio-api.ts';
 
 export interface OpcionesServicios {
   rutaDatos: string;
@@ -37,7 +38,7 @@ export function crearServiciosApp(op: OpcionesServicios): ServiciosApp {
   const base = crearClinicaBase(sistema.ctx);
   const preparacion = crearClinicaPreparacion(sistema.ctx);
   const { api, faltan } = ensamblarApi({
-    sistema: sistema.api as never, clinicaBase: base as never, clinicaPreparacion: preparacion as never, externo: op.externo as never,
+    sistema: sistema.api as never, clinicaBase: base as never, clinicaPreparacion: preparacion as never, externo: op.externo as never, dominio: crearDominio() as never,
   });
   return {
     api, faltan,

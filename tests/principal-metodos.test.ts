@@ -12,7 +12,7 @@ function metodosDe(fuente: string, interfaz: string): string[] {
 
 const api = readFileSync(new URL('../src/servicios/api.ts', import.meta.url), 'utf8');
 
-for (const [interfaz, grupo] of [['ApiSistema', 'sistema'], ['ApiClinica', 'clinica'], ['ApiExterna', 'externa']] as const) {
+for (const [interfaz, grupo] of [['ApiSistema', 'sistema'], ['ApiClinica', 'clinica'], ['ApiExterna', 'externa'], ['ApiDominio', 'dominio']] as const) {
   test(`metodos.ts coincide con ${interfaz} de api.ts`, () => {
     const esperados = metodosDe(api, interfaz);
     assert.ok(esperados.length > 3);
@@ -24,7 +24,7 @@ for (const [interfaz, grupo] of [['ApiSistema', 'sistema'], ['ApiClinica', 'clin
 
 test('no hay métodos repetidos ni de más', () => {
   assert.equal(new Set(METODOS).size, METODOS.length);
-  const total = ['ApiSistema', 'ApiClinica', 'ApiExterna'].flatMap(i => metodosDe(api, i)).length;
+  const total = ['ApiSistema', 'ApiClinica', 'ApiExterna', 'ApiDominio'].flatMap(i => metodosDe(api, i)).length;
   assert.equal(METODOS.length, total);
 });
 

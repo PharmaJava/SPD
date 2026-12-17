@@ -15,7 +15,7 @@ import { GRUPO_DE_METODO, METODOS } from '../servicios/metodos.ts';
 
 type Pieza = Partial<Record<NombreMetodo, (...args: any[]) => Promise<Resultado<any>>>>;
 
-export interface Piezas { sistema?: Pieza | null; clinicaBase?: Pieza | null; clinicaPreparacion?: Pieza | null; externo?: Pieza | null }
+export interface Piezas { sistema?: Pieza | null; clinicaBase?: Pieza | null; clinicaPreparacion?: Pieza | null; externo?: Pieza | null; dominio?: Pieza | null }
 
 const tiene = (p: Pieza | null | undefined, m: NombreMetodo): boolean => !!p && Object.hasOwn(p, m) && typeof p[m] === 'function';
 
@@ -27,6 +27,7 @@ export function ensamblarApi(piezas: Piezas): { api: ApiSpd; faltan: NombreMetod
     let origen: Pieza | null | undefined;
     if (grupo === 'sistema') origen = tiene(piezas.sistema, m) ? piezas.sistema : null;
     else if (grupo === 'externa') origen = tiene(piezas.externo, m) ? piezas.externo : null;
+    else if (grupo === 'dominio') origen = tiene(piezas.dominio, m) ? piezas.dominio : null;
     else {
       const b = tiene(piezas.clinicaBase, m), p = tiene(piezas.clinicaPreparacion, m);
       if (b && p) throw new Error(`El método «${m}» está definido en clinica-base Y en clinica-preparacion.`);
