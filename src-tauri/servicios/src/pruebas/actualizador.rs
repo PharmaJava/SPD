@@ -3,7 +3,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -50,13 +50,13 @@ struct Montado {
     decision: Decision,
     cierre: bool,
     copia: bool,
-    log: Mutex<Vec<String>>,
+    log: Arc<Mutex<Vec<String>>>,
     prefs: Mutex<Option<Value>>,
     borradas: Mutex<Vec<String>>,
 }
 
-struct Escritor<'a>(&'a Mutex<Vec<String>>);
-impl Write for Escritor<'_> {
+struct Escritor(Arc<Mutex<Vec<String>>>);
+impl Write for Escritor {
     fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
         self.0.lock().unwrap().push("escribe".into());
         Ok(b.len())
@@ -103,10 +103,8 @@ impl DepsActualizador for Montado {
         Ok(PathBuf::from("/tmp/t"))
     }
     fn abrir_escritura(&self, _ruta: &Path) -> Result<Box<dyn Write>, String> {
-        // El escritor anota en `log`: se le pasa una referencia con la vida del montaje.
-        let log: &'static Mutex<Vec<String>> =
-            unsafe { &*(&self.log as *const Mutex<Vec<String>>) };
-        Ok(Box::new(Escritor(log)))
+        // El escritor anota en el mismo `log` (compartido).
+        Ok(Box::new(Escritor(Arc::clone(&self.log))))
     }
     fn borrar_carpeta(&self, ruta: &Path) {
         self.borradas
@@ -176,7 +174,7 @@ fn montar(o: Opc) -> Box<Montado> {
         decision: o.decision.unwrap_or(Decision::Instalar),
         cierre: o.cierre.unwrap_or(true),
         copia: o.copia.unwrap_or(true),
-        log: Mutex::new(Vec::new()),
+        log: Arc::default(),
         prefs: Mutex::new(None),
         borradas: Mutex::new(Vec::new()),
     })
@@ -418,7 +416,184 @@ fn guardar_preferencias_null_deja_de_ignorar_y_ausente_no_toca() {
 
 #[test]
 fn notas_para_dialogo_recorta() {
-    assert_eq!(notas_para_dialogo("  ", 1200), "Esta versión no trae notas.");
+    assert_eq!(
+        notas_para_dialogo("  ", 1200),
+        "Esta versión no trae notas."
+    );
     assert_eq!(notas_para_dialogo(" hola ", 1200), "Novedades:\nhola");
     assert_eq!(notas_para_dialogo("abcdef", 4), "Novedades:\nabc…");
+}
+
+// ───────────── Redirecciones (añadidas: el TS sólo probaba «a GitHub sí, a otro host no») ─────────────
+
+/// Simulador de redirecciones: `saltos(url)` devuelve la respuesta de cada URL del instalador.
+fn con_saltos(saltos: impl Fn(&str) -> Option<Simulada> + Send + Sync + 'static) -> Box<Montado> {
+    let mut m = montar(Opc::default());
+    let sumas = format!("{}  SPD-1.1.0-win-x64.exe\n", sha());
+    m.http = ClienteSimulado::new(move |url, _| {
+        if url == URL_API_ULTIMA {
+            return resp(200, release().to_string());
+        }
+        if url == dl("SHA256SUMS.txt") {
+            return resp(200, sumas.clone());
+        }
+        saltos(url).unwrap_or_else(|| resp(404, ""))
+    });
+    m
+}
+
+#[test]
+fn redireccion_relativa_se_resuelve_contra_la_url_actual_y_se_comprueba() {
+    let o = AtomicBool::new(false);
+    let m = con_saltos(|u| {
+        if u == dl("SPD-1.1.0-win-x64.exe") {
+            Some(redir(
+                302,
+                "/PharmaJava/SPD/releases/download/v1.1.0/otro.exe",
+            ))
+        } else if u == dl("otro.exe") {
+            Some(resp(200, INST))
+        } else {
+            None
+        }
+    });
+    let r = act(&m, &o).buscar(true).unwrap();
+    assert_eq!(r.estado, EstadoBusquedaActualizacion::Instalando);
+    assert!(m.http.urls().contains(&dl("otro.exe")));
+}
+
+#[test]
+fn una_cadena_de_redirecciones_valida_se_sigue_hasta_cinco_saltos() {
+    let o = AtomicBool::new(false);
+    // 5 saltos: instalador → objects/1 → … → objects/5 (200).
+    let m = con_saltos(|u| {
+        if u == dl("SPD-1.1.0-win-x64.exe") {
+            return Some(redir(301, "https://objects.githubusercontent.com/1"));
+        }
+        let n: u32 = u
+            .strip_prefix("https://objects.githubusercontent.com/")?
+            .parse()
+            .ok()?;
+        Some(if n < 5 {
+            redir(
+                307,
+                &format!("https://objects.githubusercontent.com/{}", n + 1),
+            )
+        } else {
+            resp(200, INST)
+        })
+    });
+    let r = act(&m, &o).buscar(true).unwrap();
+    assert_eq!(r.estado, EstadoBusquedaActualizacion::Instalando);
+}
+
+#[test]
+fn mas_de_cinco_redirecciones_se_cancela_y_no_se_instala() {
+    let o = AtomicBool::new(false);
+    let m = con_saltos(|u| {
+        if u == dl("SPD-1.1.0-win-x64.exe") {
+            return Some(redir(302, "https://objects.githubusercontent.com/1"));
+        }
+        let n: u32 = u
+            .strip_prefix("https://objects.githubusercontent.com/")?
+            .parse()
+            .ok()?;
+        Some(redir(
+            302,
+            &format!("https://objects.githubusercontent.com/{}", n + 1),
+        ))
+    });
+    let e = act(&m, &o).buscar(true).unwrap_err();
+    assert_eq!(e.codigo, "RESPUESTA");
+    assert_eq!(e.mensaje, "Demasiadas redirecciones.");
+    assert!(!m.lanzado());
+    assert!(!m.log().contains(&"escribe".to_string()));
+    // Instalador + 5 saltos: ni uno más.
+    let saltos = m
+        .http
+        .urls()
+        .iter()
+        .filter(|u| u.contains("githubusercontent") || u.contains("/download/v1.1.0/SPD"))
+        .count();
+    assert_eq!(saltos, 6);
+}
+
+#[test]
+fn redireccion_sin_location_o_a_un_destino_que_no_es_url_se_rechaza() {
+    let o = AtomicBool::new(false);
+    let m = con_saltos(|u| {
+        (u == dl("SPD-1.1.0-win-x64.exe")).then(|| Simulada::Ok(302, Vec::new(), Vec::new()))
+    });
+    let e = act(&m, &o).buscar(true).unwrap_err();
+    assert_eq!(e.codigo, "RESPUESTA");
+    assert!(!m.lanzado());
+    let m = con_saltos(|u| (u == dl("SPD-1.1.0-win-x64.exe")).then(|| redir(302, "https://[::1")));
+    let e = act(&m, &o).buscar(true).unwrap_err();
+    assert_eq!(
+        (e.codigo.as_str(), e.mensaje.as_str()),
+        ("RESPUESTA", "Redirección no válida.")
+    );
+    assert!(!m.lanzado());
+}
+
+#[test]
+fn redirecciones_con_credenciales_o_a_un_host_parecido_se_cancelan() {
+    let o = AtomicBool::new(false);
+    for dest in [
+        "https://objects.githubusercontent.com.evil.com/x",
+        "https://evilgithubusercontent.com/x",
+        "https://u:p@objects.githubusercontent.com/x",
+        "//evil.com/x",
+        "https://github.com:8443/x",
+    ] {
+        let d = dest.to_string();
+        let m = con_saltos(move |u| (u == dl("SPD-1.1.0-win-x64.exe")).then(|| redir(302, &d)));
+        let e = act(&m, &o).buscar(true).unwrap_err();
+        assert_eq!(e.codigo, "URL_NO_PERMITIDA", "{dest}");
+        assert!(!m.lanzado(), "{dest}");
+        assert!(
+            !m.http
+                .urls()
+                .iter()
+                .any(|u| !u.starts_with("https://api.github.com/")
+                    && !u.starts_with("https://github.com/PharmaJava/SPD/")),
+            "{dest}: no se pide nada fuera de GitHub"
+        );
+    }
+}
+
+#[test]
+fn la_api_de_releases_no_puede_redirigir_fuera_de_api_github() {
+    // El JSON sólo se acepta de api.github.com/repos/…: aunque la redirección sea a GitHub, otro camino se rechaza.
+    let o = AtomicBool::new(false);
+    let mut m = montar(Opc::default());
+    m.http = ClienteSimulado::new(|url, _| {
+        if url == URL_API_ULTIMA {
+            redir(302, "https://objects.githubusercontent.com/release.json")
+        } else {
+            resp(200, release().to_string())
+        }
+    });
+    let e = act(&m, &o).buscar(true).unwrap_err();
+    assert_eq!(e.codigo, "URL_NO_PERMITIDA");
+    assert_eq!(m.http.urls(), [URL_API_ULTIMA]);
+    assert!(!m.log().contains(&"preguntar".to_string()));
+}
+
+#[test]
+fn la_suma_se_comprueba_tambien_tras_una_redireccion() {
+    let o = AtomicBool::new(false);
+    let m = con_saltos(|u| {
+        if u == dl("SPD-1.1.0-win-x64.exe") {
+            Some(redir(302, "https://objects.githubusercontent.com/abc"))
+        } else if u.starts_with("https://objects.githubusercontent.com/") {
+            Some(resp(200, &b"manipulado"[..]))
+        } else {
+            None
+        }
+    });
+    let e = act(&m, &o).buscar(true).unwrap_err();
+    assert_eq!(e.codigo, "SUMA");
+    assert!(!m.lanzado());
+    assert_eq!(m.borradas(), ["/tmp/t"]);
 }

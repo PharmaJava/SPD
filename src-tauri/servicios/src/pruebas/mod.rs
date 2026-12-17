@@ -1,3 +1,4 @@
+mod actualizador;
 mod almacen;
 mod bd;
 mod cima;

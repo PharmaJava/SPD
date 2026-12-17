@@ -143,6 +143,26 @@ fn ventanas_nuevas_se_deniegan_solo_los_enlaces_https_de_la_aemps_y_del_proyecto
     }
 }
 
+/// Traducción de «enlaces externos: sólo la web del autor y las releases del proyecto»
+/// (`tests/principal-actualizaciones.test.ts`; prueba `seguridad-ventana`, por eso vive aquí).
+#[test]
+fn enlaces_externos_solo_la_web_del_autor_y_las_releases_del_proyecto() {
+    assert!(url_proyecto("https://conveniodefarmacia.com").is_some());
+    assert!(matches!(
+        decidir_apertura("https://github.com/PharmaJava/SPD/releases/tag/v1.0.0"),
+        DecisionApertura::AbrirEnNavegador(_)
+    ));
+    for u in [
+        "https://github.com/otro/SPD/releases",
+        "https://github.com/PharmaJava/SPD/issues",
+        "https://conveniodefarmacia.com.evil.com",
+        "http://conveniodefarmacia.com",
+        "https://github.com/PharmaJava/SPD-malo/releases",
+    ] {
+        assert_eq!(url_proyecto(u), None, "{u}");
+    }
+}
+
 // ── Comprobaciones sobre la configuración: que la seguridad no se pierda en una edición ──
 
 #[test]
