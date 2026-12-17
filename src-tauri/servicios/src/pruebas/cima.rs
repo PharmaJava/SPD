@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 
-use super::http_simulado::{resp, ClienteSimulado, Simulada};
+use super::http_simulado::{redir, resp, ClienteSimulado, Simulada};
 use crate::cima::*;
 use crate::contrato::{DescripcionEstado, RespuestaCima};
 use crate::http::{ClienteHttp, ErrorHttp};
@@ -280,11 +280,76 @@ fn e5xx_se_reintenta_una_vez() {
 
 #[test]
 fn otros_codigos_disponible_false_sin_reintento() {
-    for st in [403, 429, 301, 400] {
+    // El TS prueba [403, 429, 301, 400] con UNA llamada, pero su doble ignora `redirect: 'error'`: con el fetch
+    // real un 301 es un error de red. El 301 se prueba aparte, con la semántica real (ver la doc de `cima.rs`).
+    for st in [403, 429, 400] {
         let s = ClienteSimulado::new(move |_, _| resp(st, ""));
-        assert!(!consultar(&s, "654321").disponible, "{st}");
+        let r = consultar(&s, "654321");
+        assert!(!r.disponible, "{st}");
+        assert_eq!(
+            aviso(&r),
+            format!("CIMA respondió con el estado {st}: no se usa.")
+        );
         assert_eq!(s.urls().len(), 1);
     }
+}
+
+/// `redirect: 'error'` del TS: una redirección es un error de red (fetch rechaza). Se reintenta UNA vez, nunca se
+/// sigue (ni siquiera a otra dirección de la AEMPS) y se da el aviso de «sin conexión».
+#[test]
+fn redireccion_es_error_de_red_un_reintento_aviso_de_conexion_y_no_se_sigue() {
+    for st in [301, 302, 303, 307, 308] {
+        let s = ClienteSimulado::new(move |_, _| {
+            redir(st, "https://cima.aemps.es/cima/rest/medicamento?cn=111111")
+        });
+        let r = consultar(&s, "654321");
+        assert!(!r.disponible, "{st}");
+        assert_eq!(
+            aviso(&r),
+            "No hay conexión con CIMA ahora mismo. Se puede dar de alta el medicamento a mano.",
+            "{st}"
+        );
+        assert_eq!(
+            s.urls(),
+            [
+                "https://cima.aemps.es/cima/rest/medicamento?cn=654321",
+                "https://cima.aemps.es/cima/rest/medicamento?cn=654321"
+            ],
+            "{st}"
+        );
+    }
+    // Si el reintento responde bien, vale (como un error de red pasajero).
+    let f = ficha().to_string();
+    let s = ClienteSimulado::new(move |url, n| {
+        if url.contains("docSegmentado") {
+            resp(200, SECCION3)
+        } else if n == 0 {
+            redir(302, "https://evil.com/")
+        } else {
+            resp(200, f.clone())
+        }
+    });
+    assert!(consultar(&s, "654321").disponible);
+    assert!(!s.urls().iter().any(|u| u.contains("evil")));
+}
+
+/// Una redirección en la sección 3 tampoco se sigue: la ficha vale y se avisa de que no se pudo descargar.
+#[test]
+fn redireccion_en_la_seccion_3_no_se_sigue() {
+    let (s, r) = cima_con(
+        json_ok(ficha()),
+        Some(Box::new(|| redir(302, "https://evil.com/s3"))),
+    );
+    assert!(r.disponible);
+    assert!(aviso(&r).contains("No se pudo descargar la sección 3"));
+    assert!(!s.urls().iter().any(|u| u.contains("evil")));
+    assert_eq!(
+        s.urls()
+            .iter()
+            .filter(|u| u.contains("docSegmentado"))
+            .count(),
+        2
+    );
 }
 
 #[test]
@@ -593,4 +658,53 @@ fn html_a_texto_bloques_y_entidades_como_js() {
     assert_eq!(html_a_texto("a<style>x<script>y</style>b"), "a b");
     assert_eq!(html_a_texto("a<script>sin cierre b"), "a sin cierre b");
     assert_eq!(html_a_texto("&#1a;&#xe9;&bogus;&AMP;"), "é&bogus;&");
+}
+
+/// Añadida: `i` de JS sin `u` pliega «Í» con «í» pero NO «ſ» con «s» (ni «K» de Kelvin con «k»). La crate regex
+/// con `(?i)` sí los plegaba: «30 bliſteres» salía como envase ambiguo y `<ſcript>` como bloque de script.
+#[test]
+fn mayusculas_como_js_sin_u() {
+    // Lo que JS pliega: mayúsculas ASCII y vocales acentuadas.
+    for cola in [
+        "30 BLISTERES",
+        "30 Blísteres",
+        "30 BLÍSTERES",
+        "30 ENVASES",
+        "30 Viales",
+        "30 X",
+    ] {
+        assert_eq!(
+            unidades_de_presentacion(Some(&format!("Algo, {cola}"))),
+            None,
+            "{cola}"
+        );
+    }
+    // Lo que JS NO pliega: «ſ» larga y «K» de Kelvin no son «s»/«k» (resultado verificado con Node).
+    assert_eq!(
+        unidades_de_presentacion(Some("Algo, 30 bliſteres")),
+        Some(30.0)
+    );
+    assert_eq!(
+        unidades_de_presentacion(Some("Algo, 30 enva\u{17f}es")),
+        Some(30.0)
+    );
+    assert_eq!(html_a_texto("<\u{17f}cript>x()</\u{17f}cript>B"), "x() B");
+    assert_eq!(html_a_texto("<SCRIPT>x()</script >B"), "B");
+    assert_eq!(html_a_texto("a<BR/>b</LI>c</H2>d"), "a\nb\nc\nd");
+    assert_eq!(html_a_texto("&\u{212a}amp;&AMP;&#X41;"), "&\u{212a}amp;&A");
+}
+
+/// DUDA para el farmacéutico, copiada tal cual del TS (no se cambia): la regex del TS es `blisteres?`, que exige
+/// «blistere…»; «30 blister» o «30 blíster» en singular NO se reconocen como envase y cuentan como 30 unidades.
+#[test]
+fn duda_blister_en_singular_cuenta_como_unidades_como_en_el_ts() {
+    assert_eq!(
+        unidades_de_presentacion(Some("Algo, 30 blister")),
+        Some(30.0)
+    );
+    assert_eq!(
+        unidades_de_presentacion(Some("Algo, 30 blíster")),
+        Some(30.0)
+    );
+    assert_eq!(unidades_de_presentacion(Some("Algo, 3 blisteres")), None);
 }
