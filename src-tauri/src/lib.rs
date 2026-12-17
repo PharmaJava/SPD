@@ -17,9 +17,15 @@ use std::sync::Arc;
 use tauri::{Emitter, Manager};
 
 use crate::estado::EstadoApp;
+use crate::metodos::externa::actualizador::{
+    plataforma_actual, ruta_preferencias, tauri_real::SistemaTauri, DepsAplicacion,
+    ESPERA_AL_ARRANCAR,
+};
 use crate::metodos::externa::escritorio::tauri_real::{
     purgar_temporales_impresion, EscritorioTauri,
 };
+use crate::metodos::externa::red;
+use spd_servicios::http::{ClienteHttp, ClienteReqwest};
 
 /// `bloqueoMinutos` de los ajustes (None si no se pueden leer: se queda el plazo que había).
 fn plazo_bloqueo(app: &tauri::AppHandle) -> Option<serde_json::Value> {
@@ -51,6 +57,29 @@ pub fn ejecutar() {
             app.state::<EstadoApp>().externa().escritorio.plataforma = Some(Arc::new(
                 EscritorioTauri::new(app.handle().clone(), carpeta_impresion),
             ));
+
+            // Red: CIMA y actualizador con un mismo cliente (sin redirecciones automáticas). Si este equipo no puede
+            // hacer HTTPS, CIMA responde «no disponible» y el actualizador no se conecta.
+            match ClienteReqwest::new() {
+                Ok(c) => {
+                    let http: Arc<dyn ClienteHttp> = Arc::new(c);
+                    let deps = DepsAplicacion {
+                        sistema: SistemaTauri {
+                            app: app.handle().clone(),
+                        },
+                        http: Arc::clone(&http),
+                        ruta_preferencias: ruta_preferencias(&ruta),
+                        carpeta_temporal: std::env::temp_dir(),
+                        version: app.package_info().version.to_string(),
+                        plataforma: plataforma_actual().to_string(),
+                    };
+                    let estado = app.state::<EstadoApp>();
+                    let mut g = estado.externa();
+                    g.red.http = Some(http);
+                    g.red.actualizador = Some(Arc::new(deps));
+                }
+                Err(e) => eprintln!("[spd] red: {e}"),
+            }
 
             // Ventana principal, creada aquí (no desde la configuración) para engancharle la política de seguridad.
             let conf = app
@@ -90,6 +119,20 @@ pub fn ejecutar() {
                     "COPIA",
                 )),
             });
+
+            // Comprobación de actualizaciones al arrancar (si está activada): sólo en la versión instalada, con unos
+            // segundos de margen, en su propio hilo y sin enseñar errores. Nunca bloquea el arranque ni la base.
+            if !tauri::is_dev() {
+                let h4 = app.handle().clone();
+                let _ = std::thread::Builder::new()
+                    .name("spd-actualizaciones".into())
+                    .spawn(move || {
+                        std::thread::sleep(ESPERA_AL_ARRANCAR);
+                        if let Some(e) = h4.try_state::<EstadoApp>() {
+                            red::comprobar_al_arrancar(&e);
+                        }
+                    });
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
