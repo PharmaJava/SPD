@@ -278,7 +278,7 @@ pub struct AjustesPrep {
     pub dias_validez_spd: f64,
     pub validez_extendida_permitida: bool,
     pub disposicion: spd_dominio::disposicion_blister::OpcionesDisposicionParcial,
-    /// La disposición tal como se leía antes de la versión con la migración 6 (sólo claves camelCase).
+    /// La disposición tal como se leía antes de la versión con la migración 7 (sólo claves camelCase).
     pub disposicion_legada: spd_dominio::disposicion_blister::OpcionesDisposicionParcial,
     /// JSON del tipo de tarjeta en uso (`None` si no hay).
     pub tipo_blister: Option<String>,
@@ -323,7 +323,7 @@ pub fn leer_ajustes_prep(bd: &Bd) -> ResultadoSpd<AjustesPrep> {
     // Ajustes → Disposición del blíster guarda las claves en snake_case («inicio_dia», «rotar_180»…). Antes aquí sólo
     // se leían en camelCase y la disposición elegida no llegaba a la preparación (siempre la de por defecto): ahora
     // manda la que guarda Ajustes. La lectura antigua se conserva como `disposicion_legada`: es la que se usó DE
-    // VERDAD en las preparaciones creadas antes de guardar la disposición en cada preparación (migración 6), y con
+    // VERDAD en las preparaciones creadas antes de guardar la disposición en cada preparación (migración 7), y con
     // ella se reconstruye su mapa (el cartón ya se llenó así).
     let disp = disposicion_de(&|k: &str| {
         let vieja = CLAVES_DISPOSICION

@@ -1,6 +1,6 @@
 # SPD · Manual de usuario
 
-Guía rápida para el personal de la farmacia. Versión 2.2 · Programa gratuito para Windows.
+Guía rápida para el personal de la farmacia. Versión 2.3 · Programa gratuito para Windows.
 
 > **Importante.** SPD organiza, registra e imprime. **No decide dosis ni tratamientos** y no sustituye al farmacéutico ni a la ficha técnica. La farmacia es responsable de comprobar cada preparación y de los datos de sus pacientes.
 
@@ -147,7 +147,7 @@ Al completar el último medicamento se abre la **Prerrevisión**:
 
 Cada medicamento tiene dos botones: **Omitir** y **Sustituir**. Los cambios afectan **sólo a este blíster**; el tratamiento no cambia.
 
-- **Omitir** pide un motivo; por ejemplo, «suspendido por el médico hasta la próxima revisión». En la etiqueta, ese medicamento sale como «medicamento saltado (*)». Al validar, el farmacéutico ve la lista de omitidos y tiene que **aceptarlos**; si no los acepta, no se puede validar. Mientras el blíster no esté guardado, se puede **quitar la omisión**.
+- **Omitir** pide un motivo; por ejemplo, «suspendido por el médico hasta la próxima revisión». En la etiqueta, en la hoja del paciente y en la tabla «Medicamento fuera de blíster» de la tarjeta, ese medicamento sale como «medicamento saltado (*)» con el motivo. Al validar, el farmacéutico ve la lista de omitidos y tiene que **aceptarlos**; si no los acepta, no se puede validar. Mientras el blíster no esté guardado, se puede **quitar la omisión**.
 - **Sustituir** sólo ofrece medicamentos **en custodia** del paciente con el **mismo principio activo, la misma dosis y la misma forma**. Si falta algún dato para compararlos, no se ofrecen. Sólo puede sustituir un **farmacéutico o el titular**, y tiene que dar un motivo. Si el sustituto **tiene otro aspecto**, hay que confirmar que se ha comprobado. La sustitución sale en la leyenda y en Validar.
 
 ## 8. Etiquetas e impresión
@@ -184,6 +184,7 @@ Una tableta o un monitor plano tumbado **bajo la cazoleta transparente** sirve d
 2. **Ajustes → Disposición del blíster → Mesa de luz → Abrir la mesa de luz** y lleva la ventana a la pantalla tumbada (*Pantalla completa*).
 3. La primera vez se abre la **calibración** (tecla «C» para volver): pon una regla sobre la barra blanca hasta que mida 100 mm, mueve la cuadrícula hasta que coincida con la cazoleta, y elige giro y espejo (si llenas por detrás). Se guarda para esa pantalla en este equipo.
 4. *Probar con un ejemplo* enciende una diagonal. La mesa sólo **señala**: manda la pantalla de llenado y la validación sigue siendo alvéolo a alvéolo. Si algo no cuadra, la mesa no enciende nada y lo dice.
+5. Con la mesa abierta, el modo **Llenar por medicamento** la usa sola: al escanear una caja correcta, la mesa enciende los mismos alvéolos que el mapa. Si el medicamento va en más de una tarjeta, la mesa enseña la primera y dice en qué otras va.
 
 ### Registrar quién recoge el blíster
 

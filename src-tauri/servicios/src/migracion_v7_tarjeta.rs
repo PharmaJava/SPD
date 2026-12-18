@@ -1,4 +1,4 @@
-//! Migración 6: material de la tarjeta de blíster usada en cada preparación (trazabilidad).
+//! Migración 7: material de la tarjeta de blíster usada en cada preparación (trazabilidad).
 //!
 //! SÓLO AÑADE tres columnas que admiten nulo: nada se borra ni se reescribe. Las preparaciones anteriores quedan sin
 //! tipo ni lote de tarjeta (no se sabe qué tarjeta se usó y NO se rellena a ojo): su etiqueta de tarjeta lo dirá como
@@ -12,22 +12,22 @@
 //!   entonces.
 //!
 //! El tipo de tarjeta (medidas, rótulos, días impresos, lote en uso) vive en Ajustes (clave `tipo_blister`) y cada
-//! cambio queda en la auditoría con el antes y el después; aquí se guarda la foto de lo que se usó.
+//! cambio queda en la auditoría con el antes y el después; aquí se guarda la copia de lo que se usó.
 
 use crate::bd::{Bd, Migracion};
 use crate::error::ResultadoSpd;
 
-pub const SQL_V6: &str = "
+pub const SQL_V7: &str = "
 ALTER TABLE preparacion ADD COLUMN blister_tipo TEXT;
 ALTER TABLE preparacion ADD COLUMN blister_lote TEXT;
 ALTER TABLE preparacion ADD COLUMN disposicion TEXT;
 ";
 
 fn aplicar(bd: &Bd) -> ResultadoSpd<()> {
-    bd.exec(SQL_V6)
+    bd.exec(SQL_V7)
 }
 
-/// La migración 6 (ver el comentario del módulo).
+/// La migración 7 (ver el comentario del módulo).
 pub const MIGRACION_V7: Migracion = Migracion {
     version: 7,
     aplicar,

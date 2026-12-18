@@ -1,8 +1,8 @@
 //! Etiquetas de la TARJETA semanal de una preparación (cabecera, contenido y contenido en A4) y el material de la
 //! tarjeta usado en cada preparación.
 //!
-//! Los datos salen de la preparación tal como quedó (cajas, lotes, caducidades, quién validó) y de la foto del tipo
-//! y el lote de la tarjeta que se tomó al crearla (migración 6). Las reglas y el HTML son del dominio
+//! Los datos salen de la preparación tal como quedó (cajas, lotes, caducidades, quién validó) y de la copia del tipo
+//! y el lote de la tarjeta que se tomó al crearla (migración 7). Las reglas y el HTML son del dominio
 //! (`etiqueta_blister`, `tipo_blister`); aquí sólo se reúnen los datos.
 //!
 //! Tarjeta sanitaria: se imprime el CIP AUTONÓMICO (el código de la tarjeta que emite la comunidad y que la farmacia
@@ -71,7 +71,7 @@ pub fn motivo_disposicion_tarjeta(
     })
 }
 
-/// Disposición con la que se creó la preparación (`None` si es anterior a la migración 6 o no se entiende).
+/// Disposición con la que se creó la preparación (`None` si es anterior a la migración 7 o no se entiende).
 pub fn disposicion_guardada(
     bd: &Bd,
     preparacion_id: i64,
