@@ -155,7 +155,8 @@ pub fn etiqueta_html(
         "prep": { "iniciales": iniciales(quien.0.as_ref()) },
         "val": { "iniciales": iniciales(quien.1.as_ref()) },
         "tomas": serde_json::to_value(tomas_para_etiqueta(c)).unwrap_or(Value::Null),
-        "aparte": c.res.aparte.iter().map(|a| c.aux.aparte_textos.get(&a.tratamiento_id).cloned().unwrap_or_else(|| a.nombre.clone())).collect::<Vec<_>>(),
+        "aparte": c.res.aparte.iter().map(|a| c.aux.aparte_textos.get(&a.tratamiento_id).cloned().unwrap_or_else(|| a.nombre.clone()))
+            .chain(c.res.omitidos.iter().map(texto_saltado)).collect::<Vec<_>>(),
         // Siempre: sin las unidades que pide la pauta el dominio no da la etiqueta por imprimible.
         "unidadesEsperadas": c.res.unidades_esperadas,
     });
@@ -372,6 +373,12 @@ pub fn hoja_html(
                     .unwrap_or_else(|| a.nombre.clone()))
             )
         })
+        .chain(
+            c.res
+                .omitidos
+                .iter()
+                .map(|o| format!("<li>{}</li>", esc(&texto_saltado(o)))),
+        )
         .collect();
     let fuera = if js_num(campo(prep, "fuera_de_estandar")) == 1.0 {
         format!(
@@ -447,6 +454,16 @@ pub fn hoja_html(
 }
 
 // ───────────────────────── API ─────────────────────────
+
+/// Cómo sale un medicamento saltado (omitido en este blíster) en la etiqueta y en la hoja: con «(*)» y el motivo.
+fn texto_saltado(o: &spd_dominio::cambios_blister::Omitido) -> String {
+    format!(
+        "{} — {}: {}",
+        o.nombre,
+        spd_dominio::cambios_blister::MARCA_SALTADO,
+        o.motivo
+    )
+}
 
 pub fn vista_etiqueta(
     ctx: &dyn Contexto,

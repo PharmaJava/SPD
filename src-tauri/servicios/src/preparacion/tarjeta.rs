@@ -165,6 +165,12 @@ fn fuera_de(c: &Cargado) -> Vec<FilaFuera> {
                 },
             }
         })
+        // El medicamento saltado en este blíster sale con «*» y el motivo: quien lo recibe sabe que va aparte.
+        .chain(c.res.omitidos.iter().map(|o| FilaFuera {
+            medicamento: o.nombre.clone(),
+            posologia: format!("No va en el blíster: {}", o.motivo),
+            marcas: vec![MarcaEtiqueta::Saltado],
+        }))
         .collect()
 }
 

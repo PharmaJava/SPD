@@ -370,3 +370,31 @@ fn un_borrador_se_sigue_repartiendo_con_su_disposicion() {
     let ev = json(&ok(ciclo::obtener_preparacion(&t, v.id as f64)));
     assert_eq!(ev["evaluacion"]["mapas"][0]["filas"][0]["diaSemana"], 1);
 }
+
+#[test]
+fn el_medicamento_saltado_sale_fuera_de_blister_con_asterisco_y_el_motivo() {
+    use crate::contrato::{OmisionPreparacion, OpcionesMarcarPreparada, OpcionesValidacion};
+    let t = montar_tarjeta();
+    let b = prep(&t);
+    let o = OpcionesMarcarPreparada {
+        omisiones: Some(vec![OmisionPreparacion {
+            tratamiento_id: 2,
+            motivo: "Sin existencias, se entrega aparte".into(),
+        }]),
+        ..Default::default()
+    };
+    ok(ciclo::marcar_preparada_con(&t, b.id as f64, Some(&o)));
+    let acepta = OpcionesValidacion {
+        confirmar_alergias: None,
+        validador_id: None,
+        aceptar_omisiones: Some(true),
+    };
+    ok(ciclo::validar_preparacion(&t, b.id as f64, Some(&acepta)));
+    let v = vista(&t, b.id, "tarjeta_cabecera", 0);
+    assert!(
+        v.html.contains("No va en el blíster: Sin existencias"),
+        "{}",
+        v.html
+    );
+    assert!(v.html.contains("(*)"), "{}", v.html);
+}

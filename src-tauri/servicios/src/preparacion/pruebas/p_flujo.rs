@@ -101,6 +101,32 @@ fn medicamento_omitido_se_guarda_y_hay_que_aceptarlo_al_validar() {
 }
 
 #[test]
+fn el_medicamento_saltado_sale_con_asterisco_en_la_etiqueta_y_en_la_hoja() {
+    use crate::preparacion::vistas;
+    let t = montar_f();
+    let b = prep(&t);
+    marcar_con(
+        &t,
+        b.id,
+        OpcionesMarcarPreparada {
+            omisiones: Some(vec![omision(2, "Sin existencias, se entrega aparte")]),
+            ..Default::default()
+        },
+    );
+    ok(ciclo::validar_preparacion(
+        &t,
+        b.id as f64,
+        Some(&aceptar(true)),
+    ));
+    let marca = spd_dominio::cambios_blister::MARCA_SALTADO;
+    let et = ok(vistas::vista_etiqueta(&t, b.id as f64, None));
+    assert!(et.html.contains(marca), "{}", et.html);
+    assert!(et.html.contains("Sin existencias"), "{}", et.html);
+    let hoja = ok(vistas::vista_hoja_paciente(&t, b.id as f64));
+    assert!(hoja.html.contains(marca), "{}", hoja.html);
+}
+
+#[test]
 fn omision_sin_motivo_suficiente_no_se_guarda() {
     let t = montar_f();
     let b = prep(&t);

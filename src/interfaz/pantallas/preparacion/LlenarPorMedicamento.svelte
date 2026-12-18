@@ -13,7 +13,8 @@
   import { spd } from '../../api.ts';
   import type { Ajustes, CeldaLlenado, EvaluacionPreparacion, PasoLlenado, SustitucionEntrada, UltimosDatosCaja, VerificacionCaja } from '../../../servicios/api.ts';
   import { fecha } from '../../lib/formato.ts';
-  import { indicadorAlveolos } from '../../lib/indicador-alveolos.ts';
+  import { indicadorAlveolos, usarIndicador } from '../../lib/indicador-alveolos.ts';
+  import { crearIndicadorPantalla, type IndicadorPantalla } from '../../lib/indicador-pantalla.ts';
   import { copiarTexto } from '../../componentes/util.ts';
   import CambiosMedicamento from './CambiosMedicamento.svelte';
   import Mapa from './Mapa.svelte';
@@ -62,7 +63,17 @@
     for (const c of celdasLuz) m.get(c.mapa)?.set(`${c.fila}:${c.columna}`, c.cantidad);
     return m;
   });
-  $effect(() => { const c = celdasLuz; void (c.length ? indicadorAlveolos().iluminar(c) : indicadorAlveolos().apagar()).catch(() => { aviso = { g: 'atencion', t: 'El indicador de alvéolos no responde: sigue con la pantalla.' }; }); });
+  // Si el tipo de blíster tiene las medidas de la cazoleta, la mesa de luz (ventana aparte) enseña los mismos alvéolos
+  // que el mapa. Sólo señala: la pantalla sigue siendo la referencia y no recibe datos del paciente.
+  let mesa: IndicadorPantalla | null = null;
+  $effect(() => {
+    const t = ajustes?.tipoBlister;
+    if (!t?.cazoleta) return;
+    mesa = crearIndicadorPantalla($state.snapshot(t));
+    usarIndicador(mesa);
+    return () => { mesa?.cerrar(); mesa = null; usarIndicador(null); };
+  });
+  $effect(() => { const c = celdasLuz; if (mesa && c.length) mesa.mapa = Math.min(...c.map(x => x.mapa)); void (c.length ? indicadorAlveolos().iluminar(c) : indicadorAlveolos().apagar()).catch(() => { aviso = { g: 'atencion', t: 'El indicador de alvéolos no responde: sigue con la pantalla.' }; }); });
 
   let aviso = $state<{ g: 'ok' | 'atencion' | 'bloqueo' | 'info'; t: string } | null>(null);
   function elegir(tid: number) { if (tid !== actualId) { actualId = tid; caja = null; aviso = null; } }
