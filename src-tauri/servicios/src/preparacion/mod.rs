@@ -5,6 +5,7 @@ pub mod ciclo;
 pub mod documentos;
 pub mod entrega;
 pub mod residencia;
+pub mod tarjeta;
 pub mod util;
 pub mod vistas;
 

@@ -9,10 +9,15 @@ use std::path::Path;
 
 use rusqlite::{params, OptionalExtension};
 use serde_json::{json, Map, Value};
+use spd_dominio::etiqueta_blister::{plantillas_elegibles, PLANTILLA_ESTANDAR};
 use spd_dominio::etiquetas_hoja::{
     config_impresion_por_defecto, normalizar_config_impresion, validar_config_impresion,
 };
 use spd_dominio::js::es_espacio_js;
+use spd_dominio::tipo_blister::{
+    motivo_columnas, motivos_disposicion, normalizar_tipo_blister, validar_calibraciones,
+    validar_tipo_blister,
+};
 
 use super::{err, largo, texto, Sistema};
 use crate::bd::Bd;
@@ -247,7 +252,7 @@ pub fn leer_momentos(bd: &Bd) -> ResultadoSpd<Vec<MomentoTomaDto>> {
 // ───────────────────────────── ajustes ─────────────────────────────
 
 /// (campo, clave en `ajuste`).
-pub const CLAVES_AJUSTE: [(&str, &str); 20] = [
+pub const CLAVES_AJUSTE: [(&str, &str); 23] = [
     ("diasValidezSpd", "dias_validez_spd"),
     ("validezExtendidaPermitida", "validez_extendida_permitida"),
     ("exigirConsentimientos", "exigir_consentimientos"),
@@ -274,6 +279,9 @@ pub const CLAVES_AJUSTE: [(&str, &str); 20] = [
         "admiteDocumentoExtranjero",
         "entrega_admite_documento_extranjero",
     ),
+    ("tipoBlister", "tipo_blister"),
+    ("calibracionTarjeta", "calibracion_tarjeta"),
+    ("plantillaEtiqueta", "plantilla_etiqueta"),
 ];
 
 fn lector_por_defecto() -> AjusteLector {
@@ -357,7 +365,25 @@ pub fn leer_ajustes(bd: &Bd) -> ResultadoSpd<Ajustes> {
             false,
         ),
         admite_documento_extranjero: booleano("entrega_admite_documento_extranjero", false),
+        // Un tipo o una calibración guardados que no valen no se usan (las plantillas de tarjeta lo dirán).
+        tipo_blister: json_de(&mapa, "tipo_blister").and_then(|v| normalizar_tipo_blister(&v)),
+        calibracion_tarjeta: json_de(&mapa, "calibracion_tarjeta")
+            .filter(|v| v.is_object() && validar_calibraciones(v).is_empty())
+            .unwrap_or_else(|| json!({})),
+        plantilla_etiqueta: mapa
+            .get("plantilla_etiqueta")
+            .filter(|p| plantilla_valida(p))
+            .cloned()
+            .unwrap_or_else(|| PLANTILLA_ESTANDAR.to_string()),
     })
+}
+
+fn json_de(mapa: &HashMap<String, String>, k: &str) -> Option<Value> {
+    mapa.get(k).and_then(|t| serde_json::from_str(t).ok())
+}
+
+fn plantilla_valida(id: &str) -> bool {
+    plantillas_elegibles().iter().any(|p| p.id == id)
 }
 
 /// Ajustes por defecto (base sin ninguna clave).
@@ -383,6 +409,9 @@ pub fn ajustes_por_defecto() -> Ajustes {
         dias_pedido: DIAS_PEDIDO_POR_DEFECTO,
         documento_opcional_si_recoge_paciente: false,
         admite_documento_extranjero: false,
+        tipo_blister: None,
+        calibracion_tarjeta: json!({}),
+        plantilla_etiqueta: PLANTILLA_ESTANDAR.to_string(),
     }
 }
 
@@ -450,6 +479,26 @@ pub fn validar_ajustes(a: &AjustesParciales) -> ResultadoSpd<()> {
                 "La impresión de etiquetas no es válida: {}",
                 motivos.join(" ")
             )));
+        }
+    }
+    if let Some(Some(t)) = &a.tipo_blister {
+        let motivos = validar_tipo_blister(t);
+        if !motivos.is_empty() {
+            return Err(invalido(format!(
+                "El tipo de blíster no es válido: {}",
+                motivos.join(" ")
+            )));
+        }
+    }
+    if let Some(c) = &a.calibracion_tarjeta {
+        let motivos = validar_calibraciones(c);
+        if !motivos.is_empty() {
+            return Err(invalido(motivos.join(" ")));
+        }
+    }
+    if let Some(p) = &a.plantilla_etiqueta {
+        if !plantilla_valida(p) {
+            return Err(invalido("La plantilla de etiqueta no existe."));
         }
     }
     for (k, v) in [
@@ -588,6 +637,35 @@ impl Sistema<'_> {
         }
         if let Some(c) = &a.impresion_etiquetas {
             despues.impresion_etiquetas = Some(normalizar_config_impresion(c));
+        }
+        if let Some(t) = &a.tipo_blister {
+            despues.tipo_blister = t.as_ref().and_then(normalizar_tipo_blister);
+        }
+        if let Some(c) = &a.calibracion_tarjeta {
+            despues.calibracion_tarjeta = c.clone();
+        }
+        if let Some(p) = &a.plantilla_etiqueta {
+            despues.plantilla_etiqueta = p.clone();
+        }
+        // REGLA de los días impresos: con una tarjeta que trae Lun … Dom impresos, la fila «Lun» lleva siempre el
+        // lunes. Se comprueba con lo que quedaría guardado, cambie el tipo o la disposición.
+        if let Some(t) = &despues.tipo_blister {
+            let inicio = match despues.inicio_dia {
+                InicioDia::Convencional => {
+                    spd_dominio::disposicion_blister::InicioDia::Convencional
+                }
+                InicioDia::Cronologico => spd_dominio::disposicion_blister::InicioDia::Cronologico,
+            };
+            let motivos = motivos_disposicion(t, inicio, despues.rotar180);
+            if !motivos.is_empty() {
+                return Err(err(motivos.join(" "), "DISPOSICION_TARJETA"));
+            }
+            if despues.tipo_blister != antes.tipo_blister {
+                let activos = leer_momentos(bd)?.iter().filter(|m| m.activo).count();
+                if let Some(m) = motivo_columnas(t, activos) {
+                    return Err(err(m, "DISPOSICION_TARJETA"));
+                }
+            }
         }
         let vacio = |v: &Option<Option<String>>, actual: &Option<String>| match v {
             Some(x) => x.clone().filter(|s| !s.is_empty()),

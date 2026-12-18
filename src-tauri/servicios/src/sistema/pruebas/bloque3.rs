@@ -82,6 +82,7 @@ fn ajustes_por_defecto() {
             "carpetaCopias": null, "pedirPin": true, "pedirUsuarioAlArrancar": true, "usuarioPredeterminadoId": null,
             "diasPedido": 14,
             "documentoOpcionalSiRecogePaciente": false, "admiteDocumentoExtranjero": false,
+            "tipoBlister": null, "calibracionTarjeta": {}, "plantillaEtiqueta": "estandar",
         })
     );
 }
@@ -518,4 +519,109 @@ fn momentos_validaciones() {
         e.s().guardar_momentos(&[momento(None, "A", None, 1.0)]),
         "SIN_PERMISO",
     );
+}
+
+// ───────────────────────── tipo de blíster (tarjeta semanal) ─────────────────────────
+
+fn tipo_tarjeta(columnas: usize, dias_impresos: bool) -> serde_json::Value {
+    let rotulos: Vec<String> = (1..=columnas).map(|i| format!("TOMA {i}")).collect();
+    json!({
+        "nombre": "Tarjeta de pruebas", "filas": 7, "columnas": columnas, "rotulosTomas": rotulos,
+        "diasImpresos": dias_impresos, "anchoTarjetaMm": 210, "altoTarjetaMm": 297,
+        "zonaEtiqueta": {"xMm": 10, "yMm": 10, "anchoMm": 190, "altoMm": 88}, "loteMaterial": "TB-0001",
+    })
+}
+
+fn activos(e: &mut Entorno) -> usize {
+    e.s()
+        .listar_momentos()
+        .unwrap()
+        .iter()
+        .filter(|m| m.activo)
+        .count()
+}
+
+#[test]
+fn tarjeta_con_dias_impresos_exige_dias_fijos_de_la_semana_y_sin_giro() {
+    let mut e = con_primer_uso();
+    let n = activos(&mut e);
+    // Con «empieza en el primer día» (por defecto) una tarjeta con Lun … Dom impresos se rechaza y se explica.
+    let x = mal(
+        e.s().guardar_ajustes(&aj(
+            json!({"tipoBlister": tipo_tarjeta(n, true), "inicioDia": "cronologico"}),
+        )),
+        "DISPOSICION_TARJETA",
+    );
+    assert!(x.mensaje.contains("Lun"), "{}", x.mensaje);
+    assert_eq!(
+        e.s().leer_ajustes().unwrap().tipo_blister,
+        None,
+        "no se guardó nada"
+    );
+    // Con días fijos, sí; y entonces no se puede volver al primer día ni girar la tarjeta.
+    let g = e
+        .s()
+        .guardar_ajustes(&aj(
+            json!({"tipoBlister": tipo_tarjeta(n, true), "inicioDia": "convencional"}),
+        ))
+        .unwrap();
+    assert_eq!(g.tipo_blister.as_ref().unwrap().lote_material, "TB-0001");
+    mal(
+        e.s()
+            .guardar_ajustes(&aj(json!({"inicioDia": "cronologico"}))),
+        "DISPOSICION_TARJETA",
+    );
+    mal(
+        e.s().guardar_ajustes(&aj(json!({"rotar180": true}))),
+        "DISPOSICION_TARJETA",
+    );
+    // Una tarjeta SIN días impresos admite cualquier disposición.
+    e.s()
+        .guardar_ajustes(&aj(json!({"tipoBlister": tipo_tarjeta(n, false), "inicioDia": "cronologico", "rotar180": true})))
+        .unwrap();
+    // Quitar el tipo deja la disposición como estaba.
+    let sin = e
+        .s()
+        .guardar_ajustes(&aj(json!({"tipoBlister": null})))
+        .unwrap();
+    assert_eq!(sin.tipo_blister, None);
+    let ult = ultima_de(&mut e, "ajustes");
+    assert!(ult.resumen.contains("tipoBlister"), "{}", ult.resumen);
+}
+
+#[test]
+fn tarjeta_con_otras_columnas_que_las_tomas_activas_se_rechaza() {
+    let mut e = con_primer_uso();
+    let n = activos(&mut e);
+    let x = mal(
+        e.s()
+            .guardar_ajustes(&aj(json!({"tipoBlister": tipo_tarjeta(n + 1, false)}))),
+        "DISPOSICION_TARJETA",
+    );
+    assert!(x.mensaje.contains("columnas"), "{}", x.mensaje);
+    // Un tipo mal formado (filas ≠ 7) ni siquiera llega a la regla.
+    let mut malo = tipo_tarjeta(n, false);
+    malo["filas"] = json!(6);
+    mal(
+        e.s().guardar_ajustes(&aj(json!({"tipoBlister": malo}))),
+        "AJUSTE_INVALIDO",
+    );
+    // Calibración fuera de márgenes y plantilla que no existe.
+    mal(
+        e.s().guardar_ajustes(&aj(
+            json!({"calibracionTarjeta": {"Impresora A": {"dxMm": 25, "dyMm": 0}}}),
+        )),
+        "AJUSTE_INVALIDO",
+    );
+    mal(
+        e.s()
+            .guardar_ajustes(&aj(json!({"plantillaEtiqueta": "no_existe"}))),
+        "AJUSTE_INVALIDO",
+    );
+    let c = e
+        .s()
+        .guardar_ajustes(&aj(json!({"calibracionTarjeta": {"Impresora A": {"dxMm": 1.5, "dyMm": -0.5}}, "plantillaEtiqueta": "tarjeta_cabecera"})))
+        .unwrap();
+    assert_eq!(c.calibracion_tarjeta["Impresora A"]["dxMm"], 1.5);
+    assert_eq!(c.plantilla_etiqueta, "tarjeta_cabecera");
 }

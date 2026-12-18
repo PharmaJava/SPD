@@ -613,7 +613,12 @@ pub fn cargar_evaluacion(ctx: &dyn Contexto, o: &OpcionesCarga) -> ResultadoSpd<
     let paciente = una(bd, "SELECT * FROM paciente WHERE id = ?", [o.paciente_id])?
         .ok_or_else(|| no_encontrado("El paciente no existe."))?;
     let farmacia = una(bd, "SELECT * FROM farmacia WHERE id = 1", [])?;
-    let ajustes = leer_ajustes_prep(bd)?;
+    let mut ajustes = leer_ajustes_prep(bd)?;
+    if let Some(id) = o.excluir_preparacion_id {
+        // Una preparación ya empezada se reparte con la disposición con la que se creó (o la que se usaba entonces).
+        ajustes.disposicion =
+            super::tarjeta::disposicion_guardada(bd, id)?.unwrap_or(ajustes.disposicion_legada);
+    }
     let momentos = leer_momentos(bd, true)?;
     let nombre_momento = |id: i64| {
         momentos
@@ -807,6 +812,11 @@ pub fn cargar_evaluacion(ctx: &dyn Contexto, o: &OpcionesCarga) -> ResultadoSpd<
     res.avisos.extend(avisos_extra);
 
     // Bloqueos que el dominio no conoce (datos de la base): ante la duda, bloquea.
+    if let Some(m) =
+        super::tarjeta::motivo_disposicion_tarjeta(&ajustes.tipo_blister, &ajustes.disposicion)
+    {
+        anadir_bloqueo(&mut res, CodigoBloqueo::DisposicionInvalida, m);
+    }
     if campo(&paciente, "estado").as_str() != Some("activo") {
         anadir_bloqueo(
             &mut res,
@@ -1036,8 +1046,11 @@ pub fn cargar_instantanea(ctx: &dyn Contexto, prep: &R) -> ResultadoSpd<Cargado>
     )?
     .ok_or_else(|| no_encontrado("El paciente de la preparación no existe."))?;
     let farmacia = una(bd, "SELECT * FROM farmacia WHERE id = 1", [])?;
-    let ajustes = leer_ajustes_prep(bd)?;
+    let mut ajustes = leer_ajustes_prep(bd)?;
     let prep_id = js_num(campo(prep, "id")) as i64;
+    // El mapa se reconstruye con la disposición con la que se llenó, no con la de Ajustes de hoy.
+    ajustes.disposicion =
+        super::tarjeta::disposicion_guardada(bd, prep_id)?.unwrap_or(ajustes.disposicion_legada);
 
     let lineas_db = todas(
         bd,

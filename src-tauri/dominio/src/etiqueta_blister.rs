@@ -930,6 +930,7 @@ pub fn plantillas_elegibles() -> Vec<PlantillaElegible> {
     ]
 }
 
+#[allow(clippy::too_many_arguments)]
 fn texto_b(x: f64, y: f64, w: f64, h: f64, c: &str, pt: f64, negrita: bool, borde: bool) -> Bloque {
     Bloque {
         contenido: Some(c.to_string()),
@@ -1207,4 +1208,29 @@ pub fn plantilla_tarjeta(id: &str, ancho_mm: f64, alto_mm: f64) -> Option<Planti
 /// Texto `numero_js` (para la etiqueta «1 de 2»).
 pub fn indice_tarjeta(i: usize, n: usize) -> String {
     format!("{} de {}", numero_js(i as f64 + 1.0), numero_js(n as f64))
+}
+
+/// Tamaño máximo del logo de la farmacia.
+pub const LOGO_MAX_BYTES: usize = 300 * 1024;
+
+/// Tipo MIME del logo (PNG o JPEG, por su firma; la extensión no cuenta). Error si no es una imagen admitida o es
+/// demasiado grande.
+pub fn tipo_imagen_logo(b: &[u8]) -> Result<&'static str, String> {
+    if b.is_empty() {
+        return Err("El logo está vacío.".into());
+    }
+    if b.len() > LOGO_MAX_BYTES {
+        return Err(format!(
+            "El logo ocupa {} KB: como mucho {} KB (redúcelo antes de subirlo).",
+            b.len().div_ceil(1024),
+            LOGO_MAX_BYTES / 1024
+        ));
+    }
+    if b.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
+        Ok("image/png")
+    } else if b.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Ok("image/jpeg")
+    } else {
+        Err("El logo tiene que ser una imagen PNG o JPEG.".into())
+    }
 }

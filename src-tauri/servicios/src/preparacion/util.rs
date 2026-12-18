@@ -278,6 +278,10 @@ pub struct AjustesPrep {
     pub dias_validez_spd: f64,
     pub validez_extendida_permitida: bool,
     pub disposicion: spd_dominio::disposicion_blister::OpcionesDisposicionParcial,
+    /// La disposición tal como se leía antes de la versión con la migración 6 (sólo claves camelCase).
+    pub disposicion_legada: spd_dominio::disposicion_blister::OpcionesDisposicionParcial,
+    /// JSON del tipo de tarjeta en uso (`None` si no hay).
+    pub tipo_blister: Option<String>,
 }
 
 /// Valor de una clave de `ajuste` (`a.get(clave)`): la última fila gana, como en el `Map` del TS.
@@ -289,9 +293,13 @@ fn ajuste(filas: &[R], clave: &str) -> Option<String> {
         .map(|f| js_texto(campo(f, "valor")))
 }
 
+/// El tipo de tarjeta guardado en Ajustes (texto JSON), si lo hay.
+fn filas_tipo(filas: &[R]) -> Option<String> {
+    ajuste(filas, "tipo_blister")
+}
+
 /// Ajustes: tabla `ajuste`; si una clave no está, la columna de `farmacia`; si tampoco, el valor por defecto.
 pub fn leer_ajustes_prep(bd: &Bd) -> ResultadoSpd<AjustesPrep> {
-    use spd_dominio::disposicion_blister::{InicioDia, PosicionInicial, SentidoTomas};
     let filas = todas(bd, "SELECT clave, valor FROM ajuste", [])?;
     let far = una(
         bd,
@@ -312,31 +320,67 @@ pub fn leer_ajustes_prep(bd: &Bd) -> ResultadoSpd<AjustesPrep> {
             far.as_ref()
                 .is_some_and(|f| js_num(campo(f, "validez_extendida_permitida")) == 1.0)
         });
-    let mut disp = spd_dominio::disposicion_blister::OpcionesDisposicionParcial::default();
-    match ajuste(&filas, "inicioDia").as_deref() {
-        Some("convencional") => disp.inicio_dia = Some(InicioDia::Convencional),
-        Some("cronologico") => disp.inicio_dia = Some(InicioDia::Cronologico),
-        _ => {}
-    }
-    if let Some(r) = como_bool(ajuste(&filas, "rotar180").as_deref()) {
-        disp.rotar180 = Some(r);
-    }
-    match ajuste(&filas, "sentidoTomas").as_deref() {
-        Some("izquierda_derecha") => disp.sentido_tomas = Some(SentidoTomas::IzquierdaDerecha),
-        Some("derecha_izquierda") => disp.sentido_tomas = Some(SentidoTomas::DerechaIzquierda),
-        _ => {}
-    }
-    match ajuste(&filas, "posicionInicial").as_deref() {
-        Some("izquierda") => disp.posicion_inicial = Some(PosicionInicial::Izquierda),
-        Some("derecha") => disp.posicion_inicial = Some(PosicionInicial::Derecha),
-        _ => {}
-    }
+    // Ajustes → Disposición del blíster guarda las claves en snake_case («inicio_dia», «rotar_180»…). Antes aquí sólo
+    // se leían en camelCase y la disposición elegida no llegaba a la preparación (siempre la de por defecto): ahora
+    // manda la que guarda Ajustes. La lectura antigua se conserva como `disposicion_legada`: es la que se usó DE
+    // VERDAD en las preparaciones creadas antes de guardar la disposición en cada preparación (migración 6), y con
+    // ella se reconstruye su mapa (el cartón ya se llenó así).
+    let disp = disposicion_de(&|k: &str| {
+        let vieja = CLAVES_DISPOSICION
+            .iter()
+            .find(|(n, _)| *n == k)
+            .map_or(k, |(_, v)| *v);
+        ajuste(&filas, k).or_else(|| ajuste(&filas, vieja))
+    });
+    let legada = disposicion_de(&|k: &str| {
+        let vieja = CLAVES_DISPOSICION
+            .iter()
+            .find(|(n, _)| *n == k)
+            .map_or(k, |(_, v)| *v);
+        ajuste(&filas, vieja)
+    });
     let dias_ok = dias.is_finite() && dias.fract() == 0.0 && dias >= 1.0;
     Ok(AjustesPrep {
         dias_validez_spd: if dias_ok { dias } else { 14.0 },
         validez_extendida_permitida: ext,
         disposicion: disp,
+        disposicion_legada: legada,
+        tipo_blister: filas_tipo(&filas),
     })
+}
+
+/// Claves de la disposición: (la que guarda Ajustes, la que se leía antes).
+const CLAVES_DISPOSICION: [(&str, &str); 4] = [
+    ("inicio_dia", "inicioDia"),
+    ("rotar_180", "rotar180"),
+    ("sentido_tomas", "sentidoTomas"),
+    ("posicion_inicial", "posicionInicial"),
+];
+
+fn disposicion_de(
+    leer: &dyn Fn(&str) -> Option<String>,
+) -> spd_dominio::disposicion_blister::OpcionesDisposicionParcial {
+    use spd_dominio::disposicion_blister::{InicioDia, PosicionInicial, SentidoTomas};
+    let mut disp = spd_dominio::disposicion_blister::OpcionesDisposicionParcial::default();
+    match leer("inicio_dia").as_deref() {
+        Some("convencional") => disp.inicio_dia = Some(InicioDia::Convencional),
+        Some("cronologico") => disp.inicio_dia = Some(InicioDia::Cronologico),
+        _ => {}
+    }
+    if let Some(r) = como_bool(leer("rotar_180").as_deref()) {
+        disp.rotar180 = Some(r);
+    }
+    match leer("sentido_tomas").as_deref() {
+        Some("izquierda_derecha") => disp.sentido_tomas = Some(SentidoTomas::IzquierdaDerecha),
+        Some("derecha_izquierda") => disp.sentido_tomas = Some(SentidoTomas::DerechaIzquierda),
+        _ => {}
+    }
+    match leer("posicion_inicial").as_deref() {
+        Some("izquierda") => disp.posicion_inicial = Some(PosicionInicial::Izquierda),
+        Some("derecha") => disp.posicion_inicial = Some(PosicionInicial::Derecha),
+        _ => {}
+    }
+    disp
 }
 
 /// ¿La farmacia exige los consentimientos firmados para validar? (por defecto SÍ; sólo un negativo explícito lo

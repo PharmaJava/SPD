@@ -437,10 +437,12 @@ pub fn crear_preparacion(
             )?
             .ultimo_id;
         guardar_reparto(bd, nuevo, &c)?;
+        let material = super::tarjeta::anotar_material(bd, nuevo, &c.aux.ajustes.disposicion)?;
         let mut d = DatosAuditoria::new("crear", "preparacion").con_id(nuevo).con_despues(json!({
             "estado": "borrador", "pacienteId": p.paciente_id, "desde": p.desde, "hasta": fin,
             "fechaPreparacion": p.fecha_preparacion, "caducidadSpd": caducidad, "validezDias": dias_validez,
             "fueraDeEstandar": cad.fuera_de_estandar, "lineas": c.res.lineas_reparto.len(), "aparte": c.res.aparte.len(),
+            "tarjeta": material,
         }));
         if cad.fuera_de_estandar {
             d = d.con_motivo(format!(

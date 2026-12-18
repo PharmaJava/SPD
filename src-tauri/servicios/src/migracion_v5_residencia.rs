@@ -75,7 +75,8 @@ mod pruebas {
     #[test]
     fn la_lista_de_migraciones_lleva_la_5_despues_de_la_4() {
         let v: Vec<i64> = MIGRACIONES.iter().map(|m| m.version).collect();
-        assert_eq!(v, vec![4, 5]);
+        // Las siguientes (6…) van detrás.
+        assert_eq!(v[..2], [4, 5]);
     }
 
     #[test]
@@ -114,7 +115,7 @@ mod pruebas {
     fn comprobar_migrada(ruta: &std::path::Path, clave: &[u8; 32]) {
         let (ruta, clave) = (ruta, *clave);
         let bd = Bd::abrir_con(ruta, &clave, MIGRACIONES).unwrap();
-        assert_eq!(bd.version().unwrap(), 5);
+        assert_eq!(bd.version().unwrap(), crate::bd::version_esquema());
         // Lo anterior sigue igual.
         let (a, c, f, o): (String, i64, Vec<u8>, String) = bd
             .query_row(
@@ -192,7 +193,7 @@ mod pruebas {
 
         // Volver a abrir no vuelve a migrar (las columnas ya existen: un segundo ALTER fallaría).
         let bd = Bd::abrir_con(ruta, &clave, MIGRACIONES).unwrap();
-        assert_eq!(bd.version().unwrap(), 5);
+        assert_eq!(bd.version().unwrap(), crate::bd::version_esquema());
     }
 
     #[test]
