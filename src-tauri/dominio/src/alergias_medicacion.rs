@@ -2,7 +2,8 @@
 //!
 //! Cruce de las ALERGIAS registradas de un paciente con los principios activos de su tratamiento.
 //!
-//! REGLA (CLAUDE.md, 2): nada clínico se inventa. Este cruce es SÓLO por nombre normalizado (sin tildes, mayúsculas,
+//! REGLA (CLAUDE.md, 2): nada clínico se inventa. Este cruce es SÓLO por nombre (el de grupo, por código ATC, está en
+//! `alergias_atc`) normalizado (sin tildes, mayúsculas,
 //! dosis ni signos; plural/singular). NO conoce familias, reacciones cruzadas ni marcas («penicilinas» NO casa con
 //! «amoxicilina»; «aspirina» NO casa con «ácido acetilsalicílico»): eso lo decide un farmacéutico. Que no haya
 //! coincidencia NO significa que no haya riesgo.
@@ -170,7 +171,7 @@ pub fn cruzar_alergias(
 /// Texto del aviso fuerte (siempre con las mismas palabras: «posible alergia»).
 pub fn texto_posible_alergia(c: &CoincidenciaAlergia) -> String {
     format!(
-        "Posible alergia: {} coincide con la alergia registrada «{}». Un farmacéutico debe confirmar que se puede preparar. (El programa sólo cruza por nombre del principio activo: no detecta alergias por familia o grupo.)",
+        "Posible alergia: {} coincide con la alergia registrada «{}». Un farmacéutico debe confirmar que se puede preparar. (Por nombre sólo se cruza el principio activo: una familia o grupo sólo se detecta si la alergia lleva su grupo ATC y el medicamento tiene el ATC confirmado.)",
         c.nombre, c.alergia
     )
 }

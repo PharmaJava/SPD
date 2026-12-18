@@ -1,5 +1,6 @@
 //! Pruebas del dominio: cada fichero traduce `tests/<nombre>.test.ts` con las mismas aserciones.
 mod actualizaciones;
+mod alergias_atc;
 mod alertas_calidad;
 mod aptitud_spd;
 mod auditoria;
