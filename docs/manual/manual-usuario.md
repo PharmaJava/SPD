@@ -111,6 +111,28 @@ Una vez validado el blíster aparecen **Etiqueta** y **Hoja del paciente** (plan
 
 ![Etiqueta del blíster y botones de impresión](img/etiqueta.png)
 
+### Registrar quién recoge el blíster
+
+Con el blíster validado, pulsa **Registrar entrega** y di quién lo recoge:
+
+- **El propio paciente**, uno de sus **contactos autorizados** (los que tienen marcada la autorización en su ficha) u **otra persona** (con su nombre y su relación: familiar, cuidador/a, personal del centro u otra).
+- **DNI o NIE** de quien recoge: es obligatorio y el programa comprueba la letra. Si no cuadra, lo dice en el propio campo para corregirlo; no se guarda un documento con la letra mal. Si la ficha del paciente o del contacto tiene documento, tiene que coincidir.
+- **Firma** (opcional): se firma con el ratón, el dedo o un lápiz en el recuadro. Se guarda cifrada con la entrega.
+- Si quien recoge **no es el paciente ni un autorizado**, el programa avisa y pide confirmarlo; la entrega queda anotada como «no autorizada».
+
+Después aparece la pestaña **Justificante de entrega**, para imprimirlo o guardarlo en PDF. El documento sale enmascarado (sólo las tres últimas cifras) en el justificante, en el historial del paciente y en la auditoría.
+
+En **Ajustes → Entrega** el titular puede, con un motivo que queda en el historial, dejar el DNI/NIE como **opcional cuando recoge el propio paciente** y **admitir documentos extranjeros** (que no se pueden comprobar y se guardan tal cual). Por defecto, las dos cosas están desactivadas.
+
+## 8 bis. Residencia: preparar y entregar por centro
+
+Menú **Residencia**. Elige el **centro**, el **primer día** y los **días** (7, 14 o 28). Sale la lista de residentes activos de ese centro, **por planta y habitación** (la planta se anota en la ficha del paciente, junto a la habitación), con el estado de su blíster de ese periodo: *sin empezar*, *bloqueado* (con el motivo), *por llenar*, *por validar*, *listo para entregar* o *entregado*. Cada estado lleva su icono y su texto, no sólo color.
+
+- **Preparar el siguiente** abre la pantalla de preparar con el siguiente residente pendiente y las fechas del centro. En esa pantalla, la franja **Residencia** tiene **Siguiente paciente** para seguir sin volver a buscar, y **Volver a la lista**. Cada blíster pasa sus propias comprobaciones y su validación, uno a uno: no hay validación en bloque.
+- **Hoja por planta** imprime una hoja de comprobación por planta (o de una sola planta) con habitación, residente, código del blíster, estado y una casilla para marcar a mano.
+- **Entregar los listos** entrega en un solo acto los blísteres que estén **listos**: se elige cuáles se llevan y quién los recoge (normalmente personal del centro, con su DNI/NIE y, si quiere, su firma). Los que no están listos no entran, y el programa dice cuáles y por qué. Por debajo se registra una entrega por blíster, cada una en el historial de su paciente, y sale un justificante con todos ellos.
+- Si quien recoge no figura como autorizado de esos residentes, el programa pide confirmarlo, igual que en una entrega suelta.
+
 ## 9. Documentos y consentimientos
 
 En la ficha del paciente, pestaña **Documentos**, aparecen los documentos del servicio. Pulsa **«Preparar para firmar»**, imprímelo, que lo firme el paciente (o su representante) y pulsa **«Marcar como firmado»**.

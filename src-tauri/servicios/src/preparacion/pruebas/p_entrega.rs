@@ -24,16 +24,17 @@ fn entregar(t: &ContextoPruebas, id: i64, e: &EntregaEntrada) -> ResultadoSpd<Pr
     ciclo::registrar_entrega(t, id as f64, Some(e))
 }
 
-fn fila_entrega(
-    t: &ContextoPruebas,
-) -> (
+/// Entregado a, documento, tipo, relación, no autorizado y firma de la (única) entrega.
+type FilaEntrega = (
     String,
     Option<String>,
     Option<String>,
     String,
     i64,
     Option<Vec<u8>>,
-) {
+);
+
+fn fila_entrega(t: &ContextoPruebas) -> FilaEntrega {
     t.bd.query_row(
         "SELECT entregado_a, recoge_documento, recoge_tipo_documento, recoge_relacion, recoge_no_autorizado, firma FROM entrega",
         [],

@@ -136,7 +136,10 @@ await ctx.clock.install();   // el reloj corre normal; sirve para adelantarlo en
 const pag = await ctx.newPage();
 const errores = [];
 pag.on('pageerror', e => errores.push('pageerror: ' + e.message));
-pag.on('console', m => { if (m.type() === 'error' && !/favicon/.test(m.text())) errores.push('console: ' + m.text()); });
+// `ctx.clock.install()` mete un script en cada marco nuevo; en las vistas previas (iframes srcdoc sin `allow-scripts`, a
+// propósito) Chromium lo bloquea y lo anota en la consola. Es de la prueba, no de la aplicación: se ignora sólo ese aviso.
+const DE_LA_PRUEBA = /^Blocked script execution in 'about:srcdoc' because the document's frame is sandboxed/;
+pag.on('console', m => { if (m.type() === 'error' && !/favicon/.test(m.text()) && !DE_LA_PRUEBA.test(m.text())) errores.push(`console [${paso}]: ` + m.text()); });
 let paso = 'inicio';
 const llamadas = [], fallosApi = [];
 pag.on('response', async r => {
@@ -148,6 +151,8 @@ const ESPERADOS = [
   { metodo: 'listarImpresoras', codigo: 'NO_IMPLEMENTADO' },
   { metodo: 'estadoActualizaciones', codigo: 'NO_IMPLEMENTADO' },
   { paso: 'tecnico', metodo: 'listarAuditoria', codigo: 'SIN_PERMISO' },
+  { paso: 'entrega', metodo: 'registrarEntrega', codigo: 'RECOGE_SIN_DOCUMENTO' },
+  { paso: 'entrega', metodo: 'registrarEntrega', codigo: 'DOCUMENTO_LETRA_INCORRECTA' },
 ];
 const esperado = (f) => ESPERADOS.some(e => (!e.paso || e.paso === f.paso) && e.metodo === f.metodo && e.codigo === f.codigo);
 
@@ -334,10 +339,31 @@ try {
   comprobar(true, 'el titular valida el blíster de Ana');
   etapa('entrega');
   await P('registrar-entrega').click(); await pag.waitForSelector('[data-prueba="confirmar-entrega"]');
-  const quien = P('quien-recoge');
-  if (await quien.count()) { const tag = await quien.evaluate(e => e.tagName); if (tag === 'SELECT') { const ops = await quien.locator('option').allInnerTexts(); await quien.selectOption({ index: Math.min(1, ops.length - 1) }); } else await quien.fill('Hija de la paciente (inventada)'); }
+  // Recoge la propia paciente: DNI obligatorio y con la letra comprobada (por defecto, la farmacia no lo deja opcional).
+  await P('quien-recoge').selectOption('paciente');
+  await P('confirmar-entrega').click(); await pag.waitForSelector('[data-prueba="error-documento"]');
+  comprobar(/DNI|NIE|documento/i.test(await P('error-documento').innerText()), 'sin DNI/NIE no se registra la entrega y lo dice en el campo');
+  await P('recoge-documento').fill('12345678A'); await P('confirmar-entrega').click(); await pag.waitForTimeout(600);
+  comprobar(/letra/i.test(await P('error-documento').innerText().catch(() => '')), 'con la letra del DNI mal, avisa y deja corregirlo');
+  await foto('07b-entrega-letra-mal');
+  await P('recoge-documento').fill('12345678Z');
+  // Firma en pantalla (opcional): un trazo con el ratón.
+  const caja = await P('firma').boundingBox();
+  await pag.mouse.move(caja.x + 30, caja.y + 80); await pag.mouse.down();
+  for (let i = 1; i <= 12; i++) await pag.mouse.move(caja.x + 30 + i * 20, caja.y + 80 + (i % 2 ? -25 : 25));
+  await pag.mouse.up(); await pag.waitForTimeout(200);
+  comprobar(/Firma recogida/.test(await pag.locator('#firma-ayuda').innerText()), 'la firma en pantalla queda recogida');
   await P('confirmar-entrega').click(); await pag.waitForSelector('#entregada');
   comprobar(true, 'entrega registrada');
+  await pag.waitForSelector('[data-prueba="recogido-por"]');
+  const recogido = await P('recogido-por').innerText();
+  comprobar(/Ana/.test(recogido) && /\*+78Z/.test(recogido) && !/12345678Z/.test(recogido) && /con firma/.test(recogido), `dice quién lo recogió con el DNI enmascarado y la firma (${recogido})`);
+  await P('pestana-justificante').click(); await pag.waitForSelector('iframe[title="Justificante de entrega"]');
+  const just = await pag.locator('iframe[title="Justificante de entrega"]').getAttribute('srcdoc');
+  comprobar(/Justificante de entrega/.test(just) && /\*+78Z/.test(just) && !/12345678Z/.test(just) && /<img/.test(just) && !/\bSPD\b/.test(just.replace(/<style[\s\S]*?<\/style>/g, '')), 'el justificante enseña el documento enmascarado y la firma, sin la marca del programa');
+  await foto('07c-justificante-entrega');
+  const hist = await api('listarAuditoria', { entidad: 'paciente', entidadId: String(ana.id) });
+  comprobar(hist.some(h => h.accion === 'entregar' && /\*+78Z/.test(h.resumen) && !/12345678Z/.test(h.resumen)), 'la entrega aparece en el historial del paciente (documento enmascarado)');
   await ir(`/pacientes/${ana.id}/blisteres`); await pag.waitForSelector('[data-prueba="lista-blisteres"]');
   comprobar((await P('lista-blisteres').innerText()).includes('Entregado'), 'la ficha enseña el blíster entregado');
   // Lo que dice «Hoy» tiene que cuadrar: ya no queda ninguna preparación pendiente de Ana.

@@ -237,7 +237,7 @@
   {/if}
   {#snippet pie()}
     {#if resultado}
-      <button class="btn principal" type="button" onclick={() => (entregaAbierta = false)}>Cerrar</button>
+      <button class="btn principal" type="button" onclick={() => (entregaAbierta = false)} data-prueba="cerrar-entrega-lote">Cerrar</button>
     {:else}
       <button class="btn" type="button" onclick={() => (entregaAbierta = false)}>Cancelar</button>
       {#if pideConfirmar}

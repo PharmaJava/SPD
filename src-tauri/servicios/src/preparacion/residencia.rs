@@ -136,7 +136,7 @@ fn fila_de(
         .map(|c| c.res.bloqueos),
     };
     // Otro blíster ya preparado (o más) que se solapa con el periodo: la misma barrera que al guardar y validar.
-    let evaluado = evaluado.and_then(|mut bloqueos| {
+    let evaluado = evaluado.map(|mut bloqueos| {
         if !matches!(
             estado,
             Some(EstadoPreparacionLote::Validado | EstadoPreparacionLote::Entregado)
@@ -149,7 +149,7 @@ fn fila_de(
                 });
             }
         }
-        Ok(bloqueos)
+        bloqueos
     });
     let c = match evaluado {
         Ok(bloqueos) => clasificar(estado, &bloqueos, &alertas),
