@@ -218,6 +218,24 @@ Menú **Blísteres**. Esta pantalla sólo sirve para consultar. Los blísteres s
 - **Por validar**: blísteres preparados que esperan al farmacéutico, agrupados por paciente. Cada grupo indica los medicamentos y si hay omisiones, sustituciones o datos de caja reutilizados. **Ir a validar** abre el primero, y el resto se recorre con **Siguiente**. También se llega desde **Hoy → Ver la cola de validación**.
 - **Buscar por lote**: escribe el lote y, si quieres, el CN. Salen las **cajas en custodia** con ese lote y los **blísteres** que lo llevan, con el paciente, el periodo, el estado y la entrega. Debajo están las **alertas de calidad** importadas, con el botón **Buscar este lote**. En *Hoy* hay el mismo botón junto a cada alerta. Cada búsqueda queda en la **auditoría**.
 
+### Corregir un blíster ya validado o entregado
+
+Si un blíster validado tiene un error, no se edita: se **corrige con un blíster nuevo**. Sólo puede hacerlo un **farmacéutico** o el **titular**.
+
+1. Pulsa **Corregir** en la fila del blíster (Blísteres → Consulta) o **Corregir este blíster** en el paso *Etiqueta y entrega*.
+2. Escribe el **motivo** (obligatorio, al menos 5 caracteres).
+3. Si el blíster **ya se entregó**, el programa dice a quién y cuándo. Hay que **recogerlo o retirarlo** y marcar la casilla que lo confirma; sin ella no se puede corregir. Las unidades de un blíster entregado **no vuelven** a las cajas.
+4. Si sólo estaba **validado**, retíralo de la zona de entrega y deshazlo: sus unidades **vuelven a las cajas** para el blíster nuevo.
+5. Pulsa **Anular éste y preparar el nuevo**. Se abre un blíster nuevo del **mismo paciente y periodo**. Hay que llenarlo y validarlo como cualquier otro, con todas sus comprobaciones.
+
+Qué queda registrado:
+
+- El blíster original **no se borra ni se cambia**. Sólo pasa a **anulado** y queda enlazado con el nuevo. El motivo, quién lo corrigió, cuándo y si se confirmó la retirada quedan en la **auditoría**.
+- En las listas, el original sale como **Sustituido por SPD-…** y el nuevo como **Corrige a SPD-…** (en Blísteres y en Hoy).
+- La etiqueta, la hoja y la tarjeta del nuevo dicen **«Corrige al blíster …»**. Los documentos del original salen marcados como **anulados y sustituidos** y no se pueden imprimir como válidos.
+- Si abres el original, Preparar te avisa de que está anulado y ofrece **Abrir** el que lo sustituye.
+- Un blíster sólo puede tener **una corrección en curso**. No se corrige un borrador (todavía se puede cambiar) ni un blíster anulado. Si el blíster de la corrección se anula, se puede volver a corregir el original.
+
 ## 9. Documentos y consentimientos
 
 En la ficha del paciente, pestaña **Documentos**, aparecen los documentos del servicio. Pulsa **«Preparar para firmar»**, imprímelo, que lo firme el paciente (o su representante) y pulsa **«Marcar como firmado»**.
