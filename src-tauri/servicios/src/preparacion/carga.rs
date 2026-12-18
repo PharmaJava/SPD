@@ -802,6 +802,9 @@ pub fn cargar_evaluacion(ctx: &dyn Contexto, o: &OpcionesCarga) -> ResultadoSpd<
         alergias: Some(alergias),
         alergias_confirmadas: Some(o.confirmar_alergias && o.rol.is_some_and(puede_validar)),
         alergias_grupo: Some(alergias_grupo),
+        omisiones: None,
+        omisiones_aceptadas: None,
+        sustituciones: None,
     };
     let mut res = evaluar_preparacion(&entrada);
     res.avisos.extend(avisos_extra);
@@ -1206,6 +1209,8 @@ pub fn cargar_instantanea(ctx: &dyn Contexto, prep: &R) -> ResultadoSpd<Cargado>
             caducidad_spd: Some(js_texto(campo(prep, "caducidad_spd"))),
             limitada_por: None,
         }),
+        omitidos: Vec::new(),
+        sustituciones: Vec::new(),
     };
     let items: Vec<ItemLeyenda> = trats
         .iter()

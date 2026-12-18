@@ -9,8 +9,10 @@ pub mod alertas_calidad;
 pub mod aptitud_spd;
 pub mod auditoria;
 pub mod caducidad_spd;
+pub mod cambios_blister;
 pub mod calendario_pauta;
 pub mod clave_recuperacion;
+pub mod consulta_blisteres;
 pub mod consumo_envases;
 pub mod descripcion_fisica;
 pub mod disposicion_blister;
@@ -28,6 +30,7 @@ pub mod pedido;
 pub mod preparacion;
 pub mod recogida;
 pub mod tipos;
+pub mod trazabilidad_lote;
 
 #[cfg(test)]
 mod pruebas;
