@@ -196,6 +196,27 @@
       nueva();
     } catch (e) { avisar(mensajeError(e), 'bloqueo'); }
   }
+  /**
+   * Otra caja durante la preparación: la caja nueva ya está guardada (y, si hacía falta, corregidas las unidades de la
+   * que se acabó). Se vuelve a repartir con las cajas de ahora: sin blíster guardado, evaluando otra vez; con un borrador,
+   * rehaciendo su reparto guardado (auditado). Un blíster ya preparado tiene el reparto congelado: no se toca.
+   */
+  async function cajaAnadida(motivo: string): Promise<EvaluacionPreparacion> {
+    if (preparacion && preparacion.estado !== 'borrador') {
+      throw new Error('Este blíster ya está guardado como preparado: su reparto (cajas y lotes) está congelado. Para usar otra caja, cancélalo (se anula con el motivo) y prepáralo de nuevo.');
+    }
+    if (preparacion) {
+      const r = await datos(spd.rehacerRepartoBorrador(preparacion.id, motivo));
+      preparacion = r.preparacion; evaluacion = r.evaluacion;
+      return r.evaluacion;
+    }
+    const p = paramsEval();
+    if (!p) throw new Error('Falta el paciente o el primer día de toma.');
+    seq++;   // una evaluación automática que esté en marcha ya no cuenta
+    const r = await datos(spd.evaluarPreparacion(p));
+    evaluacion = r; errorEval = ''; evaluando = false;
+    return r;
+  }
   function cambioPreparacion(p: PreparacionDto) { preparacion = p; }
   function nueva() { borrarLocal(CLAVE_CURSO); preparacion = null; evaluacion = null; entrada = { ...nuevaEntrada(), paciente: null }; paso = 'revisar'; errorMarcar = ''; errorCarga = ''; }
 
@@ -268,6 +289,7 @@
   <div class="cargando-linea">Cargando…</div>
 {:else if paso === 'revisar'}
   <PasoRevisar bind:entrada pacienteIdInicial={pacienteId} {ajustes} {evaluacion} {evaluando} {errorEval} {bloqueada}
+    yaPreparado={!!preparacion && preparacion.estado !== 'borrador'} onCajaAnadida={cajaAnadida}
     onSiguiente={() => (paso = 'llenar')} onHoja={() => (hojaAbierta = true)} />
 {:else if paso === 'llenar' && evaluacion}
   {#key claveLlenado}
@@ -275,7 +297,7 @@
       rol={sesion?.rol} cambiosBloqueados={!!preparacion}
       onMarcar={(c) => { void marcarPreparado(c); }} onHoja={() => (hojaAbierta = true)} onAtras={() => (paso = 'revisar')}
       onVerificar={verificar} onOmitir={omitir} onQuitarOmision={quitarOmision} onSustituir={sustituir} onQuitarSustitucion={quitarSustitucion}
-      onCancelar={cancelarPreparacion} onPdfEtiqueta={pdfEtiqueta} />
+      onCancelar={cancelarPreparacion} onPdfEtiqueta={pdfEtiqueta} onCajaAnadida={cajaAnadida} />
   {/key}
 {:else if paso === 'validar' && evaluacion && preparacion}
   <PasoValidar {evaluacion} {preparacion} {sesion} {ajustes} onCambio={cambioPreparacion} onAtras={() => (paso = 'llenar')} onNueva={nueva} />

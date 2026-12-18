@@ -20,24 +20,28 @@
   import Mapa from './Mapa.svelte';
   import Modal from './Modal.svelte';
   import Nota from './Nota.svelte';
-  import { colorMed, guardarLocal, leerLocal, pita } from './util.ts';
+  import { colorMed, pita } from './util.ts';
 
-  let { evaluacion, hechosLista = $bindable(), claveGuardado, ajustes, pacienteId, rol, cambiosBloqueados, onVerificar,
-    onOmitir, onQuitarOmision, onSustituir, onQuitarSustitucion, onTerminado }: {
-    evaluacion: EvaluacionPreparacion; hechosLista: string[]; claveGuardado: string; ajustes: Ajustes | null; pacienteId?: number;
+  type Completado = { tratamientoId: number; lineas: string[]; claves: string[] };
+  let { evaluacion, hechosLista = $bindable(), lineasHechas = $bindable(), pila = $bindable(), ajustes, pacienteId, rol, cambiosBloqueados, onVerificar,
+    onOmitir, onQuitarOmision, onSustituir, onQuitarSustitucion, onTerminado, onOtraCaja, revisar = new Set() }: {
+    evaluacion: EvaluacionPreparacion; hechosLista: string[];
+    /** Líneas (alvéolo + caja) ya puestas y la pila para deshacer: las guarda quien llena (PasoLlenar) para retomarlas. */
+    lineasHechas: string[]; pila: Completado[];
+    ajustes: Ajustes | null; pacienteId?: number;
     rol?: string | null; cambiosBloqueados: boolean; onVerificar: (v: VerificacionCaja) => void;
     onOmitir: (tratamientoId: number, motivo: string) => void; onQuitarOmision: (tratamientoId: number) => void;
     onSustituir: (s: SustitucionEntrada) => void; onQuitarSustitucion: (tratamientoId: number) => void; onTerminado: () => void;
+    /** «Se ha acabado la caja: añadir otra» para este medicamento. */
+    onOtraCaja?: (tratamientoId: number) => void;
+    /** Alvéolos («mapa:fila:columna») que vuelven a pendiente porque ahora van con otra caja. */
+    revisar?: Set<string>;
   } = $props();
 
   const pasos = $derived<PasoLlenado[]>(evaluacion.pasosLlenado ?? []);
   const claveCelda = (c: CeldaLlenado, tid: number) => `${c.mapa}:${c.fila}:${c.columna}:${tid}`;
   const claveLinea = (c: CeldaLlenado, tid: number) => `${claveCelda(c, tid)}:${c.envaseId}`;
 
-  type Completado = { tratamientoId: number; lineas: string[]; claves: string[] };
-  let lineasHechas = $state<string[]>(leerLocal<string[]>(claveGuardado + '.lineas', []));
-  let pila = $state<Completado[]>(leerLocal<Completado[]>(claveGuardado + '.pila', []));
-  $effect(() => { guardarLocal(claveGuardado + '.lineas', lineasHechas); guardarLocal(claveGuardado + '.pila', pila); });
   const hechas = $derived(new Set(lineasHechas));
   const hechos = $derived(new Set(hechosLista));
   // Una línea está puesta si se completó aquí o si su alvéolo se marcó en el llenado alvéolo a alvéolo.
@@ -55,6 +59,8 @@
 
   // Caja comprobada para el medicamento en curso: sólo entonces se enciende el mapa.
   let caja = $state<{ tratamientoId: number; envaseId: number; lote: string } | null>(null);
+  // Si el reparto cambia (otra caja añadida), la caja comprobada ya no vale: hay que volver a escanear.
+  $effect(() => { void evaluacion.lineasReparto; caja = null; });
   const cajaVale = $derived(!!caja && !!actual && caja.tratamientoId === actual.tratamientoId);
   const celdasLuz = $derived(cajaVale && actual ? pendientes(actual).filter(c => c.envaseId === caja!.envaseId) : []);
   const luzPorMapa = $derived.by(() => {
@@ -259,7 +265,10 @@
             onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void leerCaja(); } }} />
           <button class="btn enlace pequeno" type="button" onclick={cargarUltimos} disabled={!pacienteId} data-prueba="cargar-ultimos">¿Sin lector? Cargar últimos datos</button>
         </div>
-        <button class="btn principal grande" type="button" onclick={(e) => completar(e)} disabled={!cajaVale || !celdasLuz.length} data-prueba="medicamento-completado">Medicamento completado <span class="atajo">Intro</span></button>
+        <div class="apilado" style="gap:.4rem">
+          <button class="btn principal grande" type="button" onclick={(e) => completar(e)} disabled={!cajaVale || !celdasLuz.length} data-prueba="medicamento-completado">Medicamento completado <span class="atajo">Intro</span></button>
+          {#if onOtraCaja}<button class="btn mini" type="button" onclick={() => onOtraCaja(actual!.tratamientoId)} data-prueba="otra-caja">Se ha acabado la caja: añadir otra</button>{/if}
+        </div>
       </div>
     {:else if pasos.length}
       <Nota gravedad="ok">Todos los medicamentos están puestos.</Nota>
@@ -269,7 +278,7 @@
         <div>
           {#if evaluacion.mapas.length > 1}<h3>Blíster {m.indice + 1} · Del {ddmm(m.desde)} al {ddmm(m.hasta)}</h3>{/if}
           <Mapa mapa={m} alveolos={evaluacion.alveolos} leyenda={evaluacion.leyenda} {hechos} compacto={evaluacion.mapas.length > 1}
-            resaltar={cajaVale ? null : actualId} iluminadas={cajaVale ? luzPorMapa.get(m.indice) ?? new Map() : null} />
+            resaltar={cajaVale ? null : actualId} iluminadas={cajaVale ? luzPorMapa.get(m.indice) ?? new Map() : null} {revisar} />
         </div>
       {/each}
     </div>

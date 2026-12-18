@@ -9,6 +9,8 @@
   import Leyenda from './Leyenda.svelte';
   import Mapa from './Mapa.svelte';
   import Nota from './Nota.svelte';
+  import OtraCaja from './OtraCaja.svelte';
+  import { mensajeError } from '../../componentes/util.ts';
   import Icono from '../../componentes/Icono.svelte';
   import Ayuda from '../../componentes/Ayuda.svelte';
   import { ir, rutas } from './util.ts';
@@ -16,10 +18,36 @@
   import { SOLO_PARA_VALIDAR, type EntradaPreparar } from './tipos.ts';
 
 
-  let { entrada = $bindable(), pacienteIdInicial, ajustes, evaluacion, evaluando, errorEval, bloqueada = false, onSiguiente, onHoja }: {
+  let { entrada = $bindable(), pacienteIdInicial, ajustes, evaluacion, evaluando, errorEval, bloqueada = false, yaPreparado = false, onSiguiente, onHoja, onCajaAnadida }: {
     entrada: EntradaPreparar; pacienteIdInicial?: number; ajustes: Ajustes | null; evaluacion: EvaluacionPreparacion | null;
     evaluando: boolean; errorEval: string; bloqueada?: boolean; onSiguiente: () => void; onHoja: () => void;
+    /** El blíster ya está guardado como preparado (o más): su reparto no se cambia. */
+    yaPreparado?: boolean;
+    /** Otra caja guardada: vuelve a repartir (evaluando otra vez o rehaciendo el borrador) y devuelve la evaluación nueva. */
+    onCajaAnadida?: (motivo: string) => Promise<EvaluacionPreparacion>;
   } = $props();
+
+  // ── «Añadir otra caja» sin salir de la preparación (cuando faltan unidades de un medicamento) ──
+  let otraCaja = $state<{ id: number; nombre: string } | null>(null);
+  let otraCajaAbierta = $state(false);
+  let avisoOtraCaja = $state<{ g: 'ok' | 'bloqueo'; t: string } | null>(null);
+  /** Medicamentos a los que les faltan unidades y que nombra este bloqueo (si el texto junta varios, todos). */
+  function faltantesDe(texto: string) {
+    const fs = evaluacion?.faltantes ?? [];
+    const nombrados = fs.filter(f => texto.includes(`${f.nombre}:`));
+    return nombrados.length ? nombrados : fs;
+  }
+  function abrirOtraCaja(f: { tratamientoId: number; nombre: string }) {
+    avisoOtraCaja = null; otraCaja = { id: f.tratamientoId, nombre: f.nombre }; otraCajaAbierta = true;
+  }
+  async function otraCajaGuardada(c: { envaseId: number; lote: string }) {
+    if (!onCajaAnadida || !otraCaja) return;
+    const nombre = otraCaja.nombre;
+    try {
+      await onCajaAnadida(`Faltaban unidades de ${nombre}: se añade otra caja (nº ${c.envaseId}, lote ${c.lote})`);
+      avisoOtraCaja = { g: 'ok', t: `Caja nueva de ${nombre} guardada (lote ${c.lote}). El reparto se ha vuelto a hacer con las cajas de ahora: revisa lo que dice el programa.` };
+    } catch (e) { avisoOtraCaja = { g: 'bloqueo', t: `La caja se ha guardado, pero no se ha podido volver a repartir: ${mensajeError(e)}` }; }
+  }
 
   const hoy = hoyIso();
   function proximoLunes(): string {
@@ -138,12 +166,20 @@
           <h2 id="t-bloq">Antes de preparar hay que resolver esto</h2>
           {#each bloqueosQueImpiden as b (b.codigo + b.texto)}
             {@const s = solucion(b.codigo, b.texto)}
+            {@const otras = b.codigo === 'UNIDADES_INSUFICIENTES' && onCajaAnadida && !yaPreparado && entrada.paciente ? faltantesDe(b.texto) : []}
             <Nota gravedad="bloqueo">{b.texto}{#if QUE_HACER[b.codigo]}<br /><span class="suave">{QUE_HACER[b.codigo]}</span>{/if}
-              {#snippet accion()}{#if s}<button class="btn" type="button" onclick={() => (s.hacer ? s.hacer() : ir(s.ruta!))}>{s.texto}</button>{/if}{/snippet}
+              {#snippet accion()}<span class="fila" style="gap:.3rem;justify-content:flex-end">
+                {#each otras as f (f.tratamientoId)}
+                  <button class="btn principal" type="button" onclick={() => abrirOtraCaja(f)} data-prueba="otra-caja-revisar-{f.tratamientoId}">Añadir otra caja{otras.length > 1 ? ` de ${f.nombre}` : ''}</button>
+                {/each}
+                {#if s}<button class="btn" type="button" onclick={() => (s.hacer ? s.hacer() : ir(s.ruta!))}>{s.texto}</button>{/if}
+              </span>{/snippet}
             </Nota>
           {/each}
         </section>
       {/if}
+
+      {#if avisoOtraCaja}<div aria-live="polite" data-prueba="aviso-otra-caja"><Nota gravedad={avisoOtraCaja.g}>{avisoOtraCaja.t}</Nota></div>{/if}
 
       {#if bloqueosDeValidar.length}
         <section class="tarjeta">
@@ -211,3 +247,9 @@
   <button class="btn principal grande" type="button" onclick={onSiguiente} disabled={!puedeSeguir} data-prueba="empezar-llenar">
     {bloqueada ? 'Seguir llenando' : 'Empezar a llenar'} →</button>
 </div>
+
+{#if entrada.paciente}
+  <OtraCaja bind:abierto={otraCajaAbierta} modo="revisar" pacienteId={entrada.paciente.id} tratamiento={otraCaja}
+    cajasDelReparto={(evaluacion?.pasosLlenado ?? []).find(p => p.tratamientoId === otraCaja?.id)?.lotes ?? []}
+    finPeriodo={evaluacion?.finPeriodo ?? null} {ajustes} onGuardada={otraCajaGuardada} />
+{/if}
