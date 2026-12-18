@@ -13,6 +13,7 @@ pub mod clave_recuperacion;
 pub mod consumo_envases;
 pub mod descripcion_fisica;
 pub mod disposicion_blister;
+pub mod documento_identidad;
 pub mod documentos;
 pub mod documentos_gestion;
 pub mod entrada_envase;
@@ -20,8 +21,10 @@ pub mod etiquetas;
 pub mod etiquetas_hoja;
 pub mod gs1;
 pub mod js;
+pub mod lote_residencia;
 pub mod origen_paciente;
 pub mod preparacion;
+pub mod recogida;
 pub mod tipos;
 
 #[cfg(test)]
