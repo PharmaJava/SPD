@@ -82,7 +82,7 @@ export interface MapaBlister {
 export type CodigoAviso =
   | 'APARTE_NO_EMBLISTABLE' | 'A_DEMANDA' | 'PAUTA_SIN_COBERTURA' | 'SIN_TOMAS_EN_PERIODO' | 'CAJA_EXCLUIDA_POR_CADUCIDAD' | 'CAJA_SIN_UNIDADES'
   | 'TOMA_DOS_LOTES' | 'REPARTO_AVISO' | 'PAUTA_AVISO' | 'VALIDEZ_FUERA_DE_ESTANDAR' | 'CADUCIDAD_AVISO'
-  | 'POSIBLE_ALERGIA' | 'BORRADOR_SOLAPADO' | 'CONSENTIMIENTO_NO_EXIGIDO';
+  | 'POSIBLE_ALERGIA' | 'ALERGIA_GRUPO_NO_COMPROBABLE' | 'BORRADOR_SOLAPADO' | 'CONSENTIMIENTO_NO_EXIGIDO';
 
 // ── preparacion.ts: Aviso (aquí AvisoPreparacion: el «Aviso» del contrato es el de la entrada de envases)
 export interface AvisoPreparacion { codigo: CodigoAviso; texto: string }
