@@ -13,6 +13,11 @@
   import ClaveGrupos from '../componentes/ClaveGrupos.svelte';
   import { pausarBloqueo } from '../lib/inactividad.ts';
   import EditorMomentos, { type FilaMomento } from '../componentes/EditorMomentos.svelte';
+  import EditorTipoBlister from '../componentes/EditorTipoBlister.svelte';
+  import CalibracionTarjeta from '../componentes/CalibracionTarjeta.svelte';
+  import LogoFarmacia from '../componentes/LogoFarmacia.svelte';
+  import { constantes } from '../lib/dominio.ts';
+  import type { TipoBlister } from '../../servicios/api.ts';
   import { avisar, copiarTexto, fortaleza, inicialesDe, mensajeError, nombreRol, type Aspecto, type Tema } from '../componentes/util.ts';
 
   let { rol, seccion, aspecto, cambiaAspecto, alcambiar, alcerrar }: {
@@ -122,7 +127,18 @@
 
   // ───── Blíster ─────
   let bl = $state({ inicioDia: 'cronologico', rotar180: false, sentidoTomas: 'izquierda_derecha', posicionInicial: 'izquierda' }); let blCargado = false;
-  $effect(() => { if (aj && !blCargado) { bl = { inicioDia: aj.inicioDia, rotar180: aj.rotar180, sentidoTomas: aj.sentidoTomas, posicionInicial: aj.posicionInicial }; blCargado = true; } });
+  // Tipo de tarjeta: se edita una copia; «sin tipo» = no se imprime en la tarjeta (sólo la etiqueta de siempre).
+  let tipoBl = $state<TipoBlister | null>(null); let motivosTipo = $state<string[]>([]);
+  $effect(() => { if (aj && !blCargado) { bl = { inicioDia: aj.inicioDia, rotar180: aj.rotar180, sentidoTomas: aj.sentidoTomas, posicionInicial: aj.posicionInicial }; tipoBl = aj.tipoBlister ? structuredClone($state.snapshot(aj.tipoBlister)) : null; blCargado = true; } });
+  // Aviso inmediato de la regla de los días impresos (al guardar la vuelve a comprobar el programa).
+  const choqueDias = $derived(!!tipoBl?.diasImpresos && (bl.inicioDia !== 'convencional' || bl.rotar180));
+  const tipoMal = $derived(!!tipoBl && motivosTipo.length > 0);
+  async function guardarBlister() {
+    await guardarAj({
+      inicioDia: bl.inicioDia as Ajustes['inicioDia'], rotar180: bl.rotar180, sentidoTomas: bl.sentidoTomas as Ajustes['sentidoTomas'], posicionInicial: bl.posicionInicial as Ajustes['posicionInicial'],
+      tipoBlister: tipoBl ? $state.snapshot(tipoBl) : null,
+    }, 'Disposición y tipo de blíster guardados.');
+  }
 
   // ───── Lector ─────
   let lector = $state({ modo: 'teclado' as 'teclado' | 'serie', separadorGs: '', puerto: '', baudios: 9600 }); let lecCargado = false;
@@ -351,6 +367,9 @@
           <div class="fila fin"><button class="btn principal" onclick={guardarFarmacia}>Guardar</button></div>
         {/if}
       </div>
+      <div class="tarjeta apilado"><h2>Logo de la farmacia</h2>
+        <LogoFarmacia puedeCambiar={esTitular} />
+      </div>
 
     {:else if activa === 'usuarios'}
       <div class="tarjeta apilado"><div class="fila"><h2 class="sin-margen">Usuarios</h2><span class="espacio"></span>{#if esTitular}<button class="btn principal" onclick={() => { nuevoU = true; nu = { nombre: '', iniciales: '', rol: 'farmaceutico', numColegiado: '', pin: '', pin2: '' }; errU = {}; }}>Nuevo usuario</button>{/if}</div>
@@ -412,14 +431,23 @@
 
     {:else if activa === 'blister'}
       <div class="tarjeta apilado"><h2>Disposición del blíster</h2>
-        <p class="suave sin-margen">Cada fabricante orienta el blíster de forma distinta. Elige la que coincide con el tuyo; se aplica a la pantalla de preparar, a la hoja de trabajo y a la etiqueta.</p>
+        <p class="suave sin-margen">Cada blíster se orienta de una forma. Elige la que coincide con el tuyo; se aplica a la pantalla de preparar, a la hoja de trabajo y a la etiqueta. Una preparación ya empezada conserva la disposición con la que se creó.</p>
         {#if !aj}<Cargando />{:else}
           <Campo etiqueta="Filas del blíster" tipo="seleccion" bind:valor={bl.inicioDia} opciones={[{ valor: 'convencional', texto: 'Días fijos de la semana (lunes a domingo)' }, { valor: 'cronologico', texto: 'Empieza en el primer día de la preparación' }]}
             ayuda={bl.inicioDia === 'convencional' ? 'Un blíster que empieza en miércoles rellena la fila del miércoles; la del lunes lleva el lunes siguiente.' : 'La primera fila es el primer día; cada fila siguiente es el día siguiente.'} />
           <Campo etiqueta="Orden de las tomas" tipo="seleccion" bind:valor={bl.sentidoTomas} opciones={[{ valor: 'izquierda_derecha', texto: 'De izquierda a derecha (desayuno primero)' }, { valor: 'derecha_izquierda', texto: 'De derecha a izquierda (noche primero)' }]} />
           <Campo etiqueta="Por qué lado se empieza a llenar" tipo="seleccion" bind:valor={bl.posicionInicial} opciones={[{ valor: 'izquierda', texto: 'Por la izquierda' }, { valor: 'derecha', texto: 'Por la derecha' }]} />
           <label class="marca"><input type="checkbox" bind:checked={bl.rotar180} />El blíster se coloca girado 180°</label>
-          <div class="fila fin"><button class="btn principal" onclick={() => guardarAj({ inicioDia: bl.inicioDia as Ajustes['inicioDia'], rotar180: bl.rotar180, sentidoTomas: bl.sentidoTomas as Ajustes['sentidoTomas'], posicionInicial: bl.posicionInicial as Ajustes['posicionInicial'] })}>Guardar</button></div>
+          <h3 style="margin:1rem 0 .2rem">Tipo de tarjeta</h3>
+          <p class="suave sin-margen">Para imprimir la cabecera y la tabla de contenido en la tarjeta semanal hay que describirla: medidas, rótulos de las tomas, si trae los días impresos y el lote del material en uso.</p>
+          {#if tipoBl}
+            <EditorTipoBlister bind:tipo={tipoBl} bind:motivos={motivosTipo} />
+            <div class="fila"><button class="btn" type="button" onclick={() => (tipoBl = null)} data-prueba="quitar-tipo">Quitar el tipo de tarjeta</button></div>
+          {:else}
+            <div class="fila"><button class="btn" type="button" onclick={() => (tipoBl = structuredClone(constantes().tipoBlisterDePartida))} data-prueba="configurar-tipo">Configurar el tipo de tarjeta</button></div>
+          {/if}
+          {#if choqueDias}<Aviso tipo="bloqueo" titulo="La disposición no encaja con la tarjeta">La tarjeta trae los días de la semana impresos: las filas tienen que ser «Días fijos de la semana» y la tarjeta no puede ir girada, o la fila «Lun» llevaría otro día. Cambia la disposición o desmarca los días impresos.</Aviso>{/if}
+          <div class="fila fin"><button class="btn principal" onclick={guardarBlister} disabled={choqueDias || tipoMal} data-prueba="guardar-blister">Guardar</button></div>
         {/if}
       </div>
 
@@ -462,6 +490,8 @@
             <div class="fila"><button class="btn" onclick={probarModo} data-prueba="probar-modo">Imprimir hoja de prueba</button></div>
             <div class="fila fin"><button class="btn principal" onclick={guardarImpresoras}>Guardar</button></div>
           {/if}
+          <h3 style="margin:1rem 0 .2rem">Impresión en la tarjeta semanal</h3>
+          <CalibracionTarjeta ajustes={aj} impresora={iEt} {guardarAj} />
         {/if}
       </div>
 
