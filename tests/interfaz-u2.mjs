@@ -212,6 +212,8 @@ try {
   await P('pestana-hoja').click(); await pag.waitForTimeout(1200);
   await foto('19-preparar-hoja-paciente');
   await P('registrar-entrega').click(); await pag.waitForSelector('[data-prueba="confirmar-entrega"]');
+  // Recoge el propio paciente: desde la 2.2 hace falta su DNI (se comprueba la letra y que sea el de su ficha).
+  await P('recoge-documento').fill('12345678Z');
   await foto('20-preparar-entrega');
   await P('confirmar-entrega').click();
   await pag.waitForSelector('#entregada');

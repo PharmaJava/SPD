@@ -4,7 +4,7 @@ resolver = "2"
 
 [package]
 name = "spd"
-version = "2.1.0"
+version = "2.2.0"
 edition = "2021"
 rust-version = "1.92"
 description = "Gestión de Sistemas Personalizados de Dosificación para oficinas de farmacia"
