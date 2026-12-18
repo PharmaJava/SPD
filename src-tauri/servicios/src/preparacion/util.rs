@@ -312,21 +312,27 @@ pub fn leer_ajustes_prep(bd: &Bd) -> ResultadoSpd<AjustesPrep> {
             far.as_ref()
                 .is_some_and(|f| js_num(campo(f, "validez_extendida_permitida")) == 1.0)
         });
+    // Ajustes guarda la disposición con las claves de `CLAVES_AJUSTE` (`inicio_dia`, `rotar_180`…). Antes aquí se
+    // leían `inicioDia`, `rotar180`…, que nadie escribe: lo elegido en Ajustes no llegaba a la preparación. Se lee
+    // la clave buena y, sólo si falta, la antigua.
+    let ajuste_disp = |filas: &_, clave: &str, antigua: &str| {
+        ajuste(filas, clave).or_else(|| ajuste(filas, antigua))
+    };
     let mut disp = spd_dominio::disposicion_blister::OpcionesDisposicionParcial::default();
-    match ajuste(&filas, "inicioDia").as_deref() {
+    match ajuste_disp(&filas, "inicio_dia", "inicioDia").as_deref() {
         Some("convencional") => disp.inicio_dia = Some(InicioDia::Convencional),
         Some("cronologico") => disp.inicio_dia = Some(InicioDia::Cronologico),
         _ => {}
     }
-    if let Some(r) = como_bool(ajuste(&filas, "rotar180").as_deref()) {
+    if let Some(r) = como_bool(ajuste_disp(&filas, "rotar_180", "rotar180").as_deref()) {
         disp.rotar180 = Some(r);
     }
-    match ajuste(&filas, "sentidoTomas").as_deref() {
+    match ajuste_disp(&filas, "sentido_tomas", "sentidoTomas").as_deref() {
         Some("izquierda_derecha") => disp.sentido_tomas = Some(SentidoTomas::IzquierdaDerecha),
         Some("derecha_izquierda") => disp.sentido_tomas = Some(SentidoTomas::DerechaIzquierda),
         _ => {}
     }
-    match ajuste(&filas, "posicionInicial").as_deref() {
+    match ajuste_disp(&filas, "posicion_inicial", "posicionInicial").as_deref() {
         Some("izquierda") => disp.posicion_inicial = Some(PosicionInicial::Izquierda),
         Some("derecha") => disp.posicion_inicial = Some(PosicionInicial::Derecha),
         _ => {}

@@ -519,3 +519,31 @@ fn momentos_validaciones() {
         "SIN_PERMISO",
     );
 }
+
+#[test]
+fn la_disposicion_elegida_en_ajustes_llega_a_la_preparacion() {
+    use crate::preparacion::util::leer_ajustes_prep;
+    use spd_dominio::disposicion_blister::{InicioDia, PosicionInicial, SentidoTomas};
+    let mut e = con_primer_uso();
+    // Sin tocar Ajustes: no se fuerza nada (se aplica el valor por defecto del dominio).
+    let d = leer_ajustes_prep(e.s().bd().unwrap()).unwrap().disposicion;
+    assert_eq!(d.inicio_dia, None);
+    // Lo que se guarda en Ajustes (claves `inicio_dia`, `rotar_180`…) es lo que usa la preparación. Antes se leían
+    // otras claves y la tarjeta con los días impresos se llenaba con la disposición equivocada.
+    e.s()
+        .guardar_ajustes(&aj(json!({
+            "inicioDia": "convencional", "rotar180": true,
+            "sentidoTomas": "derecha_izquierda", "posicionInicial": "derecha"
+        })))
+        .unwrap();
+    let d = leer_ajustes_prep(e.s().bd().unwrap()).unwrap().disposicion;
+    assert_eq!(d.inicio_dia, Some(InicioDia::Convencional));
+    assert_eq!(d.rotar180, Some(true));
+    assert_eq!(d.sentido_tomas, Some(SentidoTomas::DerechaIzquierda));
+    assert_eq!(d.posicion_inicial, Some(PosicionInicial::Derecha));
+    e.s()
+        .guardar_ajustes(&aj(json!({ "inicioDia": "cronologico" })))
+        .unwrap();
+    let d = leer_ajustes_prep(e.s().bd().unwrap()).unwrap().disposicion;
+    assert_eq!(d.inicio_dia, Some(InicioDia::Cronologico));
+}
