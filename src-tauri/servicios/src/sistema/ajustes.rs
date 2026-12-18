@@ -9,10 +9,15 @@ use std::path::Path;
 
 use rusqlite::{params, OptionalExtension};
 use serde_json::{json, Map, Value};
+use spd_dominio::etiqueta_blister::{plantillas_elegibles, PLANTILLA_ESTANDAR};
 use spd_dominio::etiquetas_hoja::{
     config_impresion_por_defecto, normalizar_config_impresion, validar_config_impresion,
 };
 use spd_dominio::js::es_espacio_js;
+use spd_dominio::tipo_blister::{
+    motivo_columnas, motivos_disposicion, normalizar_tipo_blister, validar_calibraciones,
+    validar_tipo_blister,
+};
 
 use super::{err, largo, texto, Sistema};
 use crate::bd::Bd;
@@ -247,7 +252,7 @@ pub fn leer_momentos(bd: &Bd) -> ResultadoSpd<Vec<MomentoTomaDto>> {
 // ───────────────────────────── ajustes ─────────────────────────────
 
 /// (campo, clave en `ajuste`).
-pub const CLAVES_AJUSTE: [(&str, &str); 20] = [
+pub const CLAVES_AJUSTE: [(&str, &str); 23] = [
     ("diasValidezSpd", "dias_validez_spd"),
     ("validezExtendidaPermitida", "validez_extendida_permitida"),
     ("exigirConsentimientos", "exigir_consentimientos"),
@@ -274,6 +279,9 @@ pub const CLAVES_AJUSTE: [(&str, &str); 20] = [
         "admiteDocumentoExtranjero",
         "entrega_admite_documento_extranjero",
     ),
+    ("tipoBlister", "tipo_blister"),
+    ("calibracionTarjeta", "calibracion_tarjeta"),
+    ("plantillaEtiqueta", "plantilla_etiqueta"),
 ];
 
 fn lector_por_defecto() -> AjusteLector {
@@ -357,7 +365,25 @@ pub fn leer_ajustes(bd: &Bd) -> ResultadoSpd<Ajustes> {
             false,
         ),
         admite_documento_extranjero: booleano("entrega_admite_documento_extranjero", false),
+        // Un tipo o una calibración guardados que no valen no se usan (las plantillas de tarjeta lo dirán).
+        tipo_blister: json_de(&mapa, "tipo_blister").and_then(|v| normalizar_tipo_blister(&v)),
+        calibracion_tarjeta: json_de(&mapa, "calibracion_tarjeta")
+            .filter(|v| v.is_object() && validar_calibraciones(v).is_empty())
+            .unwrap_or_else(|| json!({})),
+        plantilla_etiqueta: mapa
+            .get("plantilla_etiqueta")
+            .filter(|p| plantilla_valida(p))
+            .cloned()
+            .unwrap_or_else(|| PLANTILLA_ESTANDAR.to_string()),
     })
+}
+
+fn json_de(mapa: &HashMap<String, String>, k: &str) -> Option<Value> {
+    mapa.get(k).and_then(|t| serde_json::from_str(t).ok())
+}
+
+fn plantilla_valida(id: &str) -> bool {
+    plantillas_elegibles().iter().any(|p| p.id == id)
 }
 
 /// Ajustes por defecto (base sin ninguna clave).
@@ -383,6 +409,9 @@ pub fn ajustes_por_defecto() -> Ajustes {
         dias_pedido: DIAS_PEDIDO_POR_DEFECTO,
         documento_opcional_si_recoge_paciente: false,
         admite_documento_extranjero: false,
+        tipo_blister: None,
+        calibracion_tarjeta: json!({}),
+        plantilla_etiqueta: PLANTILLA_ESTANDAR.to_string(),
     }
 }
 
@@ -450,6 +479,26 @@ pub fn validar_ajustes(a: &AjustesParciales) -> ResultadoSpd<()> {
                 "La impresión de etiquetas no es válida: {}",
                 motivos.join(" ")
             )));
+        }
+    }
+    if let Some(Some(t)) = &a.tipo_blister {
+        let motivos = validar_tipo_blister(t);
+        if !motivos.is_empty() {
+            return Err(invalido(format!(
+                "El tipo de blíster no es válido: {}",
+                motivos.join(" ")
+            )));
+        }
+    }
+    if let Some(c) = &a.calibracion_tarjeta {
+        let motivos = validar_calibraciones(c);
+        if !motivos.is_empty() {
+            return Err(invalido(motivos.join(" ")));
+        }
+    }
+    if let Some(p) = &a.plantilla_etiqueta {
+        if !plantilla_valida(p) {
+            return Err(invalido("La plantilla de etiqueta no existe."));
         }
     }
     for (k, v) in [
@@ -553,6 +602,51 @@ impl Sistema<'_> {
         Ok(r)
     }
 
+    /// Logo de la farmacia como data URL (`None` si no hay). Sale en la cabecera de la tarjeta; nunca la marca del
+    /// programa.
+    pub fn obtener_logo_farmacia(&self) -> ResultadoSpd<Option<String>> {
+        crate::preparacion::tarjeta::logo_data_url(self.bd()?)
+    }
+
+    /// Sube (data URL PNG o JPEG, tamaño limitado) o quita (`None`) el logo de la farmacia. Sólo el titular; queda
+    /// en la auditoría con el tipo, el tamaño y la huella de la imagen de antes y de después.
+    pub fn guardar_logo_farmacia(
+        &mut self,
+        data_url: Option<&str>,
+    ) -> ResultadoSpd<Option<String>> {
+        self.bd()?;
+        self.exigir_sesion(&[RolUsuario::Titular])?;
+        let nuevo = match data_url.map(str::trim).filter(|s| !s.is_empty()) {
+            None => None,
+            Some(d) => Some(bytes_de_logo(d)?),
+        };
+        let this = &*self;
+        let bd = this.bd()?;
+        bd.transaccion(|bd| {
+            let antes: Option<Option<Vec<u8>>> = bd
+                .query_row("SELECT logo FROM farmacia WHERE id = 1", [], |r| r.get(0))
+                .optional()?;
+            let Some(antes) = antes else {
+                return Err(err(
+                    "Antes del logo hay que guardar los datos de la farmacia.",
+                    "SIN_FARMACIA",
+                ));
+            };
+            bd.run(
+                "UPDATE farmacia SET logo = ? WHERE id = 1",
+                params![nuevo.as_ref()],
+            )?;
+            let a = DatosAuditoria::new("modificar", "farmacia")
+                .con_id(1)
+                .con_motivo("logo de la farmacia")
+                .con_antes(resumen_logo(antes.as_deref()))
+                .con_despues(resumen_logo(nuevo.as_deref()));
+            this.auditar(a, this.sesion.as_ref().map(|s| s.id))
+        })?;
+        self.persistir();
+        self.obtener_logo_farmacia()
+    }
+
     pub fn guardar_ajustes(&mut self, a: &AjustesParciales) -> ResultadoSpd<Ajustes> {
         let bd = self.bd()?;
         let quien = self.exigir_sesion(&[RolUsuario::Titular, RolUsuario::Farmaceutico])?;
@@ -588,6 +682,35 @@ impl Sistema<'_> {
         }
         if let Some(c) = &a.impresion_etiquetas {
             despues.impresion_etiquetas = Some(normalizar_config_impresion(c));
+        }
+        if let Some(t) = &a.tipo_blister {
+            despues.tipo_blister = t.as_ref().and_then(normalizar_tipo_blister);
+        }
+        if let Some(c) = &a.calibracion_tarjeta {
+            despues.calibracion_tarjeta = c.clone();
+        }
+        if let Some(p) = &a.plantilla_etiqueta {
+            despues.plantilla_etiqueta = p.clone();
+        }
+        // REGLA de los días impresos: con una tarjeta que trae Lun … Dom impresos, la fila «Lun» lleva siempre el
+        // lunes. Se comprueba con lo que quedaría guardado, cambie el tipo o la disposición.
+        if let Some(t) = &despues.tipo_blister {
+            let inicio = match despues.inicio_dia {
+                InicioDia::Convencional => {
+                    spd_dominio::disposicion_blister::InicioDia::Convencional
+                }
+                InicioDia::Cronologico => spd_dominio::disposicion_blister::InicioDia::Cronologico,
+            };
+            let motivos = motivos_disposicion(t, inicio, despues.rotar180);
+            if !motivos.is_empty() {
+                return Err(err(motivos.join(" "), "DISPOSICION_TARJETA"));
+            }
+            if despues.tipo_blister != antes.tipo_blister {
+                let activos = leer_momentos(bd)?.iter().filter(|m| m.activo).count();
+                if let Some(m) = motivo_columnas(t, activos) {
+                    return Err(err(m, "DISPOSICION_TARJETA"));
+                }
+            }
         }
         let vacio = |v: &Option<Option<String>>, actual: &Option<String>| match v {
             Some(x) => x.clone().filter(|s| !s.is_empty()),
@@ -790,5 +913,58 @@ impl Sistema<'_> {
         })?;
         self.persistir();
         Ok(r)
+    }
+}
+
+/// Bytes de un logo que llega como data URL. Manda la firma del fichero, no lo que diga el data URL.
+fn bytes_de_logo(data_url: &str) -> ResultadoSpd<Vec<u8>> {
+    use base64::Engine;
+    let malo = || {
+        err(
+            "El logo tiene que ser una imagen PNG o JPEG.",
+            "LOGO_INVALIDO",
+        )
+    };
+    let (cabecera, datos) = data_url.split_once(',').ok_or_else(malo)?;
+    let declarado = cabecera
+        .strip_prefix("data:")
+        .and_then(|c| c.strip_suffix(";base64"))
+        .ok_or_else(malo)?;
+    // Un logo de más del tope ni se decodifica.
+    if datos.len() > spd_dominio::etiqueta_blister::LOGO_MAX_BYTES * 4 / 3 + 8 {
+        return Err(err(
+            format!(
+                "El logo es demasiado grande: como mucho {} KB (redúcelo antes de subirlo).",
+                spd_dominio::etiqueta_blister::LOGO_MAX_BYTES / 1024
+            ),
+            "LOGO_INVALIDO",
+        ));
+    }
+    let b = base64::engine::general_purpose::STANDARD
+        .decode(datos.trim())
+        .map_err(|_| malo())?;
+    let real =
+        spd_dominio::etiqueta_blister::tipo_imagen_logo(&b).map_err(|m| err(m, "LOGO_INVALIDO"))?;
+    let declarado = if declarado == "image/jpg" {
+        "image/jpeg"
+    } else {
+        declarado
+    };
+    if declarado != real {
+        return Err(malo());
+    }
+    Ok(b)
+}
+
+/// Lo que se audita de un logo: tipo, tamaño y huella (no la imagen).
+fn resumen_logo(b: Option<&[u8]>) -> Value {
+    use sha2::{Digest, Sha256};
+    match b {
+        None => Value::Null,
+        Some(b) => json!({
+            "tipo": spd_dominio::etiqueta_blister::tipo_imagen_logo(b).unwrap_or("desconocido"),
+            "bytes": b.len(),
+            "sha256": hex::encode(Sha256::digest(b)),
+        }),
     }
 }

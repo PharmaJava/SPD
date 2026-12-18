@@ -21,11 +21,11 @@ use crate::error::ResultadoSpd;
 
 const PENDIENTE: &str = "——";
 
-fn imprimible_estado(estado: &str) -> bool {
+pub(super) fn imprimible_estado(estado: &str) -> bool {
     estado == "validado" || estado == "entregado"
 }
 
-fn marca_agua(estado: &str) -> Option<&'static str> {
+pub(super) fn marca_agua(estado: &str) -> Option<&'static str> {
     if estado == "anulado" {
         return Some("ANULADA");
     }
@@ -37,7 +37,7 @@ fn marca_agua(estado: &str) -> Option<&'static str> {
 }
 
 /// Inserta la marca de agua (texto grande en diagonal) en el documento.
-fn con_marca_agua(html: &str, texto: &str) -> String {
+pub(super) fn con_marca_agua(html: &str, texto: &str) -> String {
     let css = "<style>.marca-agua{position:fixed;left:0;top:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;\
 font:bold 22mm Arial,Helvetica,sans-serif;color:rgba(200,0,0,.28);transform:rotate(-30deg);pointer-events:none;z-index:99;text-align:center}</style>";
     html.replacen("</head>", &format!("{css}</head>"), 1)

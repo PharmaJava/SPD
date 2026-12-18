@@ -123,7 +123,8 @@ mod pruebas {
     #[test]
     fn la_lista_de_migraciones_lleva_la_6_despues_de_la_5() {
         let v: Vec<i64> = MIGRACIONES.iter().map(|m| m.version).collect();
-        assert_eq!(v, vec![4, 5, 6]);
+        // Las que vengan detrás (7…) no cambian que la 6 vaya justo después de la 5.
+        assert_eq!(v[..3], [4, 5, 6]);
     }
 
     #[test]
@@ -132,7 +133,7 @@ mod pruebas {
         let ruta = d.path().join("spd.db");
         let clave = nueva_clave_datos();
         base_v5(&ruta, &clave);
-        let bd = Bd::abrir_con(&ruta, &clave, MIGRACIONES).unwrap();
+        let bd = Bd::abrir_con(&ruta, &clave, &MIGRACIONES[..3]).unwrap();
         assert_eq!(bd.version().unwrap(), 6);
         let (estado, corrige): (String, Option<i64>) = bd
             .query_row(
@@ -194,7 +195,7 @@ mod pruebas {
         bd.cerrar().unwrap();
 
         // Volver a abrir no vuelve a migrar.
-        let bd = Bd::abrir_con(&ruta, &clave, MIGRACIONES).unwrap();
+        let bd = Bd::abrir_con(&ruta, &clave, &MIGRACIONES[..3]).unwrap();
         assert_eq!(bd.version().unwrap(), 6);
     }
 

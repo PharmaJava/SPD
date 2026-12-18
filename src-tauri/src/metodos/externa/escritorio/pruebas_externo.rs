@@ -513,3 +513,10 @@ fn guardar_csv_bloqueado_vacio_o_cancelado_no_escribe_nada() {
     );
     assert!(c.t.lock().unwrap().escritos.is_empty());
 }
+
+#[test]
+fn abrir_la_mesa_de_luz_sin_ventanas_aparte_lo_dice() {
+    let r = abrir_mesa_luz(&Doble::default());
+    assert_eq!(r["ok"], false);
+    assert_eq!(r["codigo"], "NO_DISPONIBLE");
+}

@@ -104,6 +104,60 @@ export interface Ajustes {
   documentoOpcionalSiRecogePaciente: boolean;
   /** Al entregar: ¿se admite un documento extranjero (u otro) sin validar la letra? Por defecto, no. Sólo el titular, con motivo. */
   admiteDocumentoExtranjero: boolean;
+  /** Tarjeta semanal en uso (medidas, rótulos, días impresos, zona de la etiqueta y lote del material). null = sin configurar. */
+  tipoBlister: TipoBlister | null;
+  /** Calibración de la impresión en la tarjeta por impresora: { [nombre de la impresora]: { dxMm, dyMm } }. */
+  calibracionTarjeta: Record<string, Calibracion>;
+  /** Plantilla de etiqueta elegida: 'estandar', 'tarjeta_cabecera', 'tarjeta_contenido' o 'contenido_a4'. */
+  plantillaEtiqueta: string;
+}
+
+/** Zona de la tarjeta donde va la etiqueta (mm desde la esquina superior izquierda de la tarjeta). */
+export interface ZonaEtiqueta { xMm: number; yMm: number; anchoMm: number; altoMm: number }
+
+/** Tipo de tarjeta de blíster (semanal: 7 filas). */
+export interface TipoBlister {
+  nombre: string;
+  filas: number;
+  columnas: number;
+  /** Rótulo de cada columna, de izquierda a derecha visto DE FRENTE. */
+  rotulosTomas: string[];
+  /** ¿La tarjeta trae Lun … Dom impresos en las filas? Entonces la disposición es «días fijos de la semana». */
+  diasImpresos: boolean;
+  anchoTarjetaMm: number;
+  altoTarjetaMm: number;
+  zonaEtiqueta: ZonaEtiqueta;
+  /** Lote del material de la tarjeta en uso (se anota en cada preparación). */
+  loteMaterial: string;
+  /** Medidas de la cazoleta, para la mesa de luz (opcional). */
+  cazoleta?: Cazoleta;
+}
+
+/** Medidas de la cazoleta (mm desde la esquina superior izquierda de la tarjeta vista de frente). */
+export interface Cazoleta { xMm: number; yMm: number; anchoAlveoloMm: number; altoAlveoloMm: number; separacionXMm: number; separacionYMm: number }
+
+/** Celda que la mesa de luz enciende: fila (día) y columna (toma) del mapa y la cantidad como se lee («1», «½»). */
+export interface CeldaIluminada { fila: number; columna: number; cantidad: string }
+
+/** Alvéolo de la mesa de luz (mm desde el primer alvéolo). `xEspejoMm`: su posición si se llena por detrás. */
+export interface AlveoloMesa { fila: number; columna: number; xMm: number; xEspejoMm: number; yMm: number; anchoMm: number; altoMm: number; encendido: boolean; cantidad?: string }
+
+/** Lo que dibuja la mesa de luz: sólo la cuadrícula y las cantidades (ningún dato del paciente). */
+export interface DibujoMesa { anchoMm: number; altoMm: number; filas: number; columnas: number; alveolos: AlveoloMesa[]; encendidos: number }
+
+/** Cuánto mover lo impreso (mm, + derecha / + abajo) para que caiga donde debe. */
+export interface Calibracion { dxMm: number; dyMm: number }
+
+/** Plantilla de etiqueta que se puede elegir. */
+export interface PlantillaElegible { id: string; nombre: string; descripcion: string; deTarjeta: boolean }
+
+/** Etiqueta de una tarjeta de la preparación (la `indice` de `tarjetas`), del tamaño de la plantilla. */
+export interface VistaTarjeta extends VistaImprimible {
+  avisos: string[];
+  tarjetas: number;
+  indice: number;
+  anchoMm: number;
+  altoMm: number;
 }
 
 export interface PrimerUso {
@@ -179,6 +233,10 @@ export interface ApiSistema {
 
   obtenerFarmacia(): Promise<Resultado<DatosFarmacia>>;
   guardarFarmacia(d: DatosFarmacia): Promise<Resultado<DatosFarmacia>>;
+  /** Logo de la farmacia (data URL) o null. */
+  obtenerLogoFarmacia(): Promise<Resultado<string | null>>;
+  /** Sube (data URL PNG/JPEG, tamaño limitado) o quita (null) el logo. Sólo el titular; auditado. */
+  guardarLogoFarmacia(dataUrl: string | null): Promise<Resultado<string | null>>;
   obtenerAjustes(): Promise<Resultado<Ajustes>>;
   /** `motivo` es obligatorio (mín. 5 caracteres) al activar la validez extendida: queda en la auditoría. */
   guardarAjustes(a: Partial<Ajustes> & { motivo?: string }): Promise<Resultado<Ajustes>>;
@@ -503,6 +561,8 @@ export interface ApiClinica {
   obtenerPreparacion(id: number): Promise<Resultado<{ preparacion: PreparacionDto; evaluacion: EvaluacionPreparacion }>>;
   /** `tamano` (mm): para un rollo o una celda de hoja de etiquetas distintos del estándar 100×150; la etiqueta se compone para ese espacio (y no es imprimible si no cabe). */
   vistaEtiqueta(preparacionId: number, tamano?: { anchoMm: number; altoMm: number }): Promise<Resultado<VistaImprimible>>;
+  /** Etiqueta de la tarjeta semanal (`indice` empieza en 0) con una plantilla de tarjeta. */
+  vistaEtiquetaTarjeta(preparacionId: number, plantilla: string, indice?: number): Promise<Resultado<VistaTarjeta>>;
   /** Hoja A4 de plan de administración. */
   vistaHojaPaciente(preparacionId: number): Promise<Resultado<VistaImprimible>>;
 
@@ -678,6 +738,8 @@ export interface ApiExterna {
   copiarAlPortapapeles(texto: string): Promise<Resultado<null>>;
   /** Guarda un CSV (la lista de pedido) donde elija la persona. null = cancelado. */
   guardarCsv(texto: string, nombreSugerido: string): Promise<Resultado<{ ruta: string } | null>>;
+  /** Abre (o trae al frente) la ventana de la mesa de luz: sin acceso al programa, sólo dibuja la cuadrícula. */
+  abrirMesaLuz(): Promise<Resultado<null>>;
   /** Genera un QR/DataMatrix como SVG (sin red). */
   codigoSvg(texto: string, simbologia: 'qrcode' | 'datamatrix'): Promise<Resultado<string>>;
   estadoActualizaciones(): Promise<Resultado<PreferenciasActualizaciones>>;
@@ -709,6 +771,10 @@ export interface ConstantesDominio {
   plantillasHoja: PlantillaHoja[];
   escalaMinPct: number;
   escalaMaxPct: number;
+  plantillasEtiqueta: PlantillaElegible[];
+  tipoBlisterDePartida: TipoBlister;
+  calibracionMaxMm: number;
+  logoMaxBytes: number;
 }
 
 /**
@@ -742,6 +808,14 @@ export interface ApiDominio {
   validarAjustable(a: unknown): Promise<Resultado<string[]>>;
   /** Etiquetas libres en la primera hoja desde `primera` (incluida). */
   libresDesde(rejilla: RejillaHoja, primera: PosicionLibre): Promise<Resultado<number>>;
+  /** Motivos por los que el tipo de tarjeta no vale (vacío = vale). */
+  validarTipoBlister(t: unknown): Promise<Resultado<string[]>>;
+  /** Coloca la etiqueta de la tarjeta en un A4, en la zona de la tarjeta más la calibración. */
+  componerEnTarjeta(htmlEtiqueta: string, tipo: TipoBlister, calibracion?: Calibracion): Promise<Resultado<HtmlComponer>>;
+  /** Hoja A4 con reglas, cuadrícula y la silueta de la tarjeta para calibrar la impresora. */
+  hojaCalibracion(tipo: TipoBlister, calibracion?: Calibracion): Promise<Resultado<HtmlComponer>>;
+  /** Cuadrícula de la mesa de luz a tamaño real con estas celdas encendidas (error = no se enciende nada). */
+  dibujoMesaLuz(tipo: TipoBlister, celdas: CeldaIluminada[]): Promise<Resultado<DibujoMesa>>;
 }
 
 export type ApiSpd = ApiSistema & ApiClinica & ApiExterna & ApiDominio;

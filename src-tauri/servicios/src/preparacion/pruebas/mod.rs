@@ -11,6 +11,7 @@ mod p_entrega;
 mod p_finalizar;
 mod p_flujo;
 mod p_residencia;
+mod p_tarjeta;
 mod p_vistas;
 
 use chrono::{DateTime, Utc};

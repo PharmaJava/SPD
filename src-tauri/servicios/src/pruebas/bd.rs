@@ -46,7 +46,7 @@ fn base_nueva_esquema_aplicado_version_y_claves_foraneas() {
     let (_d, r) = temp();
     let bd = Bd::crear(&r, &nueva_clave_datos()).unwrap();
     assert_eq!(bd.version().unwrap(), version_esquema());
-    assert_eq!(version_esquema(), 6);
+    assert_eq!(version_esquema(), 7);
     let n: i64 = bd
         .query_row(
             "SELECT count(*) FROM sqlite_master WHERE type='table'",
@@ -326,6 +326,6 @@ fn migraciones_no_consecutivas_se_rechazan() {
         .iter()
         .enumerate()
         .all(|(i, m)| m.version == VERSION_ESQUEMA_INICIAL + 1 + i as i64));
-    assert_eq!(MIGRACIONES.len(), 3);
-    assert_eq!(version_esquema(), 6);
+    assert_eq!(MIGRACIONES.len(), 4);
+    assert_eq!(version_esquema(), 7);
 }

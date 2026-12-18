@@ -24,3 +24,8 @@ capturas/rust/residencia/
 capturas/rust/pedido-atc/
 capturas/rust/residencia/
 capturas/rust/llenado-medicamento/
+capturas/rust/tarjeta/
+capturas/rust/mesa-luz/
+capturas/etiquetas-tarjeta/*.html
+capturas/etiquetas-tarjeta/*.pdf
+capturas/etiquetas-tarjeta/medidas.json

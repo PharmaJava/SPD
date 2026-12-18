@@ -66,6 +66,7 @@ fn plantilla() -> Plantilla {
         fuente_base_pt: 7.0,
         formato_es: None,
         exigir_descripcion: None,
+        fecha_corta: None,
         bloques: vec![
             Bloque {
                 negrita: Some(true),
@@ -112,6 +113,7 @@ fn plantilla_plancha() -> Plantilla {
         fuente_base_pt: 7.0,
         formato_es: None,
         exigir_descripcion: None,
+        fecha_corta: None,
         bloques: vec![texto(0.0, 0.0, 97.0, 10.0, "{{paciente.nombre_completo}}")],
     }
 }

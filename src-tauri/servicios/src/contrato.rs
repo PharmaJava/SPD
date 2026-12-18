@@ -30,6 +30,7 @@ pub use spd_dominio::etiquetas_hoja::ConfigImpresion;
 pub use spd_dominio::lote_residencia::{EstadoBlisterLote, FilaLote, FueraDeEntrega, GrupoLote};
 pub use spd_dominio::origen_paciente::{OrigenPaciente, ResumenOrigen, TipoCentro};
 pub use spd_dominio::recogida::RelacionRecoge;
+pub use spd_dominio::tipo_blister::TipoBlister;
 
 use crate::error::{ResultadoSpd, COD_ERROR_INTERNO};
 
@@ -435,6 +436,23 @@ pub struct Ajustes {
     /// Al entregar: ¿se admite un documento extranjero (u otro) sin validar? Por defecto, no. Sólo el titular, con motivo.
     #[serde(default)]
     pub admite_documento_extranjero: bool,
+    /// Tarjeta de blíster que usa la farmacia (`null` = sin configurar: las plantillas de tarjeta no se pueden usar).
+    #[serde(default)]
+    pub tipo_blister: Option<TipoBlister>,
+    /// Calibración de cada impresora para la tarjeta: `{ "<impresora>": { dxMm, dyMm } }` («» = la predeterminada).
+    #[serde(default = "objeto_vacio")]
+    pub calibracion_tarjeta: Value,
+    /// Plantilla de etiqueta que se ofrece primero al imprimir (`estandar`, `tarjeta_cabecera`…).
+    #[serde(default = "plantilla_estandar")]
+    pub plantilla_etiqueta: String,
+}
+
+fn objeto_vacio() -> Value {
+    Value::Object(Map::new())
+}
+
+fn plantilla_estandar() -> String {
+    spd_dominio::etiqueta_blister::PLANTILLA_ESTANDAR.to_string()
 }
 
 fn dias_pedido_defecto() -> f64 {
@@ -506,6 +524,13 @@ pub struct AjustesParciales {
     pub documento_opcional_si_recoge_paciente: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub admite_documento_extranjero: Option<bool>,
+    /// `null` quita el tipo de blíster.
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "doble")]
+    pub tipo_blister: Option<Option<Value>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub calibracion_tarjeta: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plantilla_etiqueta: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub motivo: Option<String>,
 }
@@ -1991,6 +2016,25 @@ pub struct VistaImprimible {
     pub imprimible: bool,
     pub problemas: Vec<String>,
     pub faltan: Vec<String>,
+}
+
+/// `vistaEtiquetaTarjeta`: una etiqueta de la tarjeta semanal (cabecera o contenido) de UNA de las tarjetas de la
+/// preparación, del tamaño de la zona de la etiqueta (o A4 para la tabla en folio).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VistaTarjeta {
+    pub html: String,
+    pub imprimible: bool,
+    pub problemas: Vec<String>,
+    pub faltan: Vec<String>,
+    /// Lo que no bloquea pero hay que mirar (apariencia sin confirmar, nombre recortado…).
+    pub avisos: Vec<String>,
+    /// Cuántas tarjetas lleva la preparación (una por cada 7 días) y cuál es ésta (0, 1…).
+    pub tarjetas: usize,
+    pub indice: usize,
+    /// Tamaño de la página de la etiqueta (mm).
+    pub ancho_mm: f64,
+    pub alto_mm: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -314,7 +314,7 @@ fn preparacion_panel_y_documentos() {
 #[test]
 fn sistema_copias_y_primer_uso() {
     ida_y_vuelta::<Ajustes>(
-        r#"{"diasValidezSpd":14,"validezExtendidaPermitida":false,"exigirConsentimientos":true,"conservacionAniosTrasBaja":2,"bloqueoMinutos":5,"inicioDia":"convencional","rotar180":false,"sentidoTomas":"izquierda_derecha","posicionInicial":"izquierda","lector":{"modo":"teclado","separadorGs":""},"impresoraEtiquetas":null,"impresoraDocumentos":null,"carpetaCopias":null,"pedirPin":true,"pedirUsuarioAlArrancar":true,"usuarioPredeterminadoId":null,"diasPedido":14,"documentoOpcionalSiRecogePaciente":false,"admiteDocumentoExtranjero":true}"#,
+        r#"{"diasValidezSpd":14,"validezExtendidaPermitida":false,"exigirConsentimientos":true,"conservacionAniosTrasBaja":2,"bloqueoMinutos":5,"inicioDia":"convencional","rotar180":false,"sentidoTomas":"izquierda_derecha","posicionInicial":"izquierda","lector":{"modo":"teclado","separadorGs":""},"impresoraEtiquetas":null,"impresoraDocumentos":null,"carpetaCopias":null,"pedirPin":true,"pedirUsuarioAlArrancar":true,"usuarioPredeterminadoId":null,"diasPedido":14,"documentoOpcionalSiRecogePaciente":false,"admiteDocumentoExtranjero":true,"tipoBlister":null,"calibracionTarjeta":{},"plantillaEtiqueta":"estandar"}"#,
     );
     ida_y_vuelta::<CopiaDto>(
         r#"{"nombre":"spd-2026.spdcopia","fecha":"2026-11-02T09:00:00.000Z","tamano":40960,"origen":"antes_restaurar","motivo":null,"versionApp":"1.0.5","esquema":3,"restaurable":true,"avisoRestauracion":null}"#,

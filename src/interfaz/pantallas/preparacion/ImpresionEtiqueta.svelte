@@ -11,12 +11,19 @@
   import Campo from '../../componentes/Campo.svelte';
   import VistaPrevia from './VistaPrevia.svelte';
   import Nota from './Nota.svelte';
+  import ImpresionTarjeta from './ImpresionTarjeta.svelte';
 
   let { preparacionId, nombreArchivo, ajustes, motivoNoImprimir = '' }: {
     preparacionId: number; nombreArchivo: string; ajustes: Ajustes | null; motivoNoImprimir?: string;
   } = $props();
 
-  const { copiasMax, tamEtiquetaPorDefecto } = constantes();
+  const { copiasMax, tamEtiquetaPorDefecto, plantillasEtiqueta } = constantes();
+
+  // Plantilla: la de siempre o las de la tarjeta semanal (cabecera, contenido, contenido en A4). La de partida es la
+  // elegida en Ajustes; las de la tarjeta necesitan el tipo de tarjeta configurado.
+  let plantilla = $state('estandar'); let plantillaLeida = false;
+  $effect(() => { if (!plantillaLeida && ajustes) { plantilla = ajustes.plantillaEtiqueta || 'estandar'; plantillaLeida = true; } });
+  const elegida = $derived(plantillasEtiqueta.find((p) => p.id === plantilla));
 
   // La configuración guardada la lee el programa (lo que falta o no vale vuelve al valor por defecto). Sin ella no se
   // compone nada: se dice y no se puede imprimir.
@@ -102,8 +109,19 @@
   }
 </script>
 
+{#snippet selectorPlantilla()}
+  <div class="campo pequeno-campo">
+    <label for="plantilla-etiqueta">Plantilla</label>
+    <select id="plantilla-etiqueta" bind:value={plantilla} data-prueba="plantilla-etiqueta">
+      {#each plantillasEtiqueta as p (p.id)}<option value={p.id}>{p.nombre}</option>{/each}
+    </select>
+    {#if elegida}<div class="ayuda">{elegida.descripcion}</div>{/if}
+  </div>
+{/snippet}
+
 {#snippet controles()}
   <div class="apilado" data-prueba="impresion-etiqueta">
+    {@render selectorPlantilla()}
     {#if config}<ConfigImpresionEditor bind:config rapido />{/if}
     {#if config && config.modo !== 'ajustable'}
       <Campo etiqueta="Copias" tipo="numero" bind:valor={copias} min={1} max={copiasMax} step="1" pequeno id="copias-etiqueta" ayuda={config.modo === 'hoja' ? 'Cada copia ocupa una etiqueta libre; si no caben, se sigue en una hoja nueva.' : 'Una página por copia.'} />
@@ -119,6 +137,11 @@
   </div>
 {/snippet}
 
+{#if plantilla !== 'estandar'}
+  {#key plantilla}
+    <ImpresionTarjeta {preparacionId} {plantilla} {nombreArchivo} {ajustes} {motivoNoImprimir} selector={selectorPlantilla} />
+  {/key}
+{:else}
 {#if errorConfig}<Nota gravedad="bloqueo">{errorConfig}</Nota>{/if}
 {#if errorTam}<Nota gravedad="bloqueo">{errorTam}</Nota>{/if}
 {#if errorVista}<Nota gravedad="bloqueo">{errorVista}</Nota>{/if}
@@ -143,4 +166,5 @@
         impresora={ajustes?.impresoraEtiquetas} anchoMm={hojaPrueba.anchoMm} altoMm={hojaPrueba.altoMm} />
     {/if}
   </div>
+{/if}
 {/if}

@@ -6,6 +6,7 @@ pub mod documentos;
 pub mod entrega;
 pub mod flujo;
 pub mod residencia;
+pub mod tarjeta;
 pub mod util;
 pub mod vistas;
 

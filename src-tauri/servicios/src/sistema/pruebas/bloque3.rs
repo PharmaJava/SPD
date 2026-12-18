@@ -82,6 +82,7 @@ fn ajustes_por_defecto() {
             "carpetaCopias": null, "pedirPin": true, "pedirUsuarioAlArrancar": true, "usuarioPredeterminadoId": null,
             "diasPedido": 14,
             "documentoOpcionalSiRecogePaciente": false, "admiteDocumentoExtranjero": false,
+            "tipoBlister": null, "calibracionTarjeta": {}, "plantillaEtiqueta": "estandar",
         })
     );
 }
@@ -546,4 +547,164 @@ fn la_disposicion_elegida_en_ajustes_llega_a_la_preparacion() {
         .unwrap();
     let d = leer_ajustes_prep(e.s().bd().unwrap()).unwrap().disposicion;
     assert_eq!(d.inicio_dia, Some(InicioDia::Cronologico));
+}
+
+// ───────────────────────── tipo de blíster (tarjeta semanal) ─────────────────────────
+
+fn tipo_tarjeta(columnas: usize, dias_impresos: bool) -> serde_json::Value {
+    let rotulos: Vec<String> = (1..=columnas).map(|i| format!("TOMA {i}")).collect();
+    json!({
+        "nombre": "Tarjeta de pruebas", "filas": 7, "columnas": columnas, "rotulosTomas": rotulos,
+        "diasImpresos": dias_impresos, "anchoTarjetaMm": 210, "altoTarjetaMm": 297,
+        "zonaEtiqueta": {"xMm": 10, "yMm": 10, "anchoMm": 190, "altoMm": 88}, "loteMaterial": "TB-0001",
+    })
+}
+
+fn activos(e: &mut Entorno) -> usize {
+    e.s()
+        .listar_momentos()
+        .unwrap()
+        .iter()
+        .filter(|m| m.activo)
+        .count()
+}
+
+#[test]
+fn tarjeta_con_dias_impresos_exige_dias_fijos_de_la_semana_y_sin_giro() {
+    let mut e = con_primer_uso();
+    let n = activos(&mut e);
+    // Con «empieza en el primer día» (por defecto) una tarjeta con Lun … Dom impresos se rechaza y se explica.
+    let x = mal(
+        e.s().guardar_ajustes(&aj(
+            json!({"tipoBlister": tipo_tarjeta(n, true), "inicioDia": "cronologico"}),
+        )),
+        "DISPOSICION_TARJETA",
+    );
+    assert!(x.mensaje.contains("Lun"), "{}", x.mensaje);
+    assert_eq!(
+        e.s().leer_ajustes().unwrap().tipo_blister,
+        None,
+        "no se guardó nada"
+    );
+    // Con días fijos, sí; y entonces no se puede volver al primer día ni girar la tarjeta.
+    let g = e
+        .s()
+        .guardar_ajustes(&aj(
+            json!({"tipoBlister": tipo_tarjeta(n, true), "inicioDia": "convencional"}),
+        ))
+        .unwrap();
+    assert_eq!(g.tipo_blister.as_ref().unwrap().lote_material, "TB-0001");
+    mal(
+        e.s()
+            .guardar_ajustes(&aj(json!({"inicioDia": "cronologico"}))),
+        "DISPOSICION_TARJETA",
+    );
+    mal(
+        e.s().guardar_ajustes(&aj(json!({"rotar180": true}))),
+        "DISPOSICION_TARJETA",
+    );
+    // Una tarjeta SIN días impresos admite cualquier disposición.
+    e.s()
+        .guardar_ajustes(&aj(json!({"tipoBlister": tipo_tarjeta(n, false), "inicioDia": "cronologico", "rotar180": true})))
+        .unwrap();
+    // Quitar el tipo deja la disposición como estaba.
+    let sin = e
+        .s()
+        .guardar_ajustes(&aj(json!({"tipoBlister": null})))
+        .unwrap();
+    assert_eq!(sin.tipo_blister, None);
+    let ult = ultima_de(&mut e, "ajustes");
+    assert!(ult.resumen.contains("tipoBlister"), "{}", ult.resumen);
+}
+
+#[test]
+fn tarjeta_con_otras_columnas_que_las_tomas_activas_se_rechaza() {
+    let mut e = con_primer_uso();
+    let n = activos(&mut e);
+    let x = mal(
+        e.s()
+            .guardar_ajustes(&aj(json!({"tipoBlister": tipo_tarjeta(n + 1, false)}))),
+        "DISPOSICION_TARJETA",
+    );
+    assert!(x.mensaje.contains("columnas"), "{}", x.mensaje);
+    // Un tipo mal formado (filas ≠ 7) ni siquiera llega a la regla.
+    let mut malo = tipo_tarjeta(n, false);
+    malo["filas"] = json!(6);
+    mal(
+        e.s().guardar_ajustes(&aj(json!({"tipoBlister": malo}))),
+        "AJUSTE_INVALIDO",
+    );
+    // Calibración fuera de márgenes y plantilla que no existe.
+    mal(
+        e.s().guardar_ajustes(&aj(
+            json!({"calibracionTarjeta": {"Impresora A": {"dxMm": 25, "dyMm": 0}}}),
+        )),
+        "AJUSTE_INVALIDO",
+    );
+    mal(
+        e.s()
+            .guardar_ajustes(&aj(json!({"plantillaEtiqueta": "no_existe"}))),
+        "AJUSTE_INVALIDO",
+    );
+    let c = e
+        .s()
+        .guardar_ajustes(&aj(json!({"calibracionTarjeta": {"Impresora A": {"dxMm": 1.5, "dyMm": -0.5}}, "plantillaEtiqueta": "tarjeta_cabecera"})))
+        .unwrap();
+    assert_eq!(c.calibracion_tarjeta["Impresora A"]["dxMm"], 1.5);
+    assert_eq!(c.plantilla_etiqueta, "tarjeta_cabecera");
+}
+
+#[test]
+fn logo_de_la_farmacia_solo_titular_png_o_jpeg_limitado_y_auditado() {
+    use base64::Engine;
+    let b64 = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
+    let mut png = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+    png.extend_from_slice(&[7; 32]);
+    let url = format!("data:image/png;base64,{}", b64(&png));
+    let mut e = con_primer_uso();
+    assert_eq!(e.s().obtener_logo_farmacia().unwrap(), None);
+    assert_eq!(
+        e.s().guardar_logo_farmacia(Some(&url)).unwrap(),
+        Some(url.clone())
+    );
+    assert_eq!(e.s().obtener_logo_farmacia().unwrap(), Some(url.clone()));
+    let a = ultima_de(&mut e, "farmacia");
+    assert!(a.resumen.contains("sha256"), "{}", a.resumen);
+    // Lo que no es PNG/JPEG de verdad, aunque lo diga el data URL, no entra; tampoco uno demasiado grande.
+    let gif = format!("data:image/png;base64,{}", b64(b"GIF89a......"));
+    mal(e.s().guardar_logo_farmacia(Some(&gif)), "LOGO_INVALIDO");
+    let jpeg_como_png = format!("data:image/png;base64,{}", b64(&[0xFF, 0xD8, 0xFF, 0xE0]));
+    mal(
+        e.s().guardar_logo_farmacia(Some(&jpeg_como_png)),
+        "LOGO_INVALIDO",
+    );
+    mal(
+        e.s().guardar_logo_farmacia(Some("no es un data url")),
+        "LOGO_INVALIDO",
+    );
+    let mut grande = png.clone();
+    grande.resize(spd_dominio::etiqueta_blister::LOGO_MAX_BYTES + 1, 0);
+    let x = mal(
+        e.s()
+            .guardar_logo_farmacia(Some(&format!("data:image/png;base64,{}", b64(&grande)))),
+        "LOGO_INVALIDO",
+    );
+    assert!(x.mensaje.contains("KB"));
+    assert_eq!(
+        e.s().obtener_logo_farmacia().unwrap(),
+        Some(url),
+        "sigue el de antes"
+    );
+    // Otro rol no puede.
+    entrar_como(&mut e, RolUsuario::Farmaceutico);
+    assert!(e.s().guardar_logo_farmacia(None).is_err());
+}
+
+#[test]
+fn quitar_el_logo_lo_deja_vacio() {
+    let mut e = con_primer_uso();
+    let url = "data:image/jpeg;base64,/9j/4AAQ";
+    assert!(e.s().guardar_logo_farmacia(Some(url)).unwrap().is_some());
+    assert_eq!(e.s().guardar_logo_farmacia(None).unwrap(), None);
+    assert_eq!(e.s().obtener_logo_farmacia().unwrap(), None);
 }

@@ -75,6 +75,7 @@ mod pruebas {
     #[test]
     fn la_lista_de_migraciones_lleva_la_5_despues_de_la_4() {
         let v: Vec<i64> = MIGRACIONES.iter().map(|m| m.version).collect();
+        // Las siguientes (6…) van detrás.
         assert_eq!(v[..2], [4, 5]);
     }
 
