@@ -43,6 +43,12 @@ pub enum TipoBloque {
     Aparte,
     Codigo,
     ResumenPeriodo,
+    /// «Medicamento dentro de blíster» de la tarjeta semanal (`datos.contenido`).
+    TablaContenido,
+    /// «Medicamento fuera de blíster | Posología» (`datos.fuera`).
+    TablaFuera,
+    /// Logo de la farmacia (`datos.farmacia.logo`), opcional: sin logo el bloque queda vacío.
+    Logo,
 }
 
 /// Cómo pinta un bloque de tomas: tabla completa, resumen por medicamento o la que quepa (nunca recorta).
@@ -114,6 +120,9 @@ pub struct Bloque {
         skip_serializing_if = "Option::is_none"
     )]
     pub exigir_descripcion: Option<bool>,
+    /// Sólo `texto`: recuadro de línea fina (las celdas de la cabecera de la tarjeta).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub borde: Option<bool>,
 }
 
 impl Bloque {
@@ -132,6 +141,7 @@ impl Bloque {
             simbologia: None,
             modo: None,
             exigir_descripcion: None,
+            borde: None,
         }
     }
 }
@@ -178,6 +188,9 @@ pub struct Plantilla {
         skip_serializing_if = "Option::is_none"
     )]
     pub exigir_descripcion: Option<bool>,
+    /// true = en lo IMPRESO las fechas ISO salen dd/mm/aa (la etiqueta de la tarjeta). Por defecto false.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fecha_corta: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -283,6 +296,17 @@ pub const VARIABLES_PERMITIDAS: &[&str] = &[
     "prep.iniciales",
     "val.iniciales",
     "prescriptor.nombre",
+    // Tarjeta semanal (cabecera y contenido).
+    "paciente.apellidos_nombre",
+    "paciente.tarjeta_sanitaria",
+    "val.nombre",
+    "preparacion.fecha",
+    "blister.id",
+    "blister.indice",
+    "blister.tipo",
+    "blister.lote",
+    "blister.filas",
+    "blister.rotulos",
 ];
 
 const TIPOS: &[&str] = &[
@@ -291,6 +315,9 @@ const TIPOS: &[&str] = &[
     "aparte",
     "codigo",
     "resumen_periodo",
+    "tabla_contenido",
+    "tabla_fuera",
+    "logo",
 ];
 const MODOS: &[&str] = &["completa", "resumen", "auto"];
 /// Texto impreso cuando una toma no tiene descripción física y no se exige.
@@ -1221,6 +1248,9 @@ pub fn validar_plantilla(def: &Value) -> Vec<String> {
     if def.get("formato_es").is_some_and(|v| !v.is_boolean()) {
         e.push("formato_es: debe ser true o false".into());
     }
+    if def.get("fecha_corta").is_some_and(|v| !v.is_boolean()) {
+        e.push("fecha_corta: debe ser true o false".into());
+    }
     if def
         .get("exigirDescripcion")
         .is_some_and(|v| !v.is_boolean())
@@ -1316,6 +1346,13 @@ pub fn validar_plantilla(def: &Value) -> Vec<String> {
         if b.get("exigirDescripcion").is_some_and(|v| !v.is_boolean()) {
             e.push(format!("{id}: exigirDescripcion debe ser true o false"));
         }
+        if let Some(v) = b.get("borde") {
+            if !v.is_boolean() {
+                e.push(format!("{id}: borde debe ser true o false"));
+            } else if tipo != "texto" {
+                e.push(format!("{id}: «borde» sólo es válido en texto"));
+            }
+        }
         if tipo == "tabla_tomas" {
             if let Some(c) = b.get("columnas") {
                 match c {
@@ -1393,6 +1430,7 @@ pub fn plantilla_doc07_resumible() -> Plantilla {
         fuente_base_pt: 7.0,
         formato_es: Some(true),
         exigir_descripcion: None,
+        fecha_corta: None,
         bloques: vec![
             Bloque {
                 negrita: Some(true),
@@ -1469,6 +1507,12 @@ const ESTILO_BASE: &str = concat!(
     "table.tomas{border-collapse:collapse;width:100%}table.tomas td{vertical-align:top;padding:0 0.5mm}"
 );
 
+/// Recuadro fino de un bloque de texto con `borde` (celdas de la cabecera de la tarjeta).
+const CSS_BORDE: &str =
+    "border:0.15mm solid #000;padding:0.5mm 0.9mm;display:flex;align-items:center;";
+const RELLENO_BORDE_H_MM: f64 = 2.2;
+const RELLENO_BORDE_V_MM: f64 = 1.4;
+
 struct Fragmento {
     fragmento: String,
     cabe: bool,
@@ -1497,7 +1541,9 @@ fn render_fragmento(def: &Plantilla, datos: &Value) -> Result<Fragmento, String>
     let mut avisos: Vec<String> = Vec::new();
     let mut bloqueado = false;
     let mut modo_usado: Option<ModoEtiqueta> = None;
-    let fmt: Option<fn(&str) -> String> = if def.formato_es == Some(true) {
+    let fmt: Option<fn(&str) -> String> = if def.fecha_corta == Some(true) {
+        Some(crate::etiqueta_blister::fecha_corta_es)
+    } else if def.formato_es == Some(true) {
         Some(formatear_fecha_es)
     } else {
         None
@@ -1507,6 +1553,11 @@ fn render_fragmento(def: &Plantilla, datos: &Value) -> Result<Fragmento, String>
         _ => Ok(Vec::new()),
     };
     let mut hay_bloque_tomas = false;
+    // La tabla de contenido de la tarjeta compara ella misma sus unidades con `unidadesEsperadas`.
+    let hay_tabla_contenido = def
+        .bloques
+        .iter()
+        .any(|b| b.tipo == TipoBloque::TablaContenido);
 
     for (i, b) in def.bloques.iter().enumerate() {
         let id = format!("bloque {}", i + 1);
@@ -1562,6 +1613,9 @@ fn render_fragmento(def: &Plantilla, datos: &Value) -> Result<Fragmento, String>
                 if b.negrita == Some(true) {
                     extra.push_str("font-weight:bold;");
                 }
+                if b.borde == Some(true) {
+                    extra.push_str(CSS_BORDE);
+                }
             }
             TipoBloque::Codigo => {
                 let contenido = b.contenido.as_deref().unwrap_or("");
@@ -1576,6 +1630,39 @@ fn render_fragmento(def: &Plantilla, datos: &Value) -> Result<Fragmento, String>
                 partes.push(format!(
                     "<div class=\"b\" data-codigo=\"{html}\" data-simbologia=\"{sim}\" style=\"{pos}\"></div>"
                 ));
+                continue;
+            }
+            TipoBloque::TablaContenido | TipoBloque::TablaFuera => {
+                let t = if b.tipo == TipoBloque::TablaContenido {
+                    let exigir =
+                        b.exigir_descripcion == Some(true) || def.exigir_descripcion == Some(true);
+                    crate::etiqueta_blister::pintar_tabla_contenido(b, pt0, datos, exigir)
+                } else {
+                    crate::etiqueta_blister::pintar_tabla_fuera(b, pt0, datos)
+                };
+                anotar_faltan(&mut faltan, &t.faltan);
+                avisos.extend(t.avisos);
+                if t.bloqueado {
+                    bloqueado = true;
+                }
+                for p in t.problemas {
+                    problemas.push(format!("{id}: {p}"));
+                }
+                if !t.cabe {
+                    cabe = false;
+                }
+                partes.push(format!(
+                    "<div class=\"b{}\" style=\"{pos};font-size:{}pt;white-space:normal\">{}</div>",
+                    if t.cabe { "" } else { " nocabe" },
+                    numero_js(t.tam_pt),
+                    t.html
+                ));
+                continue;
+            }
+            TipoBloque::Logo => {
+                let (img, aviso) = crate::etiqueta_blister::pintar_logo(datos);
+                avisos.extend(aviso);
+                partes.push(format!("<div class=\"b\" style=\"{pos}\">{img}</div>"));
                 continue;
             }
             TipoBloque::TablaTomas | TipoBloque::ResumenPeriodo => {
@@ -1650,7 +1737,13 @@ fn render_fragmento(def: &Plantilla, datos: &Value) -> Result<Fragmento, String>
             }
         }
 
-        let aj = ajustar_texto(&medida, b.w, b.h, pt0, None);
+        // Con recuadro, el texto dispone del interior (sin el relleno ni la línea).
+        let (aw, ah) = if b.borde == Some(true) {
+            (b.w - RELLENO_BORDE_H_MM, b.h - RELLENO_BORDE_V_MM)
+        } else {
+            (b.w, b.h)
+        };
+        let aj = ajustar_texto(&medida, aw, ah, pt0, None);
         if !aj.cabe {
             cabe = false;
             problemas.push(format!(
@@ -1672,6 +1765,7 @@ fn render_fragmento(def: &Plantilla, datos: &Value) -> Result<Fragmento, String>
                 bloqueado = true;
                 problemas.push("unidadesEsperadas no es un número válido".into());
             }
+            Some(_) if !hay_bloque_tomas && hay_tabla_contenido => {}
             Some(_) if !hay_bloque_tomas => {
                 bloqueado = true;
                 problemas.push(

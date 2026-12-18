@@ -18,6 +18,7 @@ pub mod documento_identidad;
 pub mod documentos;
 pub mod documentos_gestion;
 pub mod entrada_envase;
+pub mod etiqueta_blister;
 pub mod etiquetas;
 pub mod etiquetas_hoja;
 pub mod gs1;
@@ -27,6 +28,7 @@ pub mod origen_paciente;
 pub mod pedido;
 pub mod preparacion;
 pub mod recogida;
+pub mod tipo_blister;
 pub mod tipos;
 
 #[cfg(test)]

@@ -605,6 +605,7 @@ pub fn plantilla_para_tamano(ancho_mm: f64, alto_mm: f64) -> Plantilla {
         fuente_base_pt: 6.0,
         formato_es: Some(true),
         exigir_descripcion: None,
+        fecha_corta: None,
         bloques: vec![
             Bloque {
                 negrita: Some(true),

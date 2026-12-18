@@ -17,6 +17,7 @@ mod disposicion_blister;
 mod documento_identidad;
 mod documentos;
 mod entrada_envase;
+mod etiqueta_tarjeta;
 mod etiquetas;
 mod etiquetas_ampliacion;
 mod etiquetas_hoja;
