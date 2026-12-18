@@ -17,7 +17,7 @@ import type {
   ResultadoPreparacion, Aviso, PropuestaDescripcion, Clasificacion, TrazabilidadAlerta, VersionPublicada,
   ConfigImpresion, ModoImpresion, HtmlComponer, PlantillaHoja, RejillaHoja, PosicionLibre,
   TipoCentro, OrigenPaciente, ResumenOrigen, LecturaGS1, TomaDia, Bloqueo, MapaBlister, CeldaBlister,
-  Omitido, SustitucionAplicada, Equivalencia, PasoLlenado, CeldaLlenado, LoteDelPaso,
+  Omitido, SustitucionAplicada, Equivalencia, PasoLlenado, CeldaLlenado, LoteDelPaso, TotalAlveolo,
 } from './tipos-dominio.ts';
 
 export type { TipoCentro, OrigenPaciente, ResumenOrigen };
@@ -25,7 +25,7 @@ export type { TipoCentro, OrigenPaciente, ResumenOrigen };
 export type {
   ResultadoPreparacion, Aviso, PropuestaDescripcion, Clasificacion, TrazabilidadAlerta, VersionPublicada,
   ConfigImpresion, ModoImpresion, HtmlComponer, PlantillaHoja, RejillaHoja, PosicionLibre, LecturaGS1, TomaDia, Bloqueo,
-  MapaBlister, CeldaBlister, Omitido, SustitucionAplicada, Equivalencia, PasoLlenado, CeldaLlenado, LoteDelPaso,
+  MapaBlister, CeldaBlister, Omitido, SustitucionAplicada, Equivalencia, PasoLlenado, CeldaLlenado, LoteDelPaso, TotalAlveolo,
 };
 
 export type Resultado<T> = { ok: true; datos: T } | { ok: false; error: string; codigo?: string };
@@ -380,6 +380,8 @@ export interface EvaluacionPreparacion extends ResultadoPreparacion {
   alveolos: { mapa: number; fila: number; columna: number; fecha: string | null; momentoId: number; contenido: { tratamientoId: number; unidades: number; envaseId?: number; lote?: string }[] }[];
   /** Llenado por medicamento: las celdas de cada medicamento con su lote (ausente si el reparto no se puede ubicar). */
   pasosLlenado?: PasoLlenado[];
+  /** Prerrevisión: unidades totales de cada alvéolo que lleva algo (suma de todos los medicamentos). */
+  totalesAlveolo?: TotalAlveolo[];
 }
 
 export interface PreparacionDto {

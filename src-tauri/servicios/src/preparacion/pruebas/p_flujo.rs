@@ -475,4 +475,9 @@ fn la_evaluacion_trae_los_pasos_de_llenado_con_los_lotes_del_reparto() {
             && l["envaseId"] == c["envaseId"]
             && l["unidades"] == c["unidades"]));
     }
+    // Prerrevisión: el desayuno lleva metformina + enalapril (2) y la cena sólo metformina (1), los 7 días.
+    let tot = v["totalesAlveolo"].as_array().expect("totales");
+    assert_eq!(tot.len(), 14);
+    assert_eq!(tot.iter().filter(|t| t["cantidad"] == "2").count(), 7);
+    assert_eq!(tot.iter().filter(|t| t["cantidad"] == "1").count(), 7);
 }

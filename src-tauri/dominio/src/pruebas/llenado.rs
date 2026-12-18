@@ -161,3 +161,51 @@ fn el_indicador_nulo_no_hace_nada_y_no_falla() {
     assert!(i.iluminar(&[]).is_ok());
     assert!(i.apagar().is_ok());
 }
+
+#[test]
+fn prerrevision_cada_alveolo_suma_exactamente_la_pauta_de_todos_los_medicamentos() {
+    // Con un tercer medicamento de ½ en la cena: la cena del día lleva ½ + ½ = 1 y la comida de lunes y jueves, 2.
+    let e = json!({
+        "desde": INICIO, "dias": 14, "fechaPreparacion": INICIO,
+        "momentos": [{ "id": 1, "nombre": "Desayuno", "orden": 1 }, { "id": 2, "nombre": "Comida", "orden": 2 }, { "id": 3, "nombre": "Cena", "orden": 3 }],
+        "tratamientos": [
+            { "tratamientoId": 1, "nombre": "Inventadol 500 mg", "versiones": [pauta_a()], "envases": [caja_a(11, "A-1", 4.0), caja_a(12, "A-2", 60.0)] },
+            { "tratamientoId": 2, "nombre": "Otrozol 5 mg", "versiones": [pauta_b()],
+              "envases": [{ "id": 21, "tratamientoId": 2, "cn": "700002", "lote": "B-1", "caducidad": "2027-12-31", "unidadesRestantes": 30, "estado": "en_uso" }] },
+            { "tratamientoId": 3, "nombre": "Terciol 10 mg",
+              "versiones": [{ "vigenteDesde": INICIO, "patron": "diario", "dosis": [{ "momentoId": 3, "unidades": 0.5 }] }],
+              "envases": [{ "id": 31, "tratamientoId": 3, "cn": "700003", "lote": "C-1", "caducidad": "2027-12-31", "unidadesRestantes": 30, "estado": "en_uso" }] },
+        ],
+        "rolValida": "farmaceutico", "consentimiento": true,
+    });
+    let r = evaluar_preparacion(&serde_json::from_value(e).unwrap());
+    assert!(r.validable, "{:?}", r.bloqueos);
+    let totales = totales_por_alveolo(&r).unwrap();
+    // Lo esperado se calcula de las PAUTAS (no del reparto): suma de tomas de todos los medicamentos por día y momento.
+    let mut esperado: HashMap<(String, i64), f64> = HashMap::new();
+    for pauta in [
+        pauta_a(),
+        pauta_b(),
+        json!({ "vigenteDesde": INICIO, "patron": "diario", "dosis": [{ "momentoId": 3, "unidades": 0.5 }] }),
+    ] {
+        let p: Pauta = serde_json::from_value(pauta).unwrap();
+        for t in tomas_del_periodo(&p, INICIO, "2026-11-15").unwrap() {
+            *esperado.entry((t.fecha.clone(), t.momento_id)).or_default() += t.unidades;
+        }
+    }
+    assert_eq!(totales.len(), esperado.len());
+    for ((fecha, momento), u) in &esperado {
+        let c = crate::disposicion_blister::ubicar_toma(&r.mapas, fecha, *momento).unwrap();
+        let t = totales
+            .iter()
+            .find(|t| (t.mapa, t.fila, t.columna) == (c.mapa.indice, c.celda.fila, c.celda.columna))
+            .unwrap();
+        assert_eq!(t.unidades, *u, "{fecha} {momento}");
+        assert_eq!(t.cantidad, cantidad_corta(*u));
+    }
+    let cena = totales.iter().filter(|t| t.cantidad == "1").count();
+    assert!(cena >= 14, "las cenas (½ + ½) suman 1");
+    assert!(totales.iter().any(|t| t.cantidad == "2"));
+    // Dos semanas: totales en los dos blísteres.
+    assert!(totales.iter().any(|t| t.mapa == 0) && totales.iter().any(|t| t.mapa == 1));
+}

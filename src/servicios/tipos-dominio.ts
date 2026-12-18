@@ -135,6 +135,8 @@ export interface CeldaLlenado {
   cantidad: string;
   envaseId: number; lote: string;
 }
+/** Prerrevisión: unidades totales de un alvéolo (todos los medicamentos). */
+export interface TotalAlveolo { mapa: number; fila: number; columna: number; unidades: number; cantidad: string }
 export interface LoteDelPaso { envaseId: number; cn: string; lote: string; caducidad: string; celdas: number }
 export interface PasoLlenado {
   tratamientoId: number; nombre: string; celdas: CeldaLlenado[];

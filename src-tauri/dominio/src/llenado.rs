@@ -9,6 +9,8 @@
 //!   su caja y su lote; el resumen «1 × 7 · 0,5 × 14» (unidades por toma × nº de tomas) y los lotes que usa.
 //! - `comprobar_caja_escaneada`: la caja leída (CN, lote y caducidad) tiene que ser una de las de ese medicamento
 //!   en este blíster; si no, no se ilumina nada.
+//! - `totales_por_alveolo`: para la PRERREVISIÓN (antes de validar), cuántas unidades en total lleva cada alvéolo
+//!   sumando todos los medicamentos: el técnico cuenta las pastillas de cada alvéolo antes de cerrar.
 //! - `IndicadorAlveolos`: capa para, en el futuro, encender una luz bajo cada alvéolo físico. Hoy sólo existe la
 //!   implementación nula (`IndicadorNulo`): el programa no habla con ningún aparato.
 //!
@@ -107,6 +109,48 @@ pub fn claves_del_paso(p: &PasoLlenado) -> Vec<String> {
         }
     }
     out
+}
+
+/// Total de un alvéolo (todos los medicamentos juntos) para la prerrevisión.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TotalAlveolo {
+    pub mapa: usize,
+    pub fila: usize,
+    pub columna: usize,
+    pub unidades: f64,
+    /// «4», «2», «1½».
+    pub cantidad: String,
+}
+
+/// Unidades totales de cada alvéolo que lleva algo, sumando TODAS las líneas del reparto (en cuartos, para que dos
+/// medias sumen exactamente 1). Los alvéolos sin nada no salen. `Err` si una línea no tiene alvéolo en el mapa.
+pub fn totales_por_alveolo(res: &ResultadoPreparacion) -> Result<Vec<TotalAlveolo>, String> {
+    let mut out: Vec<(usize, usize, usize, f64)> = Vec::new();
+    for l in &res.lineas_reparto {
+        let u = ubicar_toma(&res.mapas, &l.fecha, l.momento_id).ok_or_else(|| {
+            format!(
+                "{}: la toma del {} (momento {}) no tiene alvéolo en el mapa.",
+                l.nombre, l.fecha, l.momento_id
+            )
+        })?;
+        let k = (u.mapa.indice, u.celda.fila, u.celda.columna);
+        match out.iter_mut().find(|x| (x.0, x.1, x.2) == k) {
+            Some(x) => x.3 += cuartos(l.unidades),
+            None => out.push((k.0, k.1, k.2, cuartos(l.unidades))),
+        }
+    }
+    out.sort_by_key(|x| (x.0, x.1, x.2));
+    Ok(out
+        .into_iter()
+        .map(|(mapa, fila, columna, c)| TotalAlveolo {
+            mapa,
+            fila,
+            columna,
+            unidades: c / 4.0,
+            cantidad: cantidad_corta(c / 4.0),
+        })
+        .collect())
 }
 
 /// Pasos de llenado por medicamento a partir del reparto (en orden de tratamiento, como la leyenda). `Err` si una

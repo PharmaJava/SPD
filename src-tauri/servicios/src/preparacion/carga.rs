@@ -130,6 +130,12 @@ impl Cargado {
                     mapa.insert("pasosLlenado".into(), v);
                 }
             }
+            // Prerrevisión: total de unidades de cada alvéolo (todos los medicamentos).
+            if let Ok(t) = spd_dominio::llenado::totales_por_alveolo(&self.res) {
+                if let Ok(v) = serde_json::to_value(t) {
+                    mapa.insert("totalesAlveolo".into(), v);
+                }
+            }
         }
         EvaluacionPreparacion {
             resultado: mapa,
