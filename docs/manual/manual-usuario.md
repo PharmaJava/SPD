@@ -150,6 +150,17 @@ Cada medicamento tiene dos botones: **Omitir** y **Sustituir**. Los cambios afec
 - **Omitir** pide un motivo; por ejemplo, «suspendido por el médico hasta la próxima revisión». En la etiqueta, en la hoja del paciente y en la tabla «Medicamento fuera de blíster» de la tarjeta, ese medicamento sale como «medicamento saltado (*)» con el motivo. Al validar, el farmacéutico ve la lista de omitidos y tiene que **aceptarlos**; si no los acepta, no se puede validar. Mientras el blíster no esté guardado, se puede **quitar la omisión**.
 - **Sustituir** sólo ofrece medicamentos **en custodia** del paciente con el **mismo principio activo, la misma dosis y la misma forma**. Si falta algún dato para compararlos, no se ofrecen. Sólo puede sustituir un **farmacéutico o el titular**, y tiene que dar un motivo. Si el sustituto **tiene otro aspecto**, hay que confirmar que se ha comprobado. La sustitución sale en la leyenda y en Validar.
 
+### Añadir otra caja durante la preparación
+
+Si una caja no llega para todo el blíster, se puede añadir otra **sin salir de la preparación**. El blíster queda con **los dos lotes** de ese medicamento.
+
+- **En Revisar**, junto al aviso «faltan unidades», pulsa **Añadir otra caja**. Escanea la caja nueva, escribe el texto con paréntesis o teclea el CN, el lote y la caducidad. El lote y la caducidad son obligatorios y se hacen las mismas comprobaciones que en **Cajas**. Al guardarla, el programa vuelve a repartir: primero la caja que caduca antes.
+- **Al llenar** (en los dos modos), pulsa **Se ha acabado la caja: añadir otra**. Primero se pregunta cuántas unidades **tenía de verdad** la caja al empezar este blíster: las que has puesto de ella más las que queden. Si no coincide con lo que cuenta el programa, escribe el número real y el motivo. Sólo se puede corregir a la baja. Si pones 0, la caja queda **agotada**. Queda anotado quién lo corrigió, cuándo, cuántas había antes y después, y por qué. Después se registra la caja nueva.
+- Al rehacer el reparto, los alvéolos ya marcados que **siguen con la misma caja** se conservan. Los que **ahora van con otra caja** vuelven a pendientes. El programa avisa: «ahora va con la caja nº…, lote…: comprueba lo que has puesto». En el mapa se marcan con un borde de aviso y cada alvéolo lleva el **número de la caja** con la que va. Debajo del mapa salen los lotes de cada caja.
+- En **Por medicamento**, después de añadir la caja hay que **escanear otra vez**: cada caja enciende sólo sus alvéolos. Primero la anterior, para comprobar lo que ya has puesto, y después la nueva.
+- La etiqueta, la hoja del paciente y la etiqueta de la tarjeta salen con los dos lotes y sus caducidades.
+- Si el blíster **ya está guardado como preparado**, su reparto no se cambia. Para usar otra caja hay que **cancelar la preparación** (queda anulada con el motivo) y prepararla de nuevo.
+
 ## 8. Etiquetas e impresión
 
 Una vez validado el blíster aparecen **Etiqueta** y **Hoja del paciente** (plan de administración en A4):
