@@ -28,8 +28,8 @@ pub struct Migracion {
     pub aplicar: fn(&Bd) -> ResultadoSpd<()>,
 }
 
-/// Migraciones posteriores a la versión 3, en orden y consecutivas (4, 5…). Vacía por ahora.
-pub static MIGRACIONES: &[Migracion] = &[];
+/// Migraciones posteriores a la versión 3, en orden y consecutivas (4, 5…).
+pub static MIGRACIONES: &[Migracion] = &[crate::migracion_v4::MIGRACION_V4];
 
 /// Versión de esquema de este programa.
 pub fn version_esquema() -> i64 {
