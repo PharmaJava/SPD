@@ -25,6 +25,8 @@
   /* Paleta de medicamentos para el mapa del blíster: SIEMPRE color + letra */
   --med-1: #2563eb; --med-2: #c2410c; --med-3: #7c3aed; --med-4: #0f766e;
   --med-5: #be185d; --med-6: #a16207; --med-7: #475569; --med-8: #15803d;
+  /* Papel y tinta de la firma en pantalla: iguales en los dos temas (lo firmado se imprime sobre blanco). */
+  --papel: #ffffff; --tinta: #111a1d;
 }
 :root[data-tema="oscuro"] {
   --fondo: #14191b; --superficie: #1c2326; --superficie-2: #242d31; --borde: #34414a;

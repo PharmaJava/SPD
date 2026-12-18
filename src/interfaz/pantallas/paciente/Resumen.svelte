@@ -60,7 +60,7 @@
       <dl class="par">
         <dt>Nacimiento</dt><dd>{fecha(paciente.fechaNacimiento)}</dd>
         <dt>Teléfono</dt><dd>{paciente.telefono ?? '—'}</dd>
-        <dt>Origen</dt><dd>{#if paciente.centroId}{@const ce = centros.find(c => c.id === paciente.centroId)}{ce?.nombre ?? 'Centro'}{ce ? ' · ' + constantes().etiquetaTipoCentro[ce.tipo] : ''}{:else}Individual (domicilio){/if}{paciente.habitacion ? ' · ' + paciente.habitacion : ''}</dd>
+        <dt>Origen</dt><dd>{#if paciente.centroId}{@const ce = centros.find(c => c.id === paciente.centroId)}{ce?.nombre ?? 'Centro'}{ce ? ' · ' + constantes().etiquetaTipoCentro[ce.tipo] : ''}{:else}Individual (domicilio){/if}{paciente.planta ? ' · planta ' + paciente.planta : ''}{paciente.habitacion ? ' · hab. ' + paciente.habitacion : ''}</dd>
         <dt>Revisión</dt><dd>{fecha(paciente.proximaRevision)}</dd>
         {#if paciente.letraGrande}<dt>Hoja</dt><dd>Letra grande</dd>{/if}
         {#if paciente.necesitaBraille}<dt>Braille</dt><dd>Sí</dd>{/if}

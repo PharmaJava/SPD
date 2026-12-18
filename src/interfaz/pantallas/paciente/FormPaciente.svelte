@@ -21,6 +21,7 @@
     sexo: s(ini?.sexo), dniNie: s(ini?.dniNie),
     cipAutonomico: s(ini?.cipAutonomico), cipSns: s(ini?.cipSns), nass: s(ini?.nass), tsiCcaa: s(ini?.tsiCcaa), aseguradora: s(ini?.aseguradora),
     telefono: s(ini?.telefono), telefono2: s(ini?.telefono2), email: s(ini?.email), direccion: s(ini?.direccion), codigoPostal: s(ini?.codigoPostal), municipio: s(ini?.municipio),
+    planta: s(ini?.planta),
     habitacion: s(ini?.habitacion),
     necesitaBraille: ini?.necesitaBraille ?? false, letraGrande: ini?.letraGrande ?? false, notas: s(ini?.notas),
   });
@@ -87,7 +88,7 @@
       nombre: p.nombre.trim(), apellido1: p.apellido1.trim(), apellido2: n(p.apellido2), fechaNacimiento: n(p.fechaNacimiento),
       sexo: (p.sexo || null) as NuevoPaciente['sexo'], dniNie: n(p.dniNie), cipAutonomico: n(p.cipAutonomico), cipSns: n(p.cipSns), nass: n(p.nass),
       tsiCcaa: n(p.tsiCcaa), aseguradora: n(p.aseguradora), direccion: n(p.direccion), codigoPostal: n(p.codigoPostal), municipio: n(p.municipio),
-      telefono: n(p.telefono), telefono2: n(p.telefono2), email: n(p.email), centroId, habitacion: centroId === null ? null : n(p.habitacion),
+      telefono: n(p.telefono), telefono2: n(p.telefono2), email: n(p.email), centroId, planta: centroId === null ? null : n(p.planta), habitacion: centroId === null ? null : n(p.habitacion),
       necesitaBraille: p.necesitaBraille, letraGrande: p.letraGrande, notas: n(p.notas),
       proximaRevision: ini?.proximaRevision ?? null,
     };
@@ -151,7 +152,10 @@
               {#each sugeridos.slice(0, 4) as c (c.id)}<button type="button" class="btn enlace" onclick={() => { centroNombre = c.nombre; centroTipo = c.tipo; }}>{c.nombre}</button>{/each}</div>
           {/if}
         </div>
-        <Campo etiqueta="Habitación o planta" bind:valor={p.habitacion} />
+        <div class="dos-campos">
+          <Campo etiqueta="Planta" bind:valor={p.planta} maxlength={40} ayuda="Para agrupar a los residentes en «Residencia» (p. ej. 1, 2, Baja)." id="paciente-planta" />
+          <Campo etiqueta="Habitación" bind:valor={p.habitacion} id="paciente-habitacion" />
+        </div>
       {/if}
     </div>
   </section>

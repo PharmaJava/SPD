@@ -6,7 +6,7 @@
   import { onMount } from 'svelte';
   import { spd, datos } from '../api.ts';
   import type { Ajustes, EvaluacionPreparacion, EvaluarPreparacionParams, PreparacionDto, UsuarioPublico } from '../../servicios/api.ts';
-  import { diasHasta, hoyIso, sumarDias } from '../lib/formato.ts';
+  import { diasHasta, fecha, hoyIso, sumarDias } from '../lib/formato.ts';
   import '../estilos/u2.css';
   import { hojaTrabajoHtml } from './preparacion/hoja.ts';
   import Modal from './preparacion/Modal.svelte';
@@ -17,7 +17,9 @@
   import type { EntradaPreparar } from './preparacion/tipos.ts';
   import VistaPrevia from './preparacion/VistaPrevia.svelte';
   import { borrarLocal, cargarSesion, corto, guardarLocal, leerLocal, mensaje, nombrePdfSugerido, tomarPaso } from './preparacion/util.ts';
-  import { mensajeError } from '../componentes/util.ts';
+  import { avisar, mensajeError } from '../componentes/util.ts';
+  import Icono from '../componentes/Icono.svelte';
+  import { abrirEnPreparar, dejarLote, leerLote, rutaResidencia, siguiente } from './residencia/lote.ts';
 
   let { pacienteId }: { pacienteId?: number } = $props();
   type Paso = 'revisar' | 'llenar' | 'validar';
@@ -40,6 +42,19 @@
   let marcando = $state(false); let errorMarcar = $state(''); let codigoMarcar = $state('');
   let listo = $state(false); let errorCarga = $state('');
   let hojaAbierta = $state(false);
+  // Modo Residencia (centro y periodo con los que se viene trabajando): pasar al siguiente sin volver a buscar.
+  let lote = $state(leerLote());
+  let buscandoSiguiente = $state(false);
+  async function irAlSiguiente() {
+    if (!lote) return;
+    buscandoSiguiente = true;
+    try {
+      const f = await siguiente(lote, entrada.paciente?.id);
+      if (f) abrirEnPreparar(f, lote);
+      else { avisar('No queda nadie por preparar en esta residencia.', 'ok'); location.hash = rutaResidencia; }
+    } catch (e) { avisar(mensaje(e), 'bloqueo'); } finally { buscandoSiguiente = false; }
+  }
+  function salirDeResidencia() { dejarLote(); lote = null; }
 
   const claveLlenado = $derived(`spd.llenado.${entrada.paciente?.id ?? 0}.${entrada.desde}.${entrada.dias}`);
   const bloqueada = $derived(!!preparacion);
@@ -57,6 +72,15 @@
         else if (curso?.entrada && !pacienteId) { entrada = { ...nuevaEntrada(), ...curso.entrada, desde: curso.entrada.desde >= hoy ? curso.entrada.desde : proximoLunes() }; }
       }
     } catch (e) { errorCarga = mensaje(e); borrarLocal(CLAVE_CURSO); }
+    // Modo Residencia: sólo si este paciente es de ese centro (si no, esta pantalla trabaja como siempre).
+    if (lote) {
+      const l = pacienteId ? await spd.loteResidencia({ centroId: lote.centroId, desde: lote.desde, dias: lote.dias }) : null;
+      if (!l?.ok || !l.datos.grupos.some(g => g.filas.some(f => f.pacienteId === pacienteId))) lote = null;
+    }
+    // Un paciente del lote sin blíster aún empieza con las fechas del lote.
+    if (lote && pacienteId && !preparacion) {
+      entrada = { ...entrada, desde: lote.desde, dias: lote.dias, modoInicio: lote.desde === proximoLunes() ? 'lunes' : lote.desde === hoy ? 'hoy' : 'otra' };
+    }
     listo = true;
   });
 
@@ -155,6 +179,14 @@
   {/each}
 </nav>
 
+{#if lote}
+  <Nota gravedad="info" id="modo-residencia"><strong>Residencia: {lote.centro}.</strong> Blísteres de {lote.dias} días desde el {fecha(lote.desde)}. Cada blíster pasa sus propias comprobaciones.
+    {#snippet accion()}<span class="fila" style="gap:.4rem;flex-wrap:nowrap">
+      <a class="btn" href={rutaResidencia} data-prueba="volver-residencia">Volver a la lista</a>
+      <button class="btn principal" type="button" onclick={irAlSiguiente} disabled={buscandoSiguiente} data-prueba="siguiente-paciente">Siguiente paciente <Icono n="flecha" tam={16} /></button>
+      <button class="btn enlace" type="button" onclick={salirDeResidencia} title="Dejar el modo Residencia" aria-label="Dejar el modo Residencia"><Icono n="x" tam={16} /></button>
+    </span>{/snippet}</Nota>
+{/if}
 {#if errorCarga}<Nota gravedad="atencion">{errorCarga}</Nota>{/if}
 
 {#if !listo}

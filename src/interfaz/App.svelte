@@ -25,6 +25,7 @@
   import Ajustes from './pantallas/Ajustes.svelte';
   import Cajas from './pantallas/Cajas.svelte';
   import Preparar from './pantallas/Preparar.svelte';
+  import Residencia from './pantallas/Residencia.svelte';
   import Medicamentos from './pantallas/Medicamentos.svelte';
   import Auditoria from './pantallas/Auditoria.svelte';
   import NoEncontrado from './pantallas/NoEncontrado.svelte';
@@ -85,14 +86,15 @@
   const NAV = [
     { id: 'hoy', texto: 'Hoy', icono: 'hoy' }, { id: 'pacientes', texto: 'Pacientes', icono: 'pacientes' },
     { id: 'cajas', texto: 'Cajas', icono: 'cajas' }, { id: 'preparar', texto: 'Preparar', icono: 'preparar' },
+    { id: 'residencia', texto: 'Residencia', icono: 'residencia' },
     { id: 'medicamentos', texto: 'Medicamentos', icono: 'medicamentos' }, { id: 'auditoria', texto: 'Auditoría', icono: 'auditoria' },
     { id: 'ajustes', texto: 'Ajustes', icono: 'ajustes' },
   ] as const;
   const activa = $derived(NAV.some(n => n.id === $ruta.nombre) ? $ruta.nombre : 'hoy');
 
   // ───── Título de la ventana y foco al cambiar de pantalla ─────
-  const TITULOS: Record<string, string> = { hoy: 'Hoy', pacientes: 'Pacientes', cajas: 'Entrada de cajas', preparar: 'Preparar un blíster', medicamentos: 'Medicamentos', auditoria: 'Auditoría', ajustes: 'Ajustes' };
-  const SECCIONES_AJUSTES: Record<string, string> = { farmacia: 'Farmacia', usuarios: 'Usuarios', momentos: 'Momentos de toma', validez: 'Validez del SPD', blister: 'Disposición del blíster', lector: 'Lector de códigos', impresoras: 'Impresoras', copias: 'Copias de seguridad', actualizaciones: 'Actualizaciones', seguridad: 'Seguridad', aspecto: 'Aspecto', acerca: 'Acerca de' };
+  const TITULOS: Record<string, string> = { hoy: 'Hoy', pacientes: 'Pacientes', cajas: 'Entrada de cajas', preparar: 'Preparar un blíster', residencia: 'Residencia', medicamentos: 'Medicamentos', auditoria: 'Auditoría', ajustes: 'Ajustes' };
+  const SECCIONES_AJUSTES: Record<string, string> = { farmacia: 'Farmacia', usuarios: 'Usuarios', momentos: 'Momentos de toma', validez: 'Validez del SPD', entrega: 'Entrega', blister: 'Disposición del blíster', lector: 'Lector de códigos', impresoras: 'Impresoras', copias: 'Copias de seguridad', actualizaciones: 'Actualizaciones', seguridad: 'Seguridad', aspecto: 'Aspecto', acerca: 'Acerca de' };
   const tituloVentana = $derived.by(() => {
     if (sinConexion) return 'No se puede abrir SPD';
     if (!estado) return 'Abriendo SPD';
@@ -227,7 +229,7 @@
     const escribiendo = ['INPUT', 'TEXTAREA', 'SELECT'].includes(t?.tagName);
     if ((e.ctrlKey && e.key.toLowerCase() === 'k') || (e.key === '/' && !escribiendo)) { e.preventDefault(); cajaBuscar?.focus(); return; }
     // Alt+1…7: ir a cada sección del menú (se ve en el menú y en «Atajos de teclado»). Con un diálogo abierto, no.
-    if (e.altKey && !e.ctrlKey && !e.metaKey && /^[1-7]$/.test(e.key) && enSesion && !document.querySelector('dialog[open]')) {
+    if (e.altKey && !e.ctrlKey && !e.metaKey && /^[1-8]$/.test(e.key) && enSesion && !document.querySelector('dialog[open]')) {
       const n = NAV[Number(e.key) - 1]; if (n) { e.preventDefault(); ir(n.id); }
     }
     if (e.key === 'F1' && enSesion) { e.preventDefault(); verAtajos = true; }
@@ -341,6 +343,7 @@
             {:else if $ruta.nombre === 'pacientes'}<Pacientes />
             {:else if $ruta.nombre === 'cajas'}<Cajas pacienteId={$ruta.id} />
             {:else if $ruta.nombre === 'preparar'}<Preparar pacienteId={$ruta.id} />
+            {:else if $ruta.nombre === 'residencia'}<Residencia />
             {:else if $ruta.nombre === 'medicamentos'}<Medicamentos />
             {:else if $ruta.nombre === 'auditoria'}<Auditoria pacienteId={$ruta.id} />
             {:else if $ruta.nombre === 'ajustes'}<Ajustes rol={estado.sesion.rol} seccion={$ruta.resto[0]} {aspecto} {cambiaAspecto} alcambiar={() => version++} alcerrar={bloquear} />
@@ -352,7 +355,7 @@
         <table class="tabla atajos" data-prueba="tabla-atajos">
           <tbody>
             <tr><td><kbd>/</kbd> o <kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>Buscar un paciente o un medicamento</td></tr>
-            <tr><td><kbd>Alt</kbd>+<kbd>1</kbd> … <kbd>7</kbd></td><td>Ir a {NAV.map(n => n.texto).join(', ')}</td></tr>
+            <tr><td><kbd>Alt</kbd>+<kbd>1</kbd> … <kbd>8</kbd></td><td>Ir a {NAV.map(n => n.texto).join(', ')}</td></tr>
             <tr><td><kbd>Esc</kbd></td><td>Cerrar un diálogo o la lista de resultados</td></tr>
             <tr><td><kbd>Intro</kbd></td><td>En «Entrada de cajas»: leer el código y pasar al campo siguiente</td></tr>
             <tr><td><kbd>Intro</kbd> o <kbd>Espacio</kbd></td><td>Al llenar el blíster: «Ya está puesto» (el alvéolo indicado)</td></tr>

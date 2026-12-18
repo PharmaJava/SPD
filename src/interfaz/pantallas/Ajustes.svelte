@@ -20,7 +20,7 @@
   } = $props();
 
   const SECCIONES = [
-    ['farmacia', 'Farmacia'], ['usuarios', 'Usuarios'], ['momentos', 'Momentos de toma'], ['validez', 'Validez del SPD'], ['consentimientos', 'Consentimientos'], ['blister', 'Disposición del blíster'],
+    ['farmacia', 'Farmacia'], ['usuarios', 'Usuarios'], ['momentos', 'Momentos de toma'], ['validez', 'Validez del SPD'], ['consentimientos', 'Consentimientos'], ['entrega', 'Entrega'], ['blister', 'Disposición del blíster'],
     ['lector', 'Lector de códigos'], ['impresoras', 'Impresoras'], ['copias', 'Copias de seguridad'], ['actualizaciones', 'Actualizaciones'], ['seguridad', 'Seguridad'], ['aspecto', 'Aspecto'], ['acerca', 'Acerca de'],
   ] as const;
   const activa = $derived(SECCIONES.some(s => s[0] === seccion) ? seccion! : 'farmacia');
@@ -92,6 +92,22 @@
 
   // ───── Consentimientos: ¿se exigen firmados para validar? (sólo el titular; con motivo; queda auditado) ─────
   let pedirExig = $state<boolean | null>(null);   // valor al que se quiere pasar (null = sin diálogo)
+
+  // ───── Entrega: qué documento se pide a quien recoge (sólo el titular; con motivo; queda auditado) ─────
+  type ClaveEntrega = 'documentoOpcionalSiRecogePaciente' | 'admiteDocumentoExtranjero';
+  let pedirEntrega = $state<{ clave: ClaveEntrega; valor: boolean } | null>(null);
+  const TEXTO_ENTREGA: Record<ClaveEntrega, { si: string; no: string; aviso: string; avisoNo: string }> = {
+    documentoOpcionalSiRecogePaciente: {
+      si: '¿Permitir entregar sin DNI/NIE cuando recoge el propio paciente?', no: '¿Volver a pedir el DNI/NIE también al propio paciente?',
+      aviso: 'Si lo activas, cuando recoja el propio paciente el documento será opcional. A cualquier otra persona se le seguirá pidiendo.',
+      avisoNo: 'A partir de ahora se pedirá el DNI/NIE a todo el que recoja, también al propio paciente.',
+    },
+    admiteDocumentoExtranjero: {
+      si: '¿Admitir documentos extranjeros sin validar?', no: '¿Dejar de admitir documentos extranjeros?',
+      aviso: 'Si lo activas, al entregar se podrá registrar un pasaporte u otro documento extranjero. El programa no puede comprobarlo: se guarda tal cual.',
+      avisoNo: 'A partir de ahora sólo se admitirán DNI y NIE, con su letra comprobada.',
+    },
+  };
 
   // ───── Blíster ─────
   let bl = $state({ inicioDia: 'cronologico', rotar180: false, sentidoTomas: 'izquierda_derecha', posicionInicial: 'izquierda' }); let blCargado = false;
@@ -361,6 +377,18 @@
           {/if}
           <p class="suave pequeno sin-margen">Para los pacientes de una residencia cuyo consentimiento recoge el centro, también puedes registrarlos como «gestionados sin firma individual» (pestaña Documentos del paciente, o «Aceptar todo» en la lista de pacientes de un centro): queda constancia con su motivo, sin falsear ninguna firma.</p>
           {#if !esTitular}<Aviso tipo="info">Solo el titular puede cambiar este ajuste.</Aviso>{/if}
+        {/if}
+      </div>
+
+    {:else if activa === 'entrega'}
+      <div class="tarjeta apilado"><h2>Entrega</h2>
+        {#if !aj}<Cargando />{:else}
+          <p class="suave sin-margen">Al registrar una entrega se anota quién recoge, su relación con el paciente y su DNI o NIE (se comprueba la letra). Por defecto el documento se pide siempre y sólo se admiten DNI y NIE.</p>
+          <label class="marca"><input type="checkbox" checked={aj.documentoOpcionalSiRecogePaciente} disabled={!esTitular} data-prueba="doc-opcional-paciente"
+            onchange={(e) => { const quiere = e.currentTarget.checked; e.currentTarget.checked = aj!.documentoOpcionalSiRecogePaciente; pedirEntrega = { clave: 'documentoOpcionalSiRecogePaciente', valor: quiere }; }} />Si recoge el propio paciente, el DNI/NIE es opcional</label>
+          <label class="marca"><input type="checkbox" checked={aj.admiteDocumentoExtranjero} disabled={!esTitular} data-prueba="admite-doc-extranjero"
+            onchange={(e) => { const quiere = e.currentTarget.checked; e.currentTarget.checked = aj!.admiteDocumentoExtranjero; pedirEntrega = { clave: 'admiteDocumentoExtranjero', valor: quiere }; }} />Admitir documentos extranjeros (sin validar)</label>
+          {#if !esTitular}<Aviso tipo="info">Solo el titular puede cambiar estos ajustes.</Aviso>{/if}
         {/if}
       </div>
 
@@ -657,6 +685,16 @@
     const envio = c.pedirPin === true ? { ...c, pedirUsuarioAlArrancar: true } : c.pedirPin === false ? { ...c } : c;
     if (await guardarAj({ ...envio, motivo }, 'Ajuste de identificación guardado.')) predeterminado = aj?.usuarioPredeterminadoId ?? predeterminado;
   }} oncancelar={() => { cambioId = null; predeterminado = aj?.usuarioPredeterminadoId ?? null; }} />
+
+<Confirmar abierto={pedirEntrega !== null} pideMotivo etiquetaMotivo="Motivo (mínimo 5 letras; queda en el historial)" peligro={!!pedirEntrega?.valor}
+  titulo={pedirEntrega ? (pedirEntrega.valor ? TEXTO_ENTREGA[pedirEntrega.clave].si : TEXTO_ENTREGA[pedirEntrega.clave].no) : ''}
+  confirmarTexto={pedirEntrega?.valor ? 'Sí, la farmacia lo decide así' : 'Sí, cambiarlo'}
+  mensaje={pedirEntrega ? (pedirEntrega.valor ? TEXTO_ENTREGA[pedirEntrega.clave].aviso : TEXTO_ENTREGA[pedirEntrega.clave].avisoNo) : ''}
+  onconfirmar={async (motivo) => {
+    if (motivo.length < 5) { avisar('Escribe un motivo de al menos 5 letras.', 'atencion'); return; }
+    const p = pedirEntrega; pedirEntrega = null;
+    if (p) await guardarAj({ [p.clave]: p.valor, motivo }, 'Ajuste de entrega guardado.');
+  }} oncancelar={() => (pedirEntrega = null)} />
 
 <Confirmar abierto={pedirExig !== null} pideMotivo etiquetaMotivo="Motivo (mínimo 5 letras; queda en el historial)" peligro={pedirExig === false}
   titulo={pedirExig === false ? '¿Dejar de exigir los consentimientos?' : '¿Volver a exigir los consentimientos?'}

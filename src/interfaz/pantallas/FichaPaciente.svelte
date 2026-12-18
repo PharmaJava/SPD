@@ -75,7 +75,7 @@
     <div class="tarjeta">
       <div class="dato" style="flex:1; min-width:220px">
         <h1>{paciente.nombre} {paciente.apellido1} {paciente.apellido2 ?? ''}</h1>
-        <span class="suave">{anios != null ? anios + ' años' : 'Edad no indicada'}{paciente.habitacion ? ' · Hab. ' + paciente.habitacion : ''}
+        <span class="suave">{anios != null ? anios + ' años' : 'Edad no indicada'}{paciente.planta ? ' · Planta ' + paciente.planta : ''}{paciente.habitacion ? ' · Hab. ' + paciente.habitacion : ''}
           {#if centroDe}<span class="etiqueta info" title={centroDe.nombre}>{constantes().etiquetaTipoCentro[centroDe.tipo]} · {centroDe.nombre}</span>{:else}<span class="etiqueta">Individual</span>{/if}
           {#if paciente.estado !== 'activo'} <span class="etiqueta atencion">{ESTADOS_PACIENTE[paciente.estado]}</span>{/if}</span>
       </div>

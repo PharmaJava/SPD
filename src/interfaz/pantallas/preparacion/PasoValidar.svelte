@@ -1,7 +1,7 @@
 <script lang="ts">
   /** Paso 3 · Validar (segunda persona: farmacéutico o titular), etiqueta, hoja del paciente y entrega. */
   import { spd } from '../../api.ts';
-  import type { Ajustes, Bloqueo, EvaluacionPreparacion, PreparacionDto, UsuarioPublico, VistaImprimible } from '../../../servicios/api.ts';
+  import type { Ajustes, Bloqueo, EntregaDto, EvaluacionPreparacion, PreparacionDto, UsuarioPublico, VistaImprimible } from '../../../servicios/api.ts';
   import { fecha, fechaHora, numero } from '../../lib/formato.ts';
   import '../../estilos/u2.css';
   import Entrega from './Entrega.svelte';
@@ -85,23 +85,28 @@
 
   // Vistas imprimibles (etiqueta y hoja A4): se piden cuando hacen falta
   let verBorrador = $state(false);
-  let pestana = $state<'etiqueta' | 'hoja'>('etiqueta');
-  let vistas = $state<{ etiqueta?: VistaImprimible; hoja?: VistaImprimible }>({});
+  let pestana = $state<'etiqueta' | 'hoja' | 'justificante'>('etiqueta');
+  let vistas = $state<{ etiqueta?: VistaImprimible; hoja?: VistaImprimible; justificante?: VistaImprimible }>({});
   let errorVista = $state(''); let cargandoVista = $state(false);
-  async function cargarVista(cual: 'etiqueta' | 'hoja') {
+  async function cargarVista(cual: 'etiqueta' | 'hoja' | 'justificante') {
     cargandoVista = true; errorVista = '';
-    const r = cual === 'etiqueta' ? await spd.vistaEtiqueta(preparacion.id) : await spd.vistaHojaPaciente(preparacion.id);
+    const r = cual === 'etiqueta' ? await spd.vistaEtiqueta(preparacion.id) : cual === 'hoja' ? await spd.vistaHojaPaciente(preparacion.id) : await spd.vistaJustificanteEntrega(preparacion.id);
     cargandoVista = false;
     if (r.ok) vistas = { ...vistas, [cual]: r.datos }; else errorVista = r.error;
   }
   $effect(() => { preparacion.estado; vistas = {}; });          // al validar o entregar se vuelven a pedir
   $effect(() => { if ((validada || verBorrador) && pestana === 'hoja' && !vistas.hoja && !cargandoVista) void cargarVista('hoja'); });
+  $effect(() => { if (entregada && pestana === 'justificante' && !vistas.justificante && !cargandoVista) void cargarVista('justificante'); });
+  // Quién lo recogió (documento enmascarado): se enseña al lado de «Entregado».
+  let entrega = $state<EntregaDto | null>(null);
+  $effect(() => { if (entregada) spd.obtenerEntrega(preparacion.id).then(r => { entrega = r.ok ? r.datos : null; }); else entrega = null; });
   const motivoEtiqueta = 'La etiqueta definitiva sólo se imprime cuando el blíster está validado.';
 </script>
 
 <div class="apilado">
   {#if entregada}
     <Nota gravedad="ok" id="entregada"><strong>Entregado.</strong> {corto(preparacion.idPublico)} · {fechaHora(preparacion.validadoEn)} validado por {preparacion.validadoPor ?? '—'}.
+      {#if entrega}<span data-prueba="recogido-por">Lo recogió {entrega.entregadoA}{entrega.documentoEnmascarado ? ` (${entrega.documentoEnmascarado})` : ''} el {fechaHora(entrega.entregadoEn)}{entrega.conFirma ? ', con firma' : ''}{entrega.noAutorizado ? '; no figuraba como autorizado (confirmado al entregar)' : ''}.</span>{/if}
       {#snippet accion()}<button class="btn" type="button" onclick={onNueva}>Preparar otro</button>{/snippet}</Nota>
   {:else if validada}
     <Nota gravedad="ok" id="validada"><strong>Blíster validado</strong> por {preparacion.validadoPor ?? '—'} el {fechaHora(preparacion.validadoEn)}. Ya puedes imprimir la etiqueta y la hoja del paciente.</Nota>
@@ -213,12 +218,18 @@
       <div class="fila" role="tablist" style="margin-bottom:.8rem">
         <button class="btn" class:principal={pestana === 'etiqueta'} role="tab" aria-selected={pestana === 'etiqueta'} type="button" onclick={() => (pestana = 'etiqueta')} data-prueba="pestana-etiqueta">Etiqueta</button>
         <button class="btn" class:principal={pestana === 'hoja'} role="tab" aria-selected={pestana === 'hoja'} type="button" onclick={() => (pestana = 'hoja')} data-prueba="pestana-hoja">Hoja del paciente</button>
+        {#if entregada}<button class="btn" class:principal={pestana === 'justificante'} role="tab" aria-selected={pestana === 'justificante'} type="button" onclick={() => (pestana = 'justificante')} data-prueba="pestana-justificante">Justificante de entrega</button>{/if}
       </div>
       {#if errorVista}<Nota gravedad="bloqueo">{errorVista}</Nota>{/if}
       {#if pestana === 'etiqueta'}
         {#key preparacion.estado}
           <ImpresionEtiqueta preparacionId={preparacion.id} nombreArchivo={nombrePdfSugerido('etiqueta', preparacion.pacienteNombre)} {ajustes} motivoNoImprimir={validada ? '' : motivoEtiqueta} />
         {/key}
+      {:else if pestana === 'justificante'}
+        {#if cargandoVista && !vistas.justificante}<div class="cargando-linea">Preparando la vista previa…</div>{/if}
+        {#if vistas.justificante}
+          <VistaPrevia titulo="Justificante de entrega" vista={vistas.justificante} nombreArchivo={nombrePdfSugerido('justificante-entrega', preparacion.pacienteNombre)} impresora={ajustes?.impresoraDocumentos} />
+        {/if}
       {:else}
         {#if cargandoVista && !vistas.hoja}<div class="cargando-linea">Preparando la vista previa…</div>{/if}
         {#if vistas.hoja}
@@ -232,7 +243,7 @@
   {/if}
 </div>
 
-<Entrega bind:abierto={entregando} {preparacion} pacienteNombre={preparacion.pacienteNombre} onEntregada={onCambio} />
+<Entrega bind:abierto={entregando} {preparacion} pacienteNombre={preparacion.pacienteNombre} {ajustes} onEntregada={onCambio} />
 
 <div class="barra-acciones">
   <button class="btn" type="button" onclick={onAtras} disabled={validada}>← Volver a llenar</button>
