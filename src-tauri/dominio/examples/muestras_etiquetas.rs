@@ -158,7 +158,16 @@ fn main() {
         ("contenido-a4", PLANTILLA_CONTENIDO_A4),
     ] {
         let p = plantilla_tarjeta(id, z.ancho_mm, z.alto_mm).expect("plantilla");
-        let r = renderizar_etiqueta(&p, &datos);
+        // Como el servicio: la cabecera no lleva la tabla de contenido, así que no recibe las unidades esperadas
+        // (se comprueban en la del contenido).
+        let mut d = datos.clone();
+        if id == PLANTILLA_CABECERA {
+            if let Some(o) = d.as_object_mut() {
+                o.remove("unidadesEsperadas");
+            }
+        }
+        let r = renderizar_etiqueta(&p, &d);
+        assert!(r.imprimible, "{nombre}: {:?}", r.problemas);
         eprintln!(
             "{nombre}: imprimible={} problemas={:?} avisos={:?}",
             r.imprimible, r.problemas, r.avisos
