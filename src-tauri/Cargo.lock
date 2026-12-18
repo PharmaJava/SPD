@@ -3847,7 +3847,7 @@ dependencies = [
 
 [[package]]
 name = "spd"
-version = "2.3.0"
+version = "2.4.0"
 dependencies = [
  "arboard",
  "chrono",
@@ -3881,7 +3881,7 @@ dependencies = [
 
 [[package]]
 name = "spd-dominio"
-version = "2.3.0"
+version = "2.4.0"
 dependencies = [
  "chrono",
  "regex",
@@ -3893,7 +3893,7 @@ dependencies = [
 
 [[package]]
 name = "spd-servicios"
-version = "2.3.0"
+version = "2.4.0"
 dependencies = [
  "aes-gcm",
  "argon2",

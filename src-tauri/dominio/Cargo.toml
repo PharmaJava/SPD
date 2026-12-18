@@ -1,6 +1,6 @@
 [package]
 name = "spd-dominio"
-version = "2.3.0"
+version = "2.4.0"
 edition = "2021"
 publish = false
 description = "Lógica de dominio de SPD: pura (sin disco, red ni interfaz). Única copia de las reglas."

@@ -1,6 +1,6 @@
 # SPD · Manual de usuario
 
-Guía rápida para el personal de la farmacia. Versión 2.3 · Programa gratuito para Windows.
+Guía rápida para el personal de la farmacia. Versión 2.4 · Programa gratuito para Windows.
 
 > **Importante.** SPD organiza, registra e imprime. **No decide dosis ni tratamientos** y no sustituye al farmacéutico ni a la ficha técnica. La farmacia es responsable de comprobar cada preparación y de los datos de sus pacientes.
 

@@ -22,7 +22,7 @@ gestiona su servicio de SPD de principio a fin:
 
 > **Programa gratuito (freeware)**: ver [LICENSE.txt](LICENSE.txt). Ámbito: España (nacional).
 
-> Estado: **versión 2.3** (Tauri + Rust; no importa los datos de la 1.x). Programa completo para Windows (instalador y manual en PDF en
+> Estado: **versión 2.4** (Tauri + Rust; no importa los datos de la 1.x). Programa completo para Windows (instalador y manual en PDF en
 > [la última versión](https://github.com/PharmaJava/SPD/releases/latest);
 > descarga directa del instalador: <https://github.com/PharmaJava/SPD/releases/latest/download/SPD-Instalador-Windows.exe>). Pendiente antes de uso real:
 > revisión jurídica de los consentimientos (son borradores), prueba de la lectura de
