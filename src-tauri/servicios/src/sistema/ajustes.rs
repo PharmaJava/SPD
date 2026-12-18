@@ -602,6 +602,51 @@ impl Sistema<'_> {
         Ok(r)
     }
 
+    /// Logo de la farmacia como data URL (`None` si no hay). Sale en la cabecera de la tarjeta; nunca la marca del
+    /// programa.
+    pub fn obtener_logo_farmacia(&self) -> ResultadoSpd<Option<String>> {
+        crate::preparacion::tarjeta::logo_data_url(self.bd()?)
+    }
+
+    /// Sube (data URL PNG o JPEG, tamaño limitado) o quita (`None`) el logo de la farmacia. Sólo el titular; queda
+    /// en la auditoría con el tipo, el tamaño y la huella de la imagen de antes y de después.
+    pub fn guardar_logo_farmacia(
+        &mut self,
+        data_url: Option<&str>,
+    ) -> ResultadoSpd<Option<String>> {
+        self.bd()?;
+        self.exigir_sesion(&[RolUsuario::Titular])?;
+        let nuevo = match data_url.map(str::trim).filter(|s| !s.is_empty()) {
+            None => None,
+            Some(d) => Some(bytes_de_logo(d)?),
+        };
+        let this = &*self;
+        let bd = this.bd()?;
+        bd.transaccion(|bd| {
+            let antes: Option<Option<Vec<u8>>> = bd
+                .query_row("SELECT logo FROM farmacia WHERE id = 1", [], |r| r.get(0))
+                .optional()?;
+            let Some(antes) = antes else {
+                return Err(err(
+                    "Antes del logo hay que guardar los datos de la farmacia.",
+                    "SIN_FARMACIA",
+                ));
+            };
+            bd.run(
+                "UPDATE farmacia SET logo = ? WHERE id = 1",
+                params![nuevo.as_ref()],
+            )?;
+            let a = DatosAuditoria::new("modificar", "farmacia")
+                .con_id(1)
+                .con_motivo("logo de la farmacia")
+                .con_antes(resumen_logo(antes.as_deref()))
+                .con_despues(resumen_logo(nuevo.as_deref()));
+            this.auditar(a, this.sesion.as_ref().map(|s| s.id))
+        })?;
+        self.persistir();
+        self.obtener_logo_farmacia()
+    }
+
     pub fn guardar_ajustes(&mut self, a: &AjustesParciales) -> ResultadoSpd<Ajustes> {
         let bd = self.bd()?;
         let quien = self.exigir_sesion(&[RolUsuario::Titular, RolUsuario::Farmaceutico])?;
@@ -868,5 +913,58 @@ impl Sistema<'_> {
         })?;
         self.persistir();
         Ok(r)
+    }
+}
+
+/// Bytes de un logo que llega como data URL. Manda la firma del fichero, no lo que diga el data URL.
+fn bytes_de_logo(data_url: &str) -> ResultadoSpd<Vec<u8>> {
+    use base64::Engine;
+    let malo = || {
+        err(
+            "El logo tiene que ser una imagen PNG o JPEG.",
+            "LOGO_INVALIDO",
+        )
+    };
+    let (cabecera, datos) = data_url.split_once(',').ok_or_else(malo)?;
+    let declarado = cabecera
+        .strip_prefix("data:")
+        .and_then(|c| c.strip_suffix(";base64"))
+        .ok_or_else(malo)?;
+    // Un logo de más del tope ni se decodifica.
+    if datos.len() > spd_dominio::etiqueta_blister::LOGO_MAX_BYTES * 4 / 3 + 8 {
+        return Err(err(
+            format!(
+                "El logo es demasiado grande: como mucho {} KB (redúcelo antes de subirlo).",
+                spd_dominio::etiqueta_blister::LOGO_MAX_BYTES / 1024
+            ),
+            "LOGO_INVALIDO",
+        ));
+    }
+    let b = base64::engine::general_purpose::STANDARD
+        .decode(datos.trim())
+        .map_err(|_| malo())?;
+    let real =
+        spd_dominio::etiqueta_blister::tipo_imagen_logo(&b).map_err(|m| err(m, "LOGO_INVALIDO"))?;
+    let declarado = if declarado == "image/jpg" {
+        "image/jpeg"
+    } else {
+        declarado
+    };
+    if declarado != real {
+        return Err(malo());
+    }
+    Ok(b)
+}
+
+/// Lo que se audita de un logo: tipo, tamaño y huella (no la imagen).
+fn resumen_logo(b: Option<&[u8]>) -> Value {
+    use sha2::{Digest, Sha256};
+    match b {
+        None => Value::Null,
+        Some(b) => json!({
+            "tipo": spd_dominio::etiqueta_blister::tipo_imagen_logo(b).unwrap_or("desconocido"),
+            "bytes": b.len(),
+            "sha256": hex::encode(Sha256::digest(b)),
+        }),
     }
 }

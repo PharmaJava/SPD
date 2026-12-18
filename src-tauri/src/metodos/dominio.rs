@@ -13,6 +13,7 @@ use spd_dominio::descripcion_fisica::{resumen_descripcion, PropuestaDescripcion}
 use spd_dominio::disposicion_blister::{orden_llenado, CeldaBlister, MapaBlister, PosicionInicial};
 use spd_dominio::documentos_gestion::GESTIONABLES_SIN_FIRMA;
 use spd_dominio::entrada_envase::{DIAS_AVISO_CADUCIDAD_POR_DEFECTO, MAX_UNIDADES_ENVASE};
+use spd_dominio::etiqueta_blister::{plantillas_elegibles, PlantillaElegible, LOGO_MAX_BYTES};
 use spd_dominio::etiquetas_hoja::{
     componer_impresion, hoja_de_prueba, libres_desde, nombre_modo, normalizar_config_impresion,
     plantillas_hoja, tam_etiqueta_por_defecto, tamano_de_etiqueta, validar_ajustable,
@@ -26,6 +27,10 @@ use spd_dominio::origen_paciente::{
     MAX_SUGERENCIAS, TIPOS_CENTRO,
 };
 use spd_dominio::preparacion::{bloqueos_para_mostrar, Bloqueo, UnidadesParaMostrar};
+use spd_dominio::tipo_blister::{
+    componer_en_tarjeta, hoja_calibracion, normalizar_tipo_blister, tipo_blister_de_partida,
+    validar_tipo_blister, Calibracion, TipoBlister, CALIBRACION_MAX_MM,
+};
 use spd_dominio::tipos::Pauta;
 use spd_servicios::error::{ErrorSpd, ResultadoSpd};
 use std::collections::BTreeMap;
@@ -57,6 +62,9 @@ pub const METODOS: &[&str] = &[
     "validarRollo",
     "validarAjustable",
     "libresDesde",
+    "validarTipoBlister",
+    "componerEnTarjeta",
+    "hojaCalibracion",
 ];
 
 /// Constantes de regla que la interfaz enseña (topes en la ayuda de un campo, listas de opciones…).
@@ -81,6 +89,12 @@ pub struct ConstantesDominio {
     pub plantillas_hoja: Vec<PlantillaHoja>,
     pub escala_min_pct: f64,
     pub escala_max_pct: f64,
+    /// Plantillas de etiqueta que se pueden elegir (la de siempre y las de la tarjeta semanal).
+    pub plantillas_etiqueta: Vec<PlantillaElegible>,
+    /// Tipo de tarjeta de partida para el editor de Ajustes.
+    pub tipo_blister_de_partida: TipoBlister,
+    pub calibracion_max_mm: f64,
+    pub logo_max_bytes: usize,
 }
 
 pub fn constantes() -> ConstantesDominio {
@@ -108,7 +122,21 @@ pub fn constantes() -> ConstantesDominio {
         plantillas_hoja: plantillas_hoja(),
         escala_min_pct: ESCALA_MIN_PCT,
         escala_max_pct: ESCALA_MAX_PCT,
+        plantillas_etiqueta: plantillas_elegibles(),
+        tipo_blister_de_partida: tipo_blister_de_partida(),
+        calibracion_max_mm: CALIBRACION_MAX_MM,
+        logo_max_bytes: LOGO_MAX_BYTES,
     }
+}
+
+/// El tipo de tarjeta que llega de la interfaz, ya validado: si no vale, el error de la regla con sus motivos.
+fn tipo_valido(v: &Value) -> ResultadoSpd<TipoBlister> {
+    let motivos = validar_tipo_blister(v);
+    if !motivos.is_empty() {
+        return Err(ErrorSpd::new(motivos.join(" "), COD_DOMINIO));
+    }
+    normalizar_tipo_blister(v)
+        .ok_or_else(|| ErrorSpd::new("El tipo de blíster no es válido.", COD_DOMINIO))
 }
 
 /// El literal JSON de un modo (`'rollo'`…): el que escribe serde, sin una segunda lista.
@@ -303,6 +331,21 @@ pub fn despachar(_estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Va
             let primera: PosicionLibre = arg(args, 1)?;
             Ok(libres_desde(&r, &primera))
         }),
+        // validarTipoBlister(tipo: unknown) → string[] (motivos; vacío = vale)
+        "validarTipoBlister" => responder(|| Ok(validar_tipo_blister(&valor(args, 0)))),
+        // componerEnTarjeta(html: string, tipo: TipoBlister, calibracion?: Calibracion) → HtmlComponer
+        "componerEnTarjeta" => responder(|| {
+            let html: String = arg(args, 0)?;
+            let tipo = tipo_valido(&valor(args, 1))?;
+            let cal: Option<Calibracion> = arg_opcional(args, 2)?;
+            Ok(componer_en_tarjeta(&html, &tipo, &cal.unwrap_or_default()))
+        }),
+        // hojaCalibracion(tipo: TipoBlister, calibracion?: Calibracion) → HtmlComponer
+        "hojaCalibracion" => responder(|| {
+            let tipo = tipo_valido(&valor(args, 0))?;
+            let cal: Option<Calibracion> = arg_opcional(args, 1)?;
+            Ok(hoja_calibracion(&tipo, &cal.unwrap_or_default()))
+        }),
         _ => return None,
     })
 }
@@ -374,6 +417,47 @@ mod pruebas {
             Box::new(chrono::Utc::now),
         );
         assert!(despachar(&e, "noEsDeDominio", &[]).is_none());
+    }
+
+    #[test]
+    fn tarjeta_semanal() {
+        let t = tipo_blister_de_partida();
+        let tj = serde_json::to_value(&t).unwrap();
+        igual_que(
+            &llamar("validarTipoBlister", json!([tj])),
+            validar_tipo_blister(&tj),
+        );
+        let mut malo = tj.clone();
+        malo["filas"] = json!(5);
+        let r = llamar("validarTipoBlister", json!([malo]));
+        assert!(!r["datos"].as_array().unwrap().is_empty());
+        let cal = Calibracion {
+            dx_mm: 1.0,
+            dy_mm: -0.5,
+        };
+        let html = "<!doctype html><html><head><style>@page{size:190mm 88mm}</style></head><body><p>x</p></body></html>";
+        igual_que(
+            &llamar("componerEnTarjeta", json!([html, tj, cal])),
+            componer_en_tarjeta(html, &t, &cal),
+        );
+        igual_que(
+            &llamar("hojaCalibracion", json!([tj])),
+            hoja_calibracion(&t, &Calibracion::default()),
+        );
+        // Con un tipo que no vale no se compone nada: error de la regla, nunca un tipo por defecto.
+        let r = llamar("hojaCalibracion", json!([malo]));
+        assert_eq!(
+            (r["ok"].clone(), r["codigo"].clone()),
+            (json!(false), json!(COD_DOMINIO))
+        );
+        let r = llamar("componerEnTarjeta", json!([html, malo]));
+        assert_eq!(r["ok"], false);
+        let d = &llamar("constantesDominio", json!([]))["datos"];
+        assert_eq!(d["tipoBlisterDePartida"], tj);
+        assert_eq!(
+            d["plantillasEtiqueta"],
+            serde_json::to_value(plantillas_elegibles()).unwrap()
+        );
     }
 
     #[test]

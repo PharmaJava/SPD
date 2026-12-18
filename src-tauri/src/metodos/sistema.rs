@@ -29,6 +29,8 @@ pub const METODOS: &[&str] = &[
     "crearUsuario",
     "obtenerFarmacia",
     "guardarFarmacia",
+    "obtenerLogoFarmacia",
+    "guardarLogoFarmacia",
     "obtenerAjustes",
     "guardarAjustes",
     "listarMomentos",
@@ -203,6 +205,13 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
         "guardarFarmacia" => responder(|| {
             let d: DatosFarmacia = arg(args, 0)?;
             con_sistema(estado, |s| s.guardar_farmacia(&d))
+        }),
+        // obtenerLogoFarmacia() → string | null (data URL)
+        "obtenerLogoFarmacia" => responder(|| con_sistema(estado, |s| s.obtener_logo_farmacia())),
+        // guardarLogoFarmacia(dataUrl: string | null) → string | null
+        "guardarLogoFarmacia" => responder(|| {
+            let d: Option<String> = arg_opcional(args, 0)?;
+            con_sistema(estado, |s| s.guardar_logo_farmacia(d.as_deref()))
         }),
         // obtenerAjustes() → Ajustes
         "obtenerAjustes" => responder(|| con_sistema(estado, |s| s.leer_ajustes())),

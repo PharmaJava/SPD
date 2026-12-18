@@ -625,3 +625,58 @@ fn tarjeta_con_otras_columnas_que_las_tomas_activas_se_rechaza() {
     assert_eq!(c.calibracion_tarjeta["Impresora A"]["dxMm"], 1.5);
     assert_eq!(c.plantilla_etiqueta, "tarjeta_cabecera");
 }
+
+#[test]
+fn logo_de_la_farmacia_solo_titular_png_o_jpeg_limitado_y_auditado() {
+    use base64::Engine;
+    let b64 = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
+    let mut png = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+    png.extend_from_slice(&[7; 32]);
+    let url = format!("data:image/png;base64,{}", b64(&png));
+    let mut e = con_primer_uso();
+    assert_eq!(e.s().obtener_logo_farmacia().unwrap(), None);
+    assert_eq!(
+        e.s().guardar_logo_farmacia(Some(&url)).unwrap(),
+        Some(url.clone())
+    );
+    assert_eq!(e.s().obtener_logo_farmacia().unwrap(), Some(url.clone()));
+    let a = ultima_de(&mut e, "farmacia");
+    assert!(a.resumen.contains("sha256"), "{}", a.resumen);
+    // Lo que no es PNG/JPEG de verdad, aunque lo diga el data URL, no entra; tampoco uno demasiado grande.
+    let gif = format!("data:image/png;base64,{}", b64(b"GIF89a......"));
+    mal(e.s().guardar_logo_farmacia(Some(&gif)), "LOGO_INVALIDO");
+    let jpeg_como_png = format!("data:image/png;base64,{}", b64(&[0xFF, 0xD8, 0xFF, 0xE0]));
+    mal(
+        e.s().guardar_logo_farmacia(Some(&jpeg_como_png)),
+        "LOGO_INVALIDO",
+    );
+    mal(
+        e.s().guardar_logo_farmacia(Some("no es un data url")),
+        "LOGO_INVALIDO",
+    );
+    let mut grande = png.clone();
+    grande.resize(spd_dominio::etiqueta_blister::LOGO_MAX_BYTES + 1, 0);
+    let x = mal(
+        e.s()
+            .guardar_logo_farmacia(Some(&format!("data:image/png;base64,{}", b64(&grande)))),
+        "LOGO_INVALIDO",
+    );
+    assert!(x.mensaje.contains("KB"));
+    assert_eq!(
+        e.s().obtener_logo_farmacia().unwrap(),
+        Some(url),
+        "sigue el de antes"
+    );
+    // Otro rol no puede.
+    entrar_como(&mut e, RolUsuario::Farmaceutico);
+    assert!(e.s().guardar_logo_farmacia(None).is_err());
+}
+
+#[test]
+fn quitar_el_logo_lo_deja_vacio() {
+    let mut e = con_primer_uso();
+    let url = "data:image/jpeg;base64,/9j/4AAQ";
+    assert!(e.s().guardar_logo_farmacia(Some(url)).unwrap().is_some());
+    assert_eq!(e.s().guardar_logo_farmacia(None).unwrap(), None);
+    assert_eq!(e.s().obtener_logo_farmacia().unwrap(), None);
+}

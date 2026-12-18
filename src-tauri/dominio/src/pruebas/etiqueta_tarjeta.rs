@@ -674,7 +674,10 @@ fn logo_solo_png_o_jpeg_por_su_firma_y_con_tamano_limitado() {
     let mut png = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
     png.extend_from_slice(&[0; 8]);
     assert_eq!(tipo_imagen_logo(&png), Ok("image/png"));
-    assert_eq!(tipo_imagen_logo(&[0xFF, 0xD8, 0xFF, 0xE0, 0]), Ok("image/jpeg"));
+    assert_eq!(
+        tipo_imagen_logo(&[0xFF, 0xD8, 0xFF, 0xE0, 0]),
+        Ok("image/jpeg")
+    );
     // La extensión no cuenta: un GIF o un texto no pasan.
     assert!(tipo_imagen_logo(b"GIF89a....").is_err());
     assert!(tipo_imagen_logo(b"<svg></svg>").is_err());

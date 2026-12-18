@@ -18,7 +18,7 @@ export const GRUPO_DE_METODO: Record<NombreMetodo, GrupoMetodo> = {
   // ApiSistema
   estado: 'sistema', primerUso: 'sistema', desbloquear: 'sistema', desbloquearConSistema: 'sistema', quitarContrasenaArranque: 'sistema', ponerContrasenaArranque: 'sistema', recuperar: 'sistema', bloquear: 'sistema',
   cambiarContrasena: 'sistema', listarUsuarios: 'sistema', iniciarSesion: 'sistema', cerrarSesion: 'sistema',
-  crearUsuario: 'sistema', obtenerFarmacia: 'sistema', guardarFarmacia: 'sistema', obtenerAjustes: 'sistema',
+  crearUsuario: 'sistema', obtenerFarmacia: 'sistema', guardarFarmacia: 'sistema', obtenerLogoFarmacia: 'sistema', guardarLogoFarmacia: 'sistema', obtenerAjustes: 'sistema',
   guardarAjustes: 'sistema', listarMomentos: 'sistema', guardarMomentos: 'sistema', listarAuditoria: 'sistema',
   verificarAuditoria: 'sistema', estadoCopias: 'sistema', crearCopia: 'sistema', desbloquearConCopia: 'sistema',
   listarCopias: 'sistema', restaurarCopia: 'sistema',
@@ -32,7 +32,7 @@ export const GRUPO_DE_METODO: Record<NombreMetodo, GrupoMetodo> = {
   registrarEnvase: 'clinica', cerrarEnvase: 'clinica', importarAlertaCalidad: 'clinica',
   guardarAtcMedicamento: 'clinica', nombreGrupoAtc: 'clinica', necesidadesPedido: 'clinica', evaluarPreparacion: 'clinica',
   crearPreparacion: 'clinica', marcarPreparada: 'clinica', validarPreparacion: 'clinica', registrarEntrega: 'clinica',
-  anularPreparacion: 'clinica', listarPreparaciones: 'clinica', obtenerPreparacion: 'clinica', vistaEtiqueta: 'clinica',
+  anularPreparacion: 'clinica', listarPreparaciones: 'clinica', obtenerPreparacion: 'clinica', vistaEtiqueta: 'clinica', vistaEtiquetaTarjeta: 'clinica',
   vistaHojaPaciente: 'clinica', listarPlantillasDocumento: 'clinica', vistaDocumento: 'clinica',
   registrarDocumentoFirmado: 'clinica', revocarDocumento: 'clinica', estadoConsentimientos: 'clinica', gestionarDocumentosSinFirma: 'clinica',
   obtenerEntrega: 'clinica', vistaJustificanteEntrega: 'clinica', loteResidencia: 'clinica', entregarLoteResidencia: 'clinica',
@@ -46,6 +46,7 @@ export const GRUPO_DE_METODO: Record<NombreMetodo, GrupoMetodo> = {
   normalizarConfigImpresion: 'dominio', tamanoDeEtiqueta: 'dominio', componerImpresion: 'dominio', hojaDePrueba: 'dominio',
   bloqueosParaMostrar: 'dominio', ordenLlenado: 'dominio', sugerirCentros: 'dominio', buscarCentroIgual: 'dominio', resumenDescripcion: 'dominio',
   validarRejilla: 'dominio', validarPosicionLibre: 'dominio', validarRollo: 'dominio', validarAjustable: 'dominio', libresDesde: 'dominio',
+  validarTipoBlister: 'dominio', componerEnTarjeta: 'dominio', hojaCalibracion: 'dominio',
 };
 
 /** Nombres de todos los métodos del contrato. */

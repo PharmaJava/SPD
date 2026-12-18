@@ -1,7 +1,7 @@
 //! Grupo «Preparación y documentos» del contrato: `ApiClinica` de `evaluarPreparacion` en adelante: preparaciones,
 //! vistas imprimibles, documentos y consentimientos.
 //!
-//! Los 22 métodos están portados: aquí sólo se leen los argumentos y se llama a `spd_servicios::preparacion`.
+//! Los 23 métodos están portados: aquí sólo se leen los argumentos y se llama a `spd_servicios::preparacion`.
 
 use serde_json::Value;
 use spd_servicios::contrato::{
@@ -12,7 +12,7 @@ use spd_servicios::contrato::{
     FirmanteEntrada, OpcionesRegistroDocumento, PeticionEntregaLote, PeticionGestionSinFirma,
     PeticionLote, TamanoMm,
 };
-use spd_servicios::preparacion::{ciclo, documentos, entrega, residencia, vistas};
+use spd_servicios::preparacion::{ciclo, documentos, entrega, residencia, tarjeta, vistas};
 
 use super::{arg, arg_opcional, con_contexto, responder};
 use crate::estado::EstadoApp;
@@ -28,6 +28,7 @@ pub const METODOS: &[&str] = &[
     "listarPreparaciones",
     "obtenerPreparacion",
     "vistaEtiqueta",
+    "vistaEtiquetaTarjeta",
     "vistaHojaPaciente",
     "listarPlantillasDocumento",
     "vistaDocumento",
@@ -103,6 +104,15 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
             let tamano: Option<TamanoMm> = arg_opcional(args, 1)?;
             con_contexto(estado, |ctx| {
                 vistas::vista_etiqueta(ctx, id, tamano.as_ref())
+            })
+        }),
+        // vistaEtiquetaTarjeta(preparacionId: number, plantilla: string, indice?: number) → VistaTarjeta
+        "vistaEtiquetaTarjeta" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            let plantilla: String = arg(args, 1)?;
+            let indice: Option<f64> = arg_opcional(args, 2)?;
+            con_contexto(estado, |ctx| {
+                tarjeta::vista_etiqueta_tarjeta(ctx, id, &plantilla, indice.unwrap_or(0.0))
             })
         }),
         // vistaHojaPaciente(preparacionId: number) → VistaImprimible
