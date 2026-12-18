@@ -1,17 +1,17 @@
 //! Grupo «Clínica base» del contrato: `ApiClinica` hasta `importarAlertaCalidad`: panel, pacientes, centros, contactos,
 //! salud, medicamentos, tratamientos, pautas y envases.
 //!
-//! Los 27 métodos están portados: cada uno lee sus argumentos y llama al servicio de `spd_servicios::clinica`. Este
+//! Los 30 métodos están portados: cada uno lee sus argumentos y llama al servicio de `spd_servicios::clinica`. Este
 //! fichero es sólo de este grupo.
 
 use std::sync::Arc;
 
 use serde_json::Value;
-use spd_servicios::clinica::{envases, medicamentos, pacientes, panel, tratamientos};
+use spd_servicios::clinica::{envases, medicamentos, pacientes, panel, pedido, tratamientos};
 use spd_servicios::contrato::{
-    AlertaCalidadEntrada, CentroEntrada, CentroNombreTipo, ContactoEntrada, EntradaEnvaseParams,
-    EstadoBajaPaciente, EstadoCierreEnvase, FiltroPacientes, MedicamentoParcial, NuevoPaciente,
-    PautaDto, SaludEntrada, TratamientoEntrada,
+    AlertaCalidadEntrada, AtcEntrada, CentroEntrada, CentroNombreTipo, ContactoEntrada,
+    EntradaEnvaseParams, EstadoBajaPaciente, EstadoCierreEnvase, FiltroPacientes,
+    MedicamentoParcial, NuevoPaciente, PautaDto, SaludEntrada, TratamientoEntrada,
 };
 
 use super::{arg, arg_opcional, con_contexto, responder};
@@ -46,6 +46,9 @@ pub const METODOS: &[&str] = &[
     "registrarEnvase",
     "cerrarEnvase",
     "importarAlertaCalidad",
+    "guardarAtcMedicamento",
+    "nombreGrupoAtc",
+    "necesidadesPedido",
 ];
 
 /// Estado propio del grupo: cuándo se auditó por última vez un listado de pacientes de cada sesión (una vez por
@@ -232,6 +235,25 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
             })
         }),
         // importarAlertaCalidad(a: { referencia: string; cn?: string; lote?: string; fecha?: string; descripcion?: string; url?: string }) → TrazabilidadAlerta
+        // guardarAtcMedicamento(cn: string, atc: { codigos; origen; niveles? }, confirmar?: boolean) → MedicamentoDto
+        "guardarAtcMedicamento" => responder(|| {
+            let cn: String = arg(args, 0)?;
+            let a: AtcEntrada = arg(args, 1)?;
+            let confirmar: Option<bool> = arg_opcional(args, 2)?;
+            con_contexto(estado, |ctx| {
+                medicamentos::guardar_atc_medicamento(ctx, &cn, &a, confirmar.unwrap_or(false))
+            })
+        }),
+        // nombreGrupoAtc(prefijo: string) → NombreGrupoAtc | null
+        "nombreGrupoAtc" => responder(|| {
+            let p: String = arg(args, 0)?;
+            con_contexto(estado, |ctx| medicamentos::nombre_grupo_atc(ctx, &p))
+        }),
+        // necesidadesPedido(dias?: number) → PedidoSemanal
+        "necesidadesPedido" => responder(|| {
+            let d: Option<f64> = arg_opcional(args, 0)?;
+            con_contexto(estado, |ctx| pedido::necesidades_pedido(ctx, d))
+        }),
         "importarAlertaCalidad" => responder(|| {
             let a: AlertaCalidadEntrada = arg(args, 0)?;
             con_contexto(estado, |ctx| envases::importar_alerta_calidad(ctx, &a))

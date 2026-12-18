@@ -1405,30 +1405,53 @@ fn con_atc(atc: Value) -> Value {
 
 #[test]
 fn alergia_por_grupo_con_atc_confirmado_bloquea_igual_que_por_nombre() {
-    let grupo = json!({ "alergiasGrupo": [{ "prefijo": "A10B", "descripcion": "Grupo de prueba" }] });
+    let grupo =
+        json!({ "alergiasGrupo": [{ "prefijo": "A10B", "descripcion": "Grupo de prueba" }] });
     let r = evaluar(solo(con_atc(json!(["A10BA02"])), grupo.clone()));
     assert!(!r.validable);
     assert!(codigos(&r).contains(&"ALERGIA_SIN_CONFIRMAR"), "{}", bl(&r));
-    let aviso = r.avisos.iter().find(|a| a.codigo == CodigoAviso::PosibleAlergia).expect("aviso");
-    assert!(aviso.texto.contains("A10B") && aviso.texto.contains("A10BA02"), "{}", aviso.texto);
+    let aviso = r
+        .avisos
+        .iter()
+        .find(|a| a.codigo == CodigoAviso::PosibleAlergia)
+        .expect("aviso");
+    assert!(
+        aviso.texto.contains("A10B") && aviso.texto.contains("A10BA02"),
+        "{}",
+        aviso.texto
+    );
     // confirmada por un farmacéutico: deja validar, el aviso sigue
-    let ok = evaluar(solo(con_atc(json!(["A10BA02"])), con(&grupo, json!({ "alergiasConfirmadas": true }))));
+    let ok = evaluar(solo(
+        con_atc(json!(["A10BA02"])),
+        con(&grupo, json!({ "alergiasConfirmadas": true })),
+    ));
     assert!(ok.validable, "{}", bl(&ok));
-    assert!(ok.avisos.iter().any(|a| a.codigo == CodigoAviso::PosibleAlergia));
+    assert!(ok
+        .avisos
+        .iter()
+        .any(|a| a.codigo == CodigoAviso::PosibleAlergia));
     // otro grupo: nada
     let otro = evaluar(solo(
         con_atc(json!(["A10BA02"])),
         json!({ "alergiasGrupo": [{ "prefijo": "J01C", "descripcion": "Otro" }] }),
     ));
     assert!(otro.validable, "{}", bl(&otro));
-    assert!(!otro.avisos.iter().any(|a| a.codigo == CodigoAviso::PosibleAlergia
-        || a.codigo == CodigoAviso::AlergiaGrupoNoComprobable));
+    assert!(!otro
+        .avisos
+        .iter()
+        .any(|a| a.codigo == CodigoAviso::PosibleAlergia
+            || a.codigo == CodigoAviso::AlergiaGrupoNoComprobable));
 }
 
 #[test]
 fn alergia_por_grupo_sin_atc_confirmado_avisa_que_no_se_puede_comprobar() {
-    let grupo = json!({ "alergiasGrupo": [{ "prefijo": "A10B", "descripcion": "Grupo de prueba" }] });
-    for t in [con_atc(Value::Null), con_atc(json!([])), medicamentos_a()[0].clone()] {
+    let grupo =
+        json!({ "alergiasGrupo": [{ "prefijo": "A10B", "descripcion": "Grupo de prueba" }] });
+    for t in [
+        con_atc(Value::Null),
+        con_atc(json!([])),
+        medicamentos_a()[0].clone(),
+    ] {
         let r = evaluar(solo(t, grupo.clone()));
         let av: Vec<&String> = r
             .avisos
@@ -1438,12 +1461,21 @@ fn alergia_por_grupo_sin_atc_confirmado_avisa_que_no_se_puede_comprobar() {
             .collect();
         assert_eq!(av.len(), 1, "{:?}", r.avisos);
         assert!(av[0].contains("No se puede comprobar"));
-        assert!(!r.avisos.iter().any(|a| a.codigo == CodigoAviso::PosibleAlergia));
+        assert!(!r
+            .avisos
+            .iter()
+            .any(|a| a.codigo == CodigoAviso::PosibleAlergia));
     }
     // sin alergias por grupo no se dice nada
     let r = evaluar(solo(con_atc(Value::Null), json!({})));
-    assert!(!r.avisos.iter().any(|a| a.codigo == CodigoAviso::AlergiaGrupoNoComprobable));
-    assert_eq!(CodigoAviso::AlergiaGrupoNoComprobable.as_str(), "ALERGIA_GRUPO_NO_COMPROBABLE");
+    assert!(!r
+        .avisos
+        .iter()
+        .any(|a| a.codigo == CodigoAviso::AlergiaGrupoNoComprobable));
+    assert_eq!(
+        CodigoAviso::AlergiaGrupoNoComprobable.as_str(),
+        "ALERGIA_GRUPO_NO_COMPROBABLE"
+    );
 }
 
 #[test]
@@ -1452,6 +1484,10 @@ fn alergia_por_nombre_y_por_grupo_se_suman_en_el_bloqueo() {
         con_atc(json!(["A10BA02"])),
         json!({ "alergias": ["metformina"], "alergiasGrupo": [{ "prefijo": "A10", "descripcion": "Grupo de prueba" }] }),
     ));
-    let b = r.bloqueos.iter().find(|b| b.codigo == CodigoBloqueo::AlergiaSinConfirmar).expect("bloqueo");
+    let b = r
+        .bloqueos
+        .iter()
+        .find(|b| b.codigo == CodigoBloqueo::AlergiaSinConfirmar)
+        .expect("bloqueo");
     assert!(b.texto.contains("2 posibles alergias"), "{}", b.texto);
 }

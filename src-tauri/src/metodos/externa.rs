@@ -25,6 +25,7 @@ pub const METODOS: &[&str] = &[
     "elegirCarpeta",
     "codigoSvg",
     "copiarAlPortapapeles",
+    "guardarCsv",
     "estadoActualizaciones",
     "guardarPreferenciasActualizaciones",
     "buscarActualizaciones",

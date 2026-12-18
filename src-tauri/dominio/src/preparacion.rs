@@ -951,10 +951,16 @@ fn evaluar(entrada: &EntradaPreparacion, res: &mut ResultadoPreparacion) -> Resu
             .collect();
         let cruce = cruzar_alergias_grupo(grupos, &para_grupo);
         for p in &cruce.prefijos_no_validos {
-            ev.avisar(CodigoAviso::AlergiaGrupoNoComprobable, texto_prefijo_no_valido(p));
+            ev.avisar(
+                CodigoAviso::AlergiaGrupoNoComprobable,
+                texto_prefijo_no_valido(p),
+            );
         }
         for s in &cruce.sin_comprobar {
-            ev.avisar(CodigoAviso::AlergiaGrupoNoComprobable, texto_no_comprobable(s));
+            ev.avisar(
+                CodigoAviso::AlergiaGrupoNoComprobable,
+                texto_no_comprobable(s),
+            );
         }
         for c in cruce.coincidencias {
             ev.avisar(CodigoAviso::PosibleAlergia, texto_posible_alergia_grupo(&c));

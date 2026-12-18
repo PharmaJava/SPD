@@ -79,6 +79,8 @@ export interface Ajustes {
   conservacionAniosTrasBaja: number;
   /** Minutos de inactividad antes de bloquear la pantalla. */
   bloqueoMinutos: number;
+  /** Días que tiene que cubrir la lista «qué cajas pedir» (por defecto 14). Lo decide el farmacéutico. */
+  diasPedido: number;
   /** Disposición del blíster por defecto. */
   inicioDia: 'convencional' | 'cronologico';
   rotar180: boolean;
@@ -220,7 +222,13 @@ export interface PacienteResumen {
 }
 
 export interface ContactoDto { id: number; pacienteId: number; tipo: string; nombre: string; dniNie?: string | null; parentesco?: string | null; telefono?: string | null; email?: string | null; numColegiado?: string | null; centroSalud?: string | null; autorizadoRecoger: boolean; notas?: string | null }
-export interface SaludDatoDto { id: number; pacienteId: number; tipo: string; descripcion: string; valor?: string | null; fecha?: string | null; fuente?: string | null; vigente: boolean }
+export interface SaludDatoDto {
+  id: number; pacienteId: number; tipo: string; descripcion: string; valor?: string | null; fecha?: string | null; fuente?: string | null; vigente: boolean;
+  /** Alergia registrada además contra un grupo ATC (prefijo que elige el farmacéutico, p. ej. «J01C»). */
+  atcPrefijo?: string | null;
+  /** Nombre del grupo y su fuente: lo escribe el farmacéutico o lo da CIMA. */
+  atcGrupoNombre?: string | null; atcGrupoFuente?: 'farmaceutico' | 'cima' | null;
+}
 export interface CentroDto { id: number; nombre: string; direccion?: string | null; telefono?: string | null; contacto?: string | null; tipo: TipoCentro; activo: boolean }
 
 export interface MedicamentoDto {
@@ -230,7 +238,44 @@ export interface MedicamentoDto {
   descripcionEstado: 'sin_datos' | 'propuesta' | 'confirmada';
   spdAptitud?: 'apto' | 'precaucion' | 'no_apto' | null; spdMotivo?: string | null;
   urlFichaTecnica?: string | null; urlProspecto?: string | null; creadoManual: boolean;
+  /** Códigos ATC más específicos («J01CA04» o «J01CA04,J01CR02»). Para las alergias sólo cuenta si `atcEstado` es 'confirmada'. */
+  atc?: string | null;
+  /** Niveles con nombre tal como los dio CIMA. */
+  atcNiveles?: NivelAtc[] | null;
+  atcOrigen?: 'cima' | 'manual' | null;
+  atcEstado: 'sin_datos' | 'propuesta' | 'confirmada';
+  atcConfirmadoEn?: string | null;
 }
+export interface NivelAtc { codigo: string; nombre?: string | null; nivel?: number | null }
+/** Nombre de un grupo ATC según CIMA (sale de la ficha de un medicamento ya consultado). */
+export interface NombreGrupoAtc { codigo: string; nombre: string; fuente: 'cima'; cn: string; medicamento: string }
+
+/** Lo que hay que pedir para cubrir los próximos días (lista para el farmacéutico: el programa no pide nada). */
+export interface PedidoSemanal {
+  hoy: string; dias: number; hasta: string;
+  medicamentos: LineaPedido[];
+  /** Tratamientos que no se calculan: «si precisa», cálculo dudoso… */
+  revisarAMano: RevisarPedido[];
+  avisos: string[];
+  /** CSV para el programa de gestión: sólo CN, nombre, unidades y cajas (ningún dato del paciente). */
+  csv: string;
+}
+export interface LineaPedido {
+  /** null = el tratamiento no tiene medicamento preferente: hay que elegir la presentación. */
+  cn: string | null; nombre: string; unidadesEnvase: number | null;
+  unidadesFaltan: number;
+  /** Suma de las cajas de cada paciente (redondeo hacia arriba); null si no se conoce el tamaño de la caja. */
+  cajasAprox: number | null;
+  pacientes: LineaPedidoPaciente[];
+}
+export interface LineaPedidoPaciente {
+  pacienteId: number; paciente: string; tratamientoId: number; tratamiento: string; aparte: boolean;
+  unidadesNecesarias: number; unidadesCubiertas: number; unidadesFaltan: number;
+  /** Unidades de cajas en custodia que caducan antes de poder usarse (no cuentan). */
+  unidadesCaducanSinUsar: number;
+  coberturaDias: number | null; cajasEnUso: number; cajasAprox: number | null;
+}
+export interface RevisarPedido { pacienteId: number; paciente: string; tratamientoId: number; tratamiento: string; motivo: string }
 export interface RespuestaCima {
   /** false si no hubo conexión o CIMA no respondió: se dice, no se inventa. */
   disponible: boolean;
@@ -394,6 +439,12 @@ export interface ApiClinica {
   registrarEnvase(e: EntradaEnvaseParams): Promise<Resultado<ResultadoEntradaEnvase>>;
   cerrarEnvase(id: number, estado: 'devuelto' | 'retirado' | 'desechado', motivo: string): Promise<Resultado<EnvaseDto>>;
   importarAlertaCalidad(a: { referencia: string; cn?: string; lote?: string; fecha?: string; descripcion?: string; url?: string }): Promise<Resultado<TrazabilidadAlerta>>;
+  /** Guarda el ATC de un medicamento con su fuente. Queda «propuesta» hasta que lo confirma un farmacéutico o el titular. */
+  guardarAtcMedicamento(cn: string, atc: { codigos: string | null; origen: 'cima' | 'manual'; niveles?: NivelAtc[] | null }, confirmar?: boolean): Promise<Resultado<MedicamentoDto>>;
+  /** Nombre de un grupo ATC según CIMA (de los medicamentos ya consultados). null si ninguno lo trae: lo escribe el farmacéutico. */
+  nombreGrupoAtc(prefijo: string): Promise<Resultado<NombreGrupoAtc | null>>;
+  /** Qué cajas pedir para cubrir los próximos `dias` (por defecto, el ajuste «días del pedido»). */
+  necesidadesPedido(dias?: number): Promise<Resultado<PedidoSemanal>>;
 
   evaluarPreparacion(p: EvaluarPreparacionParams): Promise<Resultado<EvaluacionPreparacion>>;
   /** Guarda un borrador (reserva lo evaluado). No descuenta unidades hasta validar. */
@@ -447,6 +498,8 @@ export interface ApiExterna {
   elegirCarpeta(titulo: string): Promise<Resultado<string | null>>;
   /** Copia un texto corto al portapapeles del sistema (la interfaz no tiene permiso de portapapeles propio). */
   copiarAlPortapapeles(texto: string): Promise<Resultado<null>>;
+  /** Guarda un CSV (la lista de pedido) donde elija la persona. null = cancelado. */
+  guardarCsv(texto: string, nombreSugerido: string): Promise<Resultado<{ ruta: string } | null>>;
   /** Genera un QR/DataMatrix como SVG (sin red). */
   codigoSvg(texto: string, simbologia: 'qrcode' | 'datamatrix'): Promise<Resultado<string>>;
   estadoActualizaciones(): Promise<Resultado<PreferenciasActualizaciones>>;

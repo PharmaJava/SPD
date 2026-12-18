@@ -12,9 +12,11 @@ use super::comun::*;
 use crate::bd::Bd;
 use crate::contexto::{Contexto, DatosAuditoria};
 use crate::contrato::{
-    AnalisisFichaTecnica, DescripcionEstado, MedicamentoDto, MedicamentoParcial, SpdAptitud,
+    AnalisisFichaTecnica, AtcEntrada, DescripcionEstado, MedicamentoDto, MedicamentoParcial,
+    NivelAtc, NombreGrupoAtc, SpdAptitud,
 };
 use crate::error::{ErrorSpd, ResultadoSpd};
+use spd_dominio::alergias_atc::{leer_lista_atc, normalizar_codigo_atc};
 
 // ───────────────────── Principios activos (JSON en la base, texto en el DTO) ─────────────────────
 
@@ -284,7 +286,22 @@ pub fn medicamento_dto(r: &Row<'_>) -> rusqlite::Result<MedicamentoDto> {
         url_ficha_tecnica: f.url_ficha_tecnica,
         url_prospecto: f.url_prospecto,
         creado_manual: b(f.creado_manual),
+        atc: r.get("atc")?,
+        atc_niveles: niveles_de(r.get::<_, Option<String>>("atc_niveles")?.as_deref()),
+        atc_origen: r.get("atc_origen")?,
+        atc_estado: estado_desc_desde(&r.get::<_, String>("atc_estado")?),
+        atc_confirmado_en: r.get("atc_confirmado_en")?,
     })
+}
+
+/// Niveles ATC guardados (JSON). Uno que no se entiende se queda fuera: sólo son nombres informativos.
+fn niveles_de(raw: Option<&str>) -> Option<Vec<NivelAtc>> {
+    let v: Vec<NivelAtc> = serde_json::from_str(raw?).ok()?;
+    let v: Vec<NivelAtc> = v
+        .into_iter()
+        .filter(|n| normalizar_codigo_atc(&n.codigo).as_deref() == Some(n.codigo.as_str()))
+        .collect();
+    (!v.is_empty()).then_some(v)
 }
 
 pub fn leer_medicamento(bd: &Bd, cn: &str) -> ResultadoSpd<Option<MedicamentoDto>> {
@@ -610,4 +627,139 @@ pub fn guardar_medicamento(
     })?;
     ctx.persistir();
     Ok(dto)
+}
+
+// ───────────────────────────── Código ATC ─────────────────────────────
+
+/// Guarda el código ATC de un medicamento con su FUENTE (`cima` o `manual`). Nada se da por bueno solo: queda
+/// «propuesta» hasta que un farmacéutico o el titular lo confirma (`confirmar`), igual que la descripción física. Un
+/// cambio sobre un ATC confirmado obliga a confirmarlo otra vez. Todo cambio queda en la auditoría (antes/después).
+pub fn guardar_atc_medicamento(
+    ctx: &dyn Contexto,
+    cn: &str,
+    e: &AtcEntrada,
+    confirmar: bool,
+) -> ResultadoSpd<MedicamentoDto> {
+    let u = exigir_sesion(ctx)?;
+    let bd = bd(ctx)?;
+    let dto = bd.transaccion(|bd| -> ResultadoSpd<MedicamentoDto> {
+        if confirmar && !puede_confirmar(&u) {
+            return Err(ErrorSpd::new(
+                "Sólo un farmacéutico o el titular puede confirmar el código ATC.",
+                COD_SIN_PERMISO,
+            ));
+        }
+        let cn = cn_obligatorio(cn)?;
+        let antes = leer_medicamento(bd, &cn)?
+            .ok_or_else(|| no_encontrado("Ese medicamento no está en el catálogo."))?;
+        if e.origen != "cima" && e.origen != "manual" {
+            return Err(invalido("El origen del código ATC tiene que ser CIMA o «a mano»."));
+        }
+        let codigos = leer_lista_atc(e.codigos.as_deref().unwrap_or("")).map_err(invalido)?;
+        if codigos.len() > 10 {
+            return Err(invalido("Demasiados códigos ATC para un medicamento."));
+        }
+        let atc = (!codigos.is_empty()).then(|| codigos.join(","));
+        // Los nombres de los niveles sólo valen si vienen de CIMA y son de los códigos de este medicamento.
+        let niveles: Option<Vec<NivelAtc>> = if atc.is_some() && e.origen == "cima" {
+            let mut v = Vec::new();
+            for n in e.niveles.iter().flatten().take(20) {
+                let Some(c) = normalizar_codigo_atc(&n.codigo) else {
+                    return Err(invalido(format!("«{}» no es un código ATC.", n.codigo)));
+                };
+                if !codigos.iter().any(|x| x.starts_with(&c)) {
+                    return Err(invalido(format!(
+                        "El nivel {c} no corresponde a los códigos ATC del medicamento."
+                    )));
+                }
+                v.push(NivelAtc {
+                    codigo: c,
+                    nombre: texto(n.nombre.as_deref(), "nombre del nivel ATC", 200)?,
+                    nivel: n.nivel.filter(|x| x.is_finite() && (1.0..=5.0).contains(x)),
+                });
+            }
+            (!v.is_empty()).then_some(v)
+        } else {
+            None
+        };
+        let origen = atc.as_ref().map(|_| e.origen.clone());
+        let (estado, por, en): (&str, Option<i64>, Option<String>) = if confirmar {
+            if atc.is_none() {
+                return Err(invalido("No hay código ATC que confirmar."));
+            }
+            ("confirmada", Some(u.id), Some(ahora_iso(ctx)))
+        } else if atc.is_none() {
+            ("sin_datos", None, None)
+        } else if antes.atc_estado == DescripcionEstado::Confirmada
+            && antes.atc == atc
+            && antes.atc_origen == origen
+        {
+            let por: Option<i64> =
+                bd.query_row("SELECT atc_confirmado_por FROM medicamento WHERE cn = ?", [&cn], |r| r.get(0))?;
+            ("confirmada", por, antes.atc_confirmado_en.clone())
+        } else {
+            ("propuesta", None, None)
+        };
+        let niveles_json = niveles
+            .as_ref()
+            .map(|v| serde_json::to_string(v).unwrap_or_default());
+        bd.run(
+            "UPDATE medicamento SET atc=?, atc_niveles=?, atc_origen=?, atc_estado=?, atc_confirmado_por=?, atc_confirmado_en=? WHERE cn=?",
+            params![atc, niveles_json, origen, estado, por, en, cn],
+        )?;
+        let despues = leer_medicamento(bd, &cn)?.ok_or_else(|| interno("medicamento"))?;
+        let resumen = |m: &MedicamentoDto| {
+            json!({ "atc": m.atc, "atcOrigen": m.atc_origen, "atcEstado": m.atc_estado, "atcNiveles": m.atc_niveles })
+        };
+        ctx.auditar(
+            DatosAuditoria::new("modificar_atc", "medicamento")
+                .con_id(&cn)
+                .con_antes(resumen(&antes))
+                .con_despues(resumen(&despues)),
+        )?;
+        if confirmar {
+            ctx.auditar(
+                DatosAuditoria::new("confirmar_atc", "medicamento")
+                    .con_id(&cn)
+                    .con_despues(json!({ "atc": despues.atc, "atcOrigen": despues.atc_origen })),
+            )?;
+        }
+        Ok(despues)
+    })?;
+    ctx.persistir();
+    Ok(dto)
+}
+
+/// Nombre de un grupo ATC según CIMA, buscado en lo que CIMA dio para los medicamentos guardados. El programa no
+/// tiene nombres propios: si ningún medicamento lo trae, `None` y el farmacéutico lo escribe.
+pub fn nombre_grupo_atc(ctx: &dyn Contexto, prefijo: &str) -> ResultadoSpd<Option<NombreGrupoAtc>> {
+    exigir_sesion(ctx)?;
+    let bd = bd(ctx)?;
+    let Some(p) = normalizar_codigo_atc(prefijo) else {
+        return Err(invalido(
+            "Eso no es un código ATC (letra; letra y dos cifras; y así hasta 7 caracteres, como J01CA04).",
+        ));
+    };
+    let filas = todas(
+        bd,
+        "SELECT cn, nombre, atc_niveles FROM medicamento WHERE atc_niveles IS NOT NULL AND atc_origen = 'cima' ORDER BY cn",
+        [],
+        |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?)),
+    )?;
+    for (cn, med, raw) in filas {
+        for n in niveles_de(raw.as_deref()).unwrap_or_default() {
+            if n.codigo == p {
+                if let Some(nombre) = n.nombre.filter(|x| !x.is_empty()) {
+                    return Ok(Some(NombreGrupoAtc {
+                        codigo: p,
+                        nombre,
+                        fuente: "cima".to_string(),
+                        cn,
+                        medicamento: med,
+                    }));
+                }
+            }
+        }
+    }
+    Ok(None)
 }

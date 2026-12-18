@@ -36,8 +36,8 @@ fn forma_de_los_cinco_niveles_atc() {
         assert_eq!(normalizar_codigo_atc(e).as_deref(), Some(s), "{e}");
     }
     for malo in [
-        "", "1", "JJ", "J0", "J011", "J01C4", "J01CA0", "J01CA044", "J01CAA4", "Ñ01", "J0ICA04", "J01-CA04",
-        "01CA04", "J01ca4X",
+        "", "1", "JJ", "J0", "J011", "J01C4", "J01CA0", "J01CA044", "J01CAA4", "Ñ01", "J0ICA04",
+        "J01-CA04", "01CA04", "J01ca4X",
     ] {
         assert_eq!(normalizar_codigo_atc(malo), None, "{malo}");
     }
@@ -61,7 +61,10 @@ fn pertenece_por_prefijo_y_nunca_por_trozos() {
     assert!(pertenece_al_grupo("J01CA04", "J"));
     assert!(!pertenece_al_grupo("J01CA04", "J01D"));
     assert!(!pertenece_al_grupo("J01CA04", "CA04"), "no por el medio");
-    assert!(!pertenece_al_grupo("J01C", "J01CA04"), "el grupo no pertenece al código");
+    assert!(
+        !pertenece_al_grupo("J01C", "J01CA04"),
+        "el grupo no pertenece al código"
+    );
     assert!(!pertenece_al_grupo("basura", "J"));
 }
 
@@ -70,14 +73,30 @@ fn atc_confirmado_dentro_del_grupo_coincide() {
     let r = cruzar_alergias_grupo(
         &[alergia("J01C", "Penicilinas")],
         &[
-            trat(1, "Amoxicilina 500 mg", vec![med("600001", "Amoxicilina Ejemplo 500 mg", Some(&["J01CA04"]))]),
-            trat(2, "Metformina 850 mg", vec![med("600002", "Metformina Ejemplo", Some(&["A10BA02"]))]),
+            trat(
+                1,
+                "Amoxicilina 500 mg",
+                vec![med(
+                    "600001",
+                    "Amoxicilina Ejemplo 500 mg",
+                    Some(&["J01CA04"]),
+                )],
+            ),
+            trat(
+                2,
+                "Metformina 850 mg",
+                vec![med("600002", "Metformina Ejemplo", Some(&["A10BA02"]))],
+            ),
         ],
     );
     assert_eq!(r.coincidencias.len(), 1, "{r:?}");
     let c = &r.coincidencias[0];
     assert_eq!(c.tratamiento_id, 1);
-    assert!(c.alergia.contains("Penicilinas") && c.alergia.contains("J01C") && c.alergia.contains("J01CA04"));
+    assert!(
+        c.alergia.contains("Penicilinas")
+            && c.alergia.contains("J01C")
+            && c.alergia.contains("J01CA04")
+    );
     assert!(r.sin_comprobar.is_empty());
     let t = texto_posible_alergia_grupo(c);
     assert!(t.starts_with("Posible alergia"), "{t}");
@@ -88,7 +107,11 @@ fn sin_atc_confirmado_no_se_puede_comprobar_ni_tranquiliza() {
     let r = cruzar_alergias_grupo(
         &[alergia("J01C", "Penicilinas")],
         &[
-            trat(1, "Amoxicilina", vec![med("600001", "Amoxicilina Ejemplo", None)]),
+            trat(
+                1,
+                "Amoxicilina",
+                vec![med("600001", "Amoxicilina Ejemplo", None)],
+            ),
             trat(2, "Otro", vec![med("600003", "Otro Ejemplo", Some(&[]))]),
             trat(3, "Sin CN", vec![]),
         ],
@@ -108,7 +131,10 @@ fn un_medicamento_sin_atc_basta_para_avisar_aunque_otro_del_mismo_tratamiento_lo
         &[trat(
             1,
             "Amoxicilina",
-            vec![med("600001", "Marca A", Some(&["J01CA04"])), med("600004", "Marca B", None)],
+            vec![
+                med("600001", "Marca A", Some(&["J01CA04"])),
+                med("600004", "Marca B", None),
+            ],
         )],
     );
     assert_eq!(r.coincidencias.len(), 1);
@@ -125,8 +151,15 @@ fn sin_alergias_por_grupo_no_hay_nada_que_comprobar() {
 #[test]
 fn prefijo_mal_escrito_se_dice_y_no_cuenta_como_comprobado() {
     let r = cruzar_alergias_grupo(
-        &[alergia("PENICILINA", "Penicilinas"), alergia("J01C", "Betalactámicos")],
-        &[trat(1, "Amoxicilina", vec![med("600001", "A", Some(&["J01CA04"]))])],
+        &[
+            alergia("PENICILINA", "Penicilinas"),
+            alergia("J01C", "Betalactámicos"),
+        ],
+        &[trat(
+            1,
+            "Amoxicilina",
+            vec![med("600001", "A", Some(&["J01CA04"]))],
+        )],
     );
     assert_eq!(r.prefijos_no_validos.len(), 1);
     assert!(r.prefijos_no_validos[0].contains("PENICILINA"));
@@ -137,11 +170,19 @@ fn prefijo_mal_escrito_se_dice_y_no_cuenta_como_comprobado() {
 #[test]
 fn varios_codigos_y_varias_alergias_sin_repetir() {
     let r = cruzar_alergias_grupo(
-        &[alergia("J01C", "Penicilinas"), alergia("J01", "Antibacterianos"), alergia("j01c", "Penicilinas")],
+        &[
+            alergia("J01C", "Penicilinas"),
+            alergia("J01", "Antibacterianos"),
+            alergia("j01c", "Penicilinas"),
+        ],
         &[trat(
             1,
             "Combinación",
-            vec![med("600005", "Combinación Ejemplo", Some(&["J01CR02", "J01CA04"]))],
+            vec![med(
+                "600005",
+                "Combinación Ejemplo",
+                Some(&["J01CR02", "J01CA04"]),
+            )],
         )],
     );
     // «J01C» escrita dos veces con el mismo texto: una sola coincidencia; «J01»: otra.
@@ -152,7 +193,11 @@ fn varios_codigos_y_varias_alergias_sin_repetir() {
 fn un_codigo_confirmado_mal_formado_cuenta_como_sin_atc() {
     let r = cruzar_alergias_grupo(
         &[alergia("J01C", "Penicilinas")],
-        &[trat(1, "X", vec![med("600001", "X", Some(&["penicilina"]))])],
+        &[trat(
+            1,
+            "X",
+            vec![med("600001", "X", Some(&["penicilina"]))],
+        )],
     );
     assert!(r.coincidencias.is_empty());
     assert_eq!(r.sin_comprobar.len(), 1);

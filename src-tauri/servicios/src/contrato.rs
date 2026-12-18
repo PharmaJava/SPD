@@ -421,6 +421,13 @@ pub struct Ajustes {
     pub pedir_pin: bool,
     pub pedir_usuario_al_arrancar: bool,
     pub usuario_predeterminado_id: Option<i64>,
+    /// Días que tiene que cubrir la lista «qué cajas pedir» (por defecto 14).
+    #[serde(default = "dias_pedido_defecto", serialize_with = "numero::serialize")]
+    pub dias_pedido: f64,
+}
+
+fn dias_pedido_defecto() -> f64 {
+    spd_dominio::pedido::DIAS_PEDIDO_POR_DEFECTO
 }
 
 /// `Partial<Ajustes> & { motivo?: string }` (`guardarAjustes`). Lo que el servicio valida con sus propios mensajes
@@ -478,6 +485,12 @@ pub struct AjustesParciales {
         with = "doble_numero"
     )]
     pub usuario_predeterminado_id: Option<Option<f64>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub dias_pedido: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub motivo: Option<String>,
 }
@@ -937,6 +950,14 @@ pub struct SaludDatoDto {
     #[serde(default)]
     pub fuente: Option<String>,
     pub vigente: bool,
+    /// Alergia registrada además contra un grupo ATC (prefijo, p. ej. «J01C»).
+    #[serde(default)]
+    pub atc_prefijo: Option<String>,
+    #[serde(default)]
+    pub atc_grupo_nombre: Option<String>,
+    /// `farmaceutico` o `cima`.
+    #[serde(default)]
+    pub atc_grupo_fuente: Option<String>,
 }
 
 /// `Omit<SaludDatoDto, 'id'> & { id?: number }` (`guardarSalud`).
@@ -960,6 +981,13 @@ pub struct SaludEntrada {
     #[serde(default)]
     pub fuente: Option<String>,
     pub vigente: bool,
+    /// Ausente = no se toca (al editar); `null` = sin grupo.
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "doble")]
+    pub atc_prefijo: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "doble")]
+    pub atc_grupo_nombre: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "doble")]
+    pub atc_grupo_fuente: Option<Option<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1071,6 +1099,124 @@ pub struct MedicamentoDto {
     #[serde(default)]
     pub url_prospecto: Option<String>,
     pub creado_manual: bool,
+    /// Códigos ATC más específicos («J01CA04» o «J01CA04,J01CR02»). Sólo cuentan para las alergias si `atc_estado`
+    /// es `confirmada`.
+    #[serde(default)]
+    pub atc: Option<String>,
+    /// Niveles ATC con su nombre tal como vinieron de CIMA (fuente de los nombres de grupo).
+    #[serde(default)]
+    pub atc_niveles: Option<Vec<NivelAtc>>,
+    /// De dónde sale el ATC: `cima` o `manual`.
+    #[serde(default)]
+    pub atc_origen: Option<String>,
+    #[serde(default = "sin_datos")]
+    pub atc_estado: DescripcionEstado,
+    #[serde(default)]
+    pub atc_confirmado_en: Option<String>,
+}
+
+fn sin_datos() -> DescripcionEstado {
+    DescripcionEstado::SinDatos
+}
+
+/// Un nivel de la clasificación ATC de un medicamento, como lo da CIMA (`atcs[]` de `/medicamento`: `codigo`,
+/// `nombre`, `nivel`). Forma comprobada con la documentación pública de la API y un cliente publicado, NO con una
+/// respuesta real (ver `cima.rs`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NivelAtc {
+    pub codigo: String,
+    #[serde(default)]
+    pub nombre: Option<String>,
+    #[serde(default, serialize_with = "numero::opcional::serialize")]
+    pub nivel: Option<f64>,
+}
+
+/// Parámetro de `guardarAtcMedicamento`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AtcEntrada {
+    /// Códigos separados por comas; vacío o `null` = quitar el ATC.
+    #[serde(default)]
+    pub codigos: Option<String>,
+    /// `cima` (propuesta que trajo CIMA) o `manual`.
+    pub origen: String,
+    /// Niveles con nombre, sólo si el origen es CIMA.
+    #[serde(default)]
+    pub niveles: Option<Vec<NivelAtc>>,
+}
+
+/// Resultado de `necesidadesPedido`: lo que hay que pedir para cubrir los próximos `dias` días. Es una LISTA para el
+/// farmacéutico: el programa no pide nada.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PedidoSemanal {
+    pub hoy: String,
+    #[serde(serialize_with = "numero::serialize")]
+    pub dias: f64,
+    pub hasta: String,
+    pub medicamentos: Vec<LineaPedido>,
+    pub revisar_a_mano: Vec<RevisarPedido>,
+    pub avisos: Vec<String>,
+    /// CSV para el programa de gestión: sólo CN, nombre, unidades y cajas (ningún dato del paciente).
+    pub csv: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LineaPedido {
+    pub cn: Option<String>,
+    pub nombre: String,
+    #[serde(serialize_with = "numero::opcional::serialize")]
+    pub unidades_envase: Option<f64>,
+    #[serde(serialize_with = "numero::serialize")]
+    pub unidades_faltan: f64,
+    pub cajas_aprox: Option<i64>,
+    pub pacientes: Vec<LineaPedidoPaciente>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LineaPedidoPaciente {
+    pub paciente_id: i64,
+    pub paciente: String,
+    pub tratamiento_id: i64,
+    pub tratamiento: String,
+    pub aparte: bool,
+    #[serde(serialize_with = "numero::serialize")]
+    pub unidades_necesarias: f64,
+    #[serde(serialize_with = "numero::serialize")]
+    pub unidades_cubiertas: f64,
+    #[serde(serialize_with = "numero::serialize")]
+    pub unidades_faltan: f64,
+    #[serde(serialize_with = "numero::serialize")]
+    pub unidades_caducan_sin_usar: f64,
+    pub cobertura_dias: Option<i64>,
+    pub cajas_en_uso: usize,
+    pub cajas_aprox: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RevisarPedido {
+    pub paciente_id: i64,
+    pub paciente: String,
+    pub tratamiento_id: i64,
+    pub tratamiento: String,
+    pub motivo: String,
+}
+
+/// Resultado de `nombreGrupoAtc`: el nombre de un grupo ATC según lo que CIMA dio para algún medicamento guardado.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NombreGrupoAtc {
+    pub codigo: String,
+    pub nombre: String,
+    /// Siempre `cima`: el programa no tiene nombres propios de grupos.
+    pub fuente: String,
+    /// Medicamento de cuya ficha de CIMA sale el nombre.
+    pub cn: String,
+    pub medicamento: String,
 }
 
 /// `Partial<MedicamentoDto> & { cn: string; nombre: string }` (`guardarMedicamento`). El servicio distingue ausente

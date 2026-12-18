@@ -106,6 +106,7 @@ impl Escritorio for Doble {
         &self,
         _titulo: &str,
         ruta_sugerida: &Path,
+        _extension: &str,
     ) -> Result<Option<PathBuf>, String> {
         self.t
             .lock()
@@ -452,4 +453,63 @@ fn exportar_pdf_con_tamano_de_etiqueta_genera_el_pdf_tamano_incoherente_se_recha
     );
     assert_eq!(mal["ok"], false);
     assert!(m.t.lock().unwrap().guardar.is_empty());
+}
+
+// ─── guardarCsv (lista de pedido para el programa de gestión) ───
+
+#[test]
+fn guardar_csv_escribe_el_texto_en_la_ruta_elegida_con_extension_csv() {
+    let d = Doble {
+        guardar: Ok(Some(PathBuf::from("/docs/pedido"))),
+        ..Doble::default()
+    };
+    let r = guardar_csv(
+        &d,
+        true,
+        Some(&json!("CN;Medicamento\r\n600001;X\r\n")),
+        Some(&json!("pedido 2026-12-18")),
+    );
+    assert_eq!(
+        r,
+        json!({ "ok": true, "datos": { "ruta": "/docs/pedido.csv" } })
+    );
+    let t = d.t.lock().unwrap();
+    assert_eq!(t.guardar[0], PathBuf::from("/docs/pedido 2026-12-18.csv"));
+    assert_eq!(
+        t.escritos[Path::new("/docs/pedido.csv")],
+        b"CN;Medicamento\r\n600001;X\r\n"
+    );
+    assert_eq!(t.ventanas, 0, "un CSV no pasa por la página de impresión");
+}
+
+#[test]
+fn guardar_csv_bloqueado_vacio_o_cancelado_no_escribe_nada() {
+    let d = Doble::default();
+    assert_eq!(
+        codigo(&guardar_csv(&d, false, Some(&json!("a;b")), None)),
+        "BLOQUEADO"
+    );
+    assert_eq!(
+        codigo(&guardar_csv(&d, true, Some(&json!("  ")), None)),
+        "TEXTO_NO_VALIDO"
+    );
+    assert_eq!(
+        codigo(&guardar_csv(&d, true, None, None)),
+        "TEXTO_NO_VALIDO"
+    );
+    let grande = "x".repeat(MAX_CSV + 1);
+    assert_eq!(
+        codigo(&guardar_csv(&d, true, Some(&json!(grande)), None)),
+        "TEXTO_NO_VALIDO"
+    );
+    assert!(d.t.lock().unwrap().guardar.is_empty());
+    let c = Doble {
+        guardar: Ok(None),
+        ..Doble::default()
+    };
+    assert_eq!(
+        guardar_csv(&c, true, Some(&json!("a;b")), None),
+        json!({ "ok": true, "datos": null })
+    );
+    assert!(c.t.lock().unwrap().escritos.is_empty());
 }

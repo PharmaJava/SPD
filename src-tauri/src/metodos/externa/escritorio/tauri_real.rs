@@ -123,13 +123,14 @@ impl Escritorio for EscritorioTauri {
         &self,
         titulo: &str,
         ruta_sugerida: &Path,
+        extension: &str,
     ) -> Result<Option<PathBuf>, String> {
         let mut d = self
             .app
             .dialog()
             .file()
             .set_title(titulo)
-            .add_filter("PDF", &["pdf"]);
+            .add_filter(extension.to_uppercase(), &[extension]);
         if let Some(dir) = ruta_sugerida.parent() {
             d = d.set_directory(dir);
         }

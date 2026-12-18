@@ -35,6 +35,7 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
             | "exportarPdf"
             | "elegirCarpeta"
             | "copiarAlPortapapeles"
+            | "guardarCsv"
     ) {
         return None;
     }
@@ -54,6 +55,8 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
         "exportarPdf" => externo::exportar_pdf(d, desbloqueado(), a(0), a(1), a(2)),
         // elegirCarpeta(titulo) → string | null
         "elegirCarpeta" => externo::elegir_carpeta(d, a(0)),
+        // guardarCsv(texto, nombreSugerido) → { ruta } | null
+        "guardarCsv" => externo::guardar_csv(d, desbloqueado(), a(0), a(1)),
         // copiarAlPortapapeles(texto) → null
         _ => externo::copiar_al_portapapeles(d, a(0)),
     })

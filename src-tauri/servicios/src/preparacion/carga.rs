@@ -708,14 +708,24 @@ pub fn cargar_evaluacion(ctx: &dyn Contexto, o: &OpcionesCarga) -> ResultadoSpd<
                 continue;
             }
             if !atc_por_cn.contains_key(&cn) {
-                let fila = una(bd, "SELECT nombre, atc, atc_estado FROM medicamento WHERE cn = ?", [&cn])?;
+                let fila = una(
+                    bd,
+                    "SELECT nombre, atc, atc_estado FROM medicamento WHERE cn = ?",
+                    [&cn],
+                )?;
                 let m = MedicamentoAtc {
                     cn: cn.clone(),
-                    nombre: fila.as_ref().map_or_else(|| format!("CN {cn}"), |f| js_texto(campo(f, "nombre"))),
+                    nombre: fila
+                        .as_ref()
+                        .map_or_else(|| format!("CN {cn}"), |f| js_texto(campo(f, "nombre"))),
                     atc_confirmado: fila
                         .as_ref()
                         .filter(|f| campo(f, "atc_estado").as_str() == Some("confirmada"))
-                        .and_then(|f| campo(f, "atc").as_str().map(|a| a.split(',').map(|x| x.trim().to_string()).collect())),
+                        .and_then(|f| {
+                            campo(f, "atc")
+                                .as_str()
+                                .map(|a| a.split(',').map(|x| x.trim().to_string()).collect())
+                        }),
                 };
                 atc_por_cn.insert(cn.clone(), m);
             }

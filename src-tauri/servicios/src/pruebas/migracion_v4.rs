@@ -40,15 +40,42 @@ fn la_4_se_aplica_a_una_base_v3_con_datos_sin_tocar_lo_que_habia() {
     let bd = Bd::abrir(&r, &k).unwrap();
     assert_eq!(bd.version().unwrap(), 4);
     // Lo de antes, igual.
-    assert_eq!(uno::<String>(&bd, "SELECT nombre FROM medicamento WHERE cn='600001'"), "Amoxicilina Ejemplo 500 mg");
-    assert_eq!(uno::<String>(&bd, "SELECT descripcion_estado FROM medicamento"), "confirmada");
+    assert_eq!(
+        uno::<String>(&bd, "SELECT nombre FROM medicamento WHERE cn='600001'"),
+        "Amoxicilina Ejemplo 500 mg"
+    );
+    assert_eq!(
+        uno::<String>(&bd, "SELECT descripcion_estado FROM medicamento"),
+        "confirmada"
+    );
     assert_eq!(uno::<i64>(&bd, "SELECT count(*) FROM salud_dato"), 2);
-    assert_eq!(uno::<String>(&bd, "SELECT valor FROM ajuste WHERE clave='dias_validez_spd'"), "14");
+    assert_eq!(
+        uno::<String>(
+            &bd,
+            "SELECT valor FROM ajuste WHERE clave='dias_validez_spd'"
+        ),
+        "14"
+    );
     // Lo nuevo, sin dar nada por bueno.
-    assert_eq!(uno::<String>(&bd, "SELECT atc_estado FROM medicamento"), "sin_datos");
-    assert_eq!(uno::<Option<String>>(&bd, "SELECT atc FROM medicamento"), None);
-    assert_eq!(uno::<Option<String>>(&bd, "SELECT atc_origen FROM medicamento"), None);
-    assert_eq!(uno::<Option<String>>(&bd, "SELECT atc_prefijo FROM salud_dato WHERE tipo='alergia'"), None);
+    assert_eq!(
+        uno::<String>(&bd, "SELECT atc_estado FROM medicamento"),
+        "sin_datos"
+    );
+    assert_eq!(
+        uno::<Option<String>>(&bd, "SELECT atc FROM medicamento"),
+        None
+    );
+    assert_eq!(
+        uno::<Option<String>>(&bd, "SELECT atc_origen FROM medicamento"),
+        None
+    );
+    assert_eq!(
+        uno::<Option<String>>(
+            &bd,
+            "SELECT atc_prefijo FROM salud_dato WHERE tipo='alergia'"
+        ),
+        None
+    );
     bd.cerrar().unwrap();
 
     // Reabrir no la vuelve a aplicar (fallaría: las columnas ya existen).
@@ -64,13 +91,27 @@ fn las_restricciones_nuevas_se_cumplen() {
     base_v3_con_datos(&r, &k);
     let bd = Bd::abrir(&r, &k).unwrap();
     // Un grupo ATC sólo en una alergia.
-    assert!(bd.exec("UPDATE salud_dato SET atc_prefijo='J01C' WHERE tipo='peso'").is_err());
+    assert!(bd
+        .exec("UPDATE salud_dato SET atc_prefijo='J01C' WHERE tipo='peso'")
+        .is_err());
     bd.exec("UPDATE salud_dato SET atc_prefijo='J01C', atc_grupo_nombre='Penicilinas', atc_grupo_fuente='farmaceutico' WHERE tipo='alergia'").unwrap();
-    assert!(bd.exec("UPDATE salud_dato SET atc_prefijo='J01CA04X' WHERE tipo='alergia'").is_err(), "más de 7");
-    assert!(bd.exec("UPDATE salud_dato SET atc_grupo_fuente='internet' WHERE tipo='alergia'").is_err());
-    assert!(bd.exec("UPDATE medicamento SET atc_estado='inventado'").is_err());
+    assert!(
+        bd.exec("UPDATE salud_dato SET atc_prefijo='J01CA04X' WHERE tipo='alergia'")
+            .is_err(),
+        "más de 7"
+    );
+    assert!(bd
+        .exec("UPDATE salud_dato SET atc_grupo_fuente='internet' WHERE tipo='alergia'")
+        .is_err());
+    assert!(bd
+        .exec("UPDATE medicamento SET atc_estado='inventado'")
+        .is_err());
     assert!(bd.exec("UPDATE medicamento SET atc_origen='otro'").is_err());
-    assert!(bd.exec("UPDATE medicamento SET atc_confirmado_por=99").is_err(), "usuario inexistente");
+    assert!(
+        bd.exec("UPDATE medicamento SET atc_confirmado_por=99")
+            .is_err(),
+        "usuario inexistente"
+    );
     bd.exec("UPDATE medicamento SET atc='J01CA04', atc_origen='cima', atc_estado='confirmada', atc_confirmado_por=1").unwrap();
 }
 
@@ -94,5 +135,8 @@ fn una_base_nueva_sale_igual_que_una_migrada() {
     for t in ["medicamento", "salud_dato"] {
         assert_eq!(columnas(&migrada, t), columnas(&nueva, t), "{t}");
     }
-    assert_eq!(MIGRACIONES.last().map(|m| m.version), Some(MIGRACION_V4.version));
+    assert_eq!(
+        MIGRACIONES.last().map(|m| m.version),
+        Some(MIGRACION_V4.version)
+    );
 }

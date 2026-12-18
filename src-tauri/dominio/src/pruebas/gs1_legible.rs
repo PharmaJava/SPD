@@ -4,7 +4,9 @@
 //! Datos inventados. El GTIN de ejemplo es 0 + 847000 + CN 654321 + dígito de control (4).
 use chrono::NaiveDate;
 
-use crate::entrada_envase::{validar_entrada_envase, ContextoEntrada, EntradaEnvase, OrigenLectura};
+use crate::entrada_envase::{
+    validar_entrada_envase, ContextoEntrada, EntradaEnvase, OrigenLectura,
+};
 use crate::gs1::*;
 
 fn hoy() -> NaiveDate {
@@ -60,8 +62,12 @@ fn se_detecta_por_el_parentesis_inicial() {
 
 #[test]
 fn admite_espacios_entre_bloques_y_alrededor_de_los_valores() {
-    es_la_buena(&lee("(01) 08470006543214 (17) 281231 (10) MET26A (21) SERIE0001"));
-    es_la_buena(&lee("  (01)08470006543214   (17)281231\t(10)MET26A (21)SERIE0001 \r\n"));
+    es_la_buena(&lee(
+        "(01) 08470006543214 (17) 281231 (10) MET26A (21) SERIE0001",
+    ));
+    es_la_buena(&lee(
+        "  (01)08470006543214   (17)281231\t(10)MET26A (21)SERIE0001 \r\n",
+    ));
 }
 
 #[test]
@@ -75,7 +81,11 @@ fn sin_serie_y_con_fabricacion_y_712() {
     let r = lee("(01)08470006543214(11)260101(17)281200(10)L1(712)6543210");
     assert!(r.errores.is_empty(), "{:?}", r.errores);
     assert_eq!(r.fabricacion.as_deref(), Some("2026-01-01"));
-    assert_eq!(r.caducidad.as_deref(), Some("2028-12-31"), "día 00 = último del mes");
+    assert_eq!(
+        r.caducidad.as_deref(),
+        Some("2028-12-31"),
+        "día 00 = último del mes"
+    );
     assert_eq!(r.lote.as_deref(), Some("L1"));
     assert_eq!(r.serie, None);
     assert_eq!(r.nhrn.as_deref(), Some("6543210"));
@@ -100,12 +110,24 @@ fn un_lote_que_parece_otro_ai_no_es_ambiguo_con_parentesis() {
 #[test]
 fn sigue_la_validacion_comun_faltan_caducidad_o_lote() {
     let r = lee("(01)08470006543214(10)L1");
-    assert!(r.errores.iter().any(|e| e.contains("(17)")), "{:?}", r.errores);
+    assert!(
+        r.errores.iter().any(|e| e.contains("(17)")),
+        "{:?}",
+        r.errores
+    );
     let r = lee("(01)08470006543214(17)281231");
-    assert!(r.errores.iter().any(|e| e.contains("(10)")), "{:?}", r.errores);
+    assert!(
+        r.errores.iter().any(|e| e.contains("(10)")),
+        "{:?}",
+        r.errores
+    );
     let r = lee("(17)281231(10)L1");
     assert!(r.gtin.is_none());
-    assert!(r.errores.iter().any(|e| e.contains("GTIN")), "{:?}", r.errores);
+    assert!(
+        r.errores.iter().any(|e| e.contains("GTIN")),
+        "{:?}",
+        r.errores
+    );
 }
 
 #[test]
@@ -131,30 +153,58 @@ fn malformado_bloquea_sin_dar_ningun_dato() {
         ("(01)08470006543214(11)2601(17)281231(10)L1", "6 cifras"),
         ("(01)08470006543214(17)281231(10)MET 26A", "espacios"),
         ("(01)08470006543214(17)281231(10)", "no lleva valor"),
-        ("(01)08470006543214(17)281231(10)   (21)S1", "no lleva valor"),
+        (
+            "(01)08470006543214(17)281231(10)   (21)S1",
+            "no lleva valor",
+        ),
         ("(01)08470006543214(17)281231(10)L1(99)X", "no lo conoce"),
         ("(01)08470006543214(17)281231(10)L1(240)X", "no lo conoce"),
         ("(01)08470006543214(17)281231(10)L1(10)L2", "dos veces"),
-        ("(01)08470006543214(17)281231(01)08470006543214(10)L1", "dos veces"),
+        (
+            "(01)08470006543214(17)281231(01)08470006543214(10)L1",
+            "dos veces",
+        ),
         ("(01)08470006543214(17)281231(10)L1)", "paréntesis suelto"),
         ("(01)08470006543214(17)281231(10L1", "cierre"),
         ("(01)08470006543214(17)281231(10)L1(", "cierre"),
         ("(01)08470006543214(17)281231()L1", "no es un identificador"),
-        ("(01)08470006543214(17)281231(1)L1", "no es un identificador"),
-        ("(01)08470006543214(17)281231(10000)L1", "no es un identificador"),
-        ("(01)08470006543214(17)281231(AB)L1", "no es un identificador"),
+        (
+            "(01)08470006543214(17)281231(1)L1",
+            "no es un identificador",
+        ),
+        (
+            "(01)08470006543214(17)281231(10000)L1",
+            "no es un identificador",
+        ),
+        (
+            "(01)08470006543214(17)281231(AB)L1",
+            "no es un identificador",
+        ),
         ("(01)08470006543214 17 281231(10)L1", "espacios"),
-        ("(01)08470006543214(17)281231(10)ABCDEFGHIJKLMNOPQRSTU", "como mucho 20"),
-        ("(01)08470006543214(17)281231(10)L\u{1d}1", "caracteres raros"),
+        (
+            "(01)08470006543214(17)281231(10)ABCDEFGHIJKLMNOPQRSTU",
+            "como mucho 20",
+        ),
+        (
+            "(01)08470006543214(17)281231(10)L\u{1d}1",
+            "caracteres raros",
+        ),
         ("(01)08470006543214(17)281231(10)L\u{a0}1", "espacios"),
         ("(", "cierre"),
         ("()", "no es un identificador"),
     ];
     for (t, motivo) in malos {
         let r = lee(t);
-        assert!(r.gtin.is_none() && r.lote.is_none() && r.caducidad.is_none() && r.cn.is_none(), "{t}: {r:?}");
+        assert!(
+            r.gtin.is_none() && r.lote.is_none() && r.caducidad.is_none() && r.cn.is_none(),
+            "{t}: {r:?}"
+        );
         assert_eq!(r.errores.len(), 1, "{t}: {:?}", r.errores);
-        assert!(r.errores[0].contains(motivo), "{t}: «{}» no dice «{motivo}»", r.errores[0]);
+        assert!(
+            r.errores[0].contains(motivo),
+            "{t}: «{}» no dice «{motivo}»",
+            r.errores[0]
+        );
     }
 }
 
@@ -215,8 +265,17 @@ fn la_entrada_de_envase_acepta_el_texto_legible_como_lectura() {
         ..e.clone()
     };
     let r2 = validar_entrada_envase(&e2, &ctx).unwrap();
-    assert_eq!(r2.envase_normalizado.as_ref().map(|n| n.lote.as_str()), Some("MET26A"));
-    assert!(r2.atencion.iter().chain(&r2.bloqueos).any(|a| a.texto.contains("lote")), "{r2:?}");
+    assert_eq!(
+        r2.envase_normalizado.as_ref().map(|n| n.lote.as_str()),
+        Some("MET26A")
+    );
+    assert!(
+        r2.atencion
+            .iter()
+            .chain(&r2.bloqueos)
+            .any(|a| a.texto.contains("lote")),
+        "{r2:?}"
+    );
 
     // Un texto malformado no se usa como lectura: no sale «leído del código».
     let e3 = EntradaEnvase {
@@ -224,6 +283,12 @@ fn la_entrada_de_envase_acepta_el_texto_legible_como_lectura() {
         ..e
     };
     let r3 = validar_entrada_envase(&e3, &ctx).unwrap();
-    assert!(r3.atencion.iter().any(|a| a.codigo == "LECTURA_NO_VALIDA"), "{r3:?}");
-    assert_ne!(r3.envase_normalizado.map(|n| n.origen_lectura), Some(OrigenLectura::Datamatrix));
+    assert!(
+        r3.atencion.iter().any(|a| a.codigo == "LECTURA_NO_VALIDA"),
+        "{r3:?}"
+    );
+    assert_ne!(
+        r3.envase_normalizado.map(|n| n.origen_lectura),
+        Some(OrigenLectura::Datamatrix)
+    );
 }

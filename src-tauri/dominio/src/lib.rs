@@ -22,6 +22,7 @@ pub mod etiquetas_hoja;
 pub mod gs1;
 pub mod js;
 pub mod origen_paciente;
+pub mod pedido;
 pub mod preparacion;
 pub mod tipos;
 

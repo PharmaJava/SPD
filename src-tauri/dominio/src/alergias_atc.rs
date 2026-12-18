@@ -112,7 +112,10 @@ pub fn leer_lista_atc(s: &str) -> Result<Vec<String>, String> {
 
 /// ¿Pertenece el código al grupo? Comparación por PREFIJO de códigos ya normalizados.
 pub fn pertenece_al_grupo(codigo: &str, prefijo: &str) -> bool {
-    match (normalizar_codigo_atc(codigo), normalizar_codigo_atc(prefijo)) {
+    match (
+        normalizar_codigo_atc(codigo),
+        normalizar_codigo_atc(prefijo),
+    ) {
         (Some(c), Some(p)) => c.starts_with(&p),
         _ => false,
     }

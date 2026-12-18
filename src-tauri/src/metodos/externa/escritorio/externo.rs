@@ -59,11 +59,12 @@ pub trait VentanaImpresion {
 pub trait Escritorio: Send + Sync {
     fn crear_ventana_impresion(&self) -> Result<Box<dyn VentanaImpresion + '_>, String>;
     fn impresoras(&self) -> Result<Vec<Impresora>, String>;
-    /// Diálogo de guardar. `Ok(None)` = cancelado.
+    /// Diálogo de guardar con un filtro de una extensión («pdf», «csv»). `Ok(None)` = cancelado.
     fn mostrar_guardar(
         &self,
         titulo: &str,
         ruta_sugerida: &Path,
+        extension: &str,
     ) -> Result<Option<PathBuf>, String>;
     /// Diálogo de carpeta. `Ok(None)` = cancelado.
     fn mostrar_carpeta(&self, titulo: &str) -> Result<Option<PathBuf>, String>;
@@ -182,7 +183,7 @@ pub fn exportar_pdf(
         let sugerida = d
             .carpeta_documentos()
             .join(nombre_fichero_seguro(nombre_sugerido, "pdf"));
-        let Some(sel) = d.mostrar_guardar("Guardar como PDF", &sugerida)? else {
+        let Some(sel) = d.mostrar_guardar("Guardar como PDF", &sugerida, "pdf")? else {
             return Ok(None);
         };
         let texto = ruta_texto(&sel);
@@ -207,6 +208,47 @@ pub fn exportar_pdf(
     }
 }
 const VACIO: &str = "El PDF generado está vacío.";
+
+/// Tope del CSV (la lista de pedido de una farmacia cabe de sobra).
+pub const MAX_CSV: usize = 1_000_000;
+
+/// Guarda un texto CSV (la lista de pedido para el programa de gestión) donde elija la persona. Como el PDF: se
+/// rechaza con el programa bloqueado y no se escribe nada si se cancela.
+pub fn guardar_csv(
+    d: &dyn Escritorio,
+    desbloqueado: bool,
+    texto: Option<&Value>,
+    nombre_sugerido: Option<&Value>,
+) -> Value {
+    if !desbloqueado {
+        return fallo(MENSAJE_BLOQUEADO, Some("BLOQUEADO"));
+    }
+    let texto = match texto {
+        Some(Value::String(s)) if !s.trim().is_empty() && s.len() <= MAX_CSV => s,
+        _ => return fallo("No hay ninguna lista que guardar.", Some("TEXTO_NO_VALIDO")),
+    };
+    let r = (|| -> Result<Option<PathBuf>, String> {
+        let sugerida = d
+            .carpeta_documentos()
+            .join(nombre_fichero_seguro(nombre_sugerido, "csv"));
+        let Some(sel) = d.mostrar_guardar("Guardar la lista como CSV", &sugerida, "csv")? else {
+            return Ok(None);
+        };
+        let t = ruta_texto(&sel);
+        let ruta = if t.to_ascii_lowercase().ends_with(".csv") {
+            sel
+        } else {
+            PathBuf::from(t + ".csv")
+        };
+        d.escribir(&ruta, texto.as_bytes())?;
+        Ok(Some(ruta))
+    })();
+    match r {
+        Ok(None) => ok(Value::Null),
+        Ok(Some(ruta)) => ok(json!({ "ruta": ruta_texto(&ruta) })),
+        Err(e) => fallo(&format!("No se pudo guardar el CSV: {e}"), Some("CSV")),
+    }
+}
 
 pub fn elegir_carpeta(d: &dyn Escritorio, titulo: Option<&Value>) -> Value {
     let t = match titulo {
