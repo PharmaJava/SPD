@@ -18,6 +18,7 @@ pub mod estado_local;
 pub mod fs_atomico;
 pub mod http;
 pub mod llave;
+pub mod migracion_v4_residencia;
 pub mod plantillas;
 pub mod preparacion;
 pub mod protector;
