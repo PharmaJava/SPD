@@ -26,6 +26,7 @@
   import Cajas from './pantallas/Cajas.svelte';
   import Preparar from './pantallas/Preparar.svelte';
   import Medicamentos from './pantallas/Medicamentos.svelte';
+  import Pedido from './pantallas/Pedido.svelte';
   import Auditoria from './pantallas/Auditoria.svelte';
   import NoEncontrado from './pantallas/NoEncontrado.svelte';
 
@@ -91,7 +92,7 @@
   const activa = $derived(NAV.some(n => n.id === $ruta.nombre) ? $ruta.nombre : 'hoy');
 
   // ───── Título de la ventana y foco al cambiar de pantalla ─────
-  const TITULOS: Record<string, string> = { hoy: 'Hoy', pacientes: 'Pacientes', cajas: 'Entrada de cajas', preparar: 'Preparar un blíster', medicamentos: 'Medicamentos', auditoria: 'Auditoría', ajustes: 'Ajustes' };
+  const TITULOS: Record<string, string> = { hoy: 'Hoy', pacientes: 'Pacientes', cajas: 'Entrada de cajas', preparar: 'Preparar un blíster', medicamentos: 'Medicamentos', pedido: 'Qué cajas pedir', auditoria: 'Auditoría', ajustes: 'Ajustes' };
   const SECCIONES_AJUSTES: Record<string, string> = { farmacia: 'Farmacia', usuarios: 'Usuarios', momentos: 'Momentos de toma', validez: 'Validez del SPD', blister: 'Disposición del blíster', lector: 'Lector de códigos', impresoras: 'Impresoras', copias: 'Copias de seguridad', actualizaciones: 'Actualizaciones', seguridad: 'Seguridad', aspecto: 'Aspecto', acerca: 'Acerca de' };
   const tituloVentana = $derived.by(() => {
     if (sinConexion) return 'No se puede abrir SPD';
@@ -342,6 +343,7 @@
             {:else if $ruta.nombre === 'cajas'}<Cajas pacienteId={$ruta.id} />
             {:else if $ruta.nombre === 'preparar'}<Preparar pacienteId={$ruta.id} />
             {:else if $ruta.nombre === 'medicamentos'}<Medicamentos />
+            {:else if $ruta.nombre === 'pedido'}<Pedido />
             {:else if $ruta.nombre === 'auditoria'}<Auditoria pacienteId={$ruta.id} />
             {:else if $ruta.nombre === 'ajustes'}<Ajustes rol={estado.sesion.rol} seccion={$ruta.resto[0]} {aspecto} {cambiaAspecto} alcambiar={() => version++} alcerrar={bloquear} />
             {:else}<Hoy />{/if}

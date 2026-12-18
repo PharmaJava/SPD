@@ -35,7 +35,7 @@ pub const MAX_CUERPO: usize = 8 * 1024 * 1024;
 
 /// Lo que no funciona sin Tauri (va en `/salud` y se avisa al arrancar).
 pub const SIN_TAURI_ESCRITORIO: &str =
-    "Sin Tauri: listarImpresoras, imprimirHtml, exportarPdf, elegirCarpeta y copiarAlPortapapeles responden NO_IMPLEMENTADO.";
+    "Sin Tauri: listarImpresoras, imprimirHtml, exportarPdf, elegirCarpeta, copiarAlPortapapeles y guardarCsv responden NO_IMPLEMENTADO.";
 pub const SIN_TAURI_ACTUALIZADOR: &str =
     "Sin Tauri: estadoActualizaciones, guardarPreferenciasActualizaciones, buscarActualizaciones y listarVersiones responden NO_IMPLEMENTADO.";
 
