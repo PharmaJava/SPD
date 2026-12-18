@@ -11,6 +11,7 @@ mod casos_limite_qa;
 mod clave_recuperacion;
 mod consumo_envases;
 mod contexto_pruebas;
+mod correccion_blister;
 mod correcciones_funcionales;
 mod correcciones_tester;
 mod descripcion_fisica;
