@@ -36,7 +36,9 @@ export const GRUPO_DE_METODO: Record<NombreMetodo, GrupoMetodo> = {
   vistaHojaPaciente: 'clinica', listarPlantillasDocumento: 'clinica', vistaDocumento: 'clinica',
   registrarDocumentoFirmado: 'clinica', revocarDocumento: 'clinica', estadoConsentimientos: 'clinica', gestionarDocumentosSinFirma: 'clinica',
   obtenerEntrega: 'clinica', vistaJustificanteEntrega: 'clinica', loteResidencia: 'clinica', entregarLoteResidencia: 'clinica',
-  vistaHojaLote: 'clinica', vistaJustificanteLote: 'clinica',
+  vistaHojaLote: 'clinica', vistaJustificanteLote: 'clinica', buscarPorLote: 'clinica', listarAlertasCalidad: 'clinica',
+  consultarBlisteres: 'clinica', colaRevision: 'clinica', ultimosDatosCaja: 'clinica', opcionesSustitucion: 'clinica',
+  listarAlbaranes: 'clinica', vistaAlbaranEntrega: 'clinica',
   // ApiExterna (escritorio, impresión, CIMA y actualizaciones: sólo el programa)
   consultarCima: 'externa', listarImpresoras: 'externa', imprimirHtml: 'externa', exportarPdf: 'externa',
   elegirCarpeta: 'externa', codigoSvg: 'externa', copiarAlPortapapeles: 'externa', guardarCsv: 'externa',
@@ -46,6 +48,7 @@ export const GRUPO_DE_METODO: Record<NombreMetodo, GrupoMetodo> = {
   normalizarConfigImpresion: 'dominio', tamanoDeEtiqueta: 'dominio', componerImpresion: 'dominio', hojaDePrueba: 'dominio',
   bloqueosParaMostrar: 'dominio', ordenLlenado: 'dominio', sugerirCentros: 'dominio', buscarCentroIgual: 'dominio', resumenDescripcion: 'dominio',
   validarRejilla: 'dominio', validarPosicionLibre: 'dominio', validarRollo: 'dominio', validarAjustable: 'dominio', libresDesde: 'dominio',
+  comprobarCajaLlenado: 'dominio',
 };
 
 /** Nombres de todos los métodos del contrato. */

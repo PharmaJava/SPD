@@ -121,6 +121,16 @@ impl Cargado {
             })
             .collect();
         mapa.insert("lineasReparto".into(), Value::Array(lineas));
+        // Llenado por medicamento: las celdas de cada medicamento con su lote. Sólo si el reparto se puede ubicar
+        // entero en el mapa; si no, la interfaz se queda con el llenado alvéolo a alvéolo.
+        if !self.res.lineas_reparto.is_empty() {
+            let cn_de = |id: i64| self.aux.envase(id).map(|e| e.cn.clone());
+            if let Ok(pasos) = spd_dominio::llenado::pasos_por_medicamento(&self.res, &cn_de) {
+                if let Ok(v) = serde_json::to_value(pasos) {
+                    mapa.insert("pasosLlenado".into(), v);
+                }
+            }
+        }
         EvaluacionPreparacion {
             resultado: mapa,
             paciente: self.paciente.clone(),

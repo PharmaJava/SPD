@@ -4,6 +4,7 @@ pub mod carga;
 pub mod ciclo;
 pub mod documentos;
 pub mod entrega;
+pub mod flujo;
 pub mod residencia;
 pub mod util;
 pub mod vistas;
