@@ -21,6 +21,7 @@ use spd_dominio::etiquetas_hoja::{
     ESCALA_MIN_PCT, MODOS_IMPRESION,
 };
 use spd_dominio::gs1::{normalizar_cn, parsear_gs1, OpcionesGS1, GS};
+use spd_dominio::llenado::{comprobar_caja_escaneada, CajaLeida, PasoLlenado};
 use spd_dominio::origen_paciente::{
     buscar_centro_igual, etiqueta_tipo_centro, sugerir_centros, ConIdNombre, ConNombre, TipoCentro,
     MAX_SUGERENCIAS, TIPOS_CENTRO,
@@ -57,6 +58,7 @@ pub const METODOS: &[&str] = &[
     "validarRollo",
     "validarAjustable",
     "libresDesde",
+    "comprobarCajaLlenado",
 ];
 
 /// Constantes de regla que la interfaz enseña (topes en la ayuda de un campo, listas de opciones…).
@@ -302,6 +304,12 @@ pub fn despachar(_estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Va
             let r: RejillaHoja = arg(args, 0)?;
             let primera: PosicionLibre = arg(args, 1)?;
             Ok(libres_desde(&r, &primera))
+        }),
+        // comprobarCajaLlenado(paso, caja) → envaseId
+        "comprobarCajaLlenado" => responder(|| {
+            let paso: PasoLlenado = arg(args, 0)?;
+            let caja: CajaLeida = arg(args, 1)?;
+            regla(comprobar_caja_escaneada(&paso, &caja))
         }),
         _ => return None,
     })
@@ -660,6 +668,28 @@ mod pruebas {
                 .len(),
             1
         );
+    }
+
+    #[test]
+    fn la_caja_del_llenado_por_medicamento_la_comprueba_el_dominio() {
+        let paso = json!({
+            "tratamientoId": 1, "nombre": "Inventadol", "resumen": "1 × 1", "unidadesTotal": 1,
+            "celdas": [{ "mapa": 0, "fila": 0, "columna": 0, "fecha": "2026-11-02", "momentoId": 1, "unidades": 1,
+                         "cantidad": "1", "envaseId": 11, "lote": "A-1" }],
+            "lotes": [{ "envaseId": 11, "cn": "700001", "lote": "A-1", "caducidad": "2027-06-30", "celdas": 1 }],
+        });
+        let bien = json!({ "cn": "700001", "lote": "A1", "caducidad": "2027-06-30" });
+        assert_eq!(
+            llamar("comprobarCajaLlenado", json!([paso, bien]))["datos"],
+            11
+        );
+        let otra = json!({ "cn": "700001", "lote": "B-9", "caducidad": "2027-06-30" });
+        let r = llamar("comprobarCajaLlenado", json!([paso, otra]));
+        assert_eq!(r["ok"], false);
+        assert_eq!(r["codigo"], COD_DOMINIO);
+        let p: PasoLlenado = serde_json::from_value(paso).unwrap();
+        let c: CajaLeida = serde_json::from_value(otra).unwrap();
+        assert_eq!(r["error"], comprobar_caja_escaneada(&p, &c).unwrap_err());
     }
 
     #[test]

@@ -173,6 +173,7 @@
                   {/each}
                 </ul>
                 {#if ps.length > 6}<p class="suave pequeno sin-margen">Y {ps.length - 6} más (en la ficha de cada paciente, pestaña Blísteres).</p>{/if}
+                {#if col.estado === 'preparado'}<button class="btn enlace pequeno" type="button" onclick={() => ir('blisteres/revision')} data-prueba="hoy-cola">Ver la cola de validación</button>{/if}
               {/if}
             </section>
           {/each}
@@ -200,6 +201,7 @@
               <div class="txt"><span class="rot"><Icono n={gr.icono} tam={16} />{gr.rot}{#if t.visto} · visto{/if}</span><div>{t.texto}</div></div>
               <div class="acciones-aviso">
                 <button class="btn" onclick={() => (d.prep ? abrirPreparacion(d.prep) : ir(d.ruta))} aria-label="{d.texto}: {t.texto}">{d.texto}<Icono n="flecha" tam={16} /></button>
+                {#if t.tipo === 'alerta_calidad'}<button class="btn" onclick={() => ir('blisteres/lote')} data-prueba="hoy-buscar-lote" aria-label="Buscar por lote: {t.texto}">Buscar por lote<Icono n="flecha" tam={16} /></button>{/if}
                 {#if !t.protegido}
                   {#if !t.visto}<button class="btn mini" type="button" onclick={() => verAviso(t)} data-prueba="aviso-visto" aria-label="Marcar como visto: {t.texto}">Marcar como visto</button>{/if}
                   <button class="btn mini" type="button" onclick={() => sacarAviso(t)} data-prueba="aviso-quitar" aria-label="Quitar este aviso: {t.texto}">Quitar</button>

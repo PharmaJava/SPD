@@ -1,10 +1,14 @@
+import type { OmisionEntrada, SustitucionEntrada } from '../../../servicios/api.ts';
 export interface EntradaPreparar {
   paciente: { id: number; nombre: string } | null;
   modoInicio: 'lunes' | 'hoy' | 'otra';
   desde: string; dias: 7 | 14 | 28; validez: number; justificacion: string;
+  /** Medicamentos que no van en este blíster (con su motivo) y sustituciones: viajan en la evaluación y se guardan con el blíster. */
+  omisiones?: OmisionEntrada[];
+  sustituciones?: SustitucionEntrada[];
 }
 /** Bloqueos que no impiden PREPARAR: sólo impiden validar (lo hará otra persona o más tarde). */
-export const SOLO_PARA_VALIDAR = ['ROL_NO_PUEDE_VALIDAR', 'CONSENTIMIENTO_NO_VIGENTE', 'ALERGIA_SIN_CONFIRMAR'];
+export const SOLO_PARA_VALIDAR = ['ROL_NO_PUEDE_VALIDAR', 'CONSENTIMIENTO_NO_VIGENTE', 'ALERGIA_SIN_CONFIRMAR', 'OMISION_SIN_ACEPTAR'];
 
 /** Quién recoge el SPD (formulario de entrega, de una en una o por lotes). */
 export interface DatosRecoge {

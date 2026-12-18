@@ -3,9 +3,16 @@
    * Paso 2 · Llenar: el mapa del blíster es el protagonista. Se elige un medicamento (clic, número o
    * escaneando su caja) y la pantalla resalta el SIGUIENTE alvéolo con las unidades que van.
    * Lo marcado se guarda solo en este equipo para poder retomarlo tras una interrupción.
+   *
+   * Dos modos (preferencia de este equipo): «alvéolo a alvéolo» (el de siempre) y «por medicamento»
+   * (LlenarPorMedicamento: se escanea una caja y se encienden todos sus alvéolos). Al terminar por medicamento sale la
+   * prerrevisión con el total de cada alvéolo.
    */
   import { spd } from '../../api.ts';
-  import type { Ajustes, CeldaBlister, EvaluacionPreparacion, MapaBlister, Resultado } from '../../../servicios/api.ts';
+  import type { Ajustes, CeldaBlister, EvaluacionPreparacion, MapaBlister, Resultado, SustitucionEntrada, VerificacionCaja } from '../../../servicios/api.ts';
+  import CambiosMedicamento from './CambiosMedicamento.svelte';
+  import LlenarPorMedicamento from './LlenarPorMedicamento.svelte';
+  import Prerrevision from './Prerrevision.svelte';
   import { pedidor, vigente, type Pedido } from '../../lib/dominio.ts';
   import { fecha, unidades } from '../../lib/formato.ts';
   import '../../estilos/u2.css';
@@ -14,14 +21,29 @@
   import Modal from './Modal.svelte';
   import Nota from './Nota.svelte';
   import Ayuda from '../../componentes/Ayuda.svelte';
+  import { guardarModoLlenado, leerModoLlenado, type ModoLlenado } from '../../componentes/util.ts';
   import { colorMed, guardarLocal, ir, leerLocal, pita } from './util.ts';
   import { QUE_HACER, solucionComun } from './ayuda-bloqueos.ts';
 
   type Tarea = { clave: string; mapa: number; fila: number; columna: number; tratamientoId: number; unidades: number; lote?: string };
-  let { evaluacion, claveGuardado, ajustes, marcando, errorMarcar, codigoMarcar = '', pacienteIdPrep, yaPreparado = false, onMarcar, onHoja, onAtras }: {
+  type Condiciones = { temperatura: number; humedad: number; observaciones?: string };
+  let { evaluacion, claveGuardado, ajustes, marcando, errorMarcar, codigoMarcar = '', pacienteIdPrep, yaPreparado = false, rol = null, cambiosBloqueados = false,
+    onMarcar, onHoja, onAtras, onVerificar, onOmitir, onQuitarOmision, onSustituir, onQuitarSustitucion, onCancelar, onPdfEtiqueta }: {
     evaluacion: EvaluacionPreparacion; claveGuardado: string; ajustes: Ajustes | null; marcando: boolean; errorMarcar: string; codigoMarcar?: string; pacienteIdPrep?: number; yaPreparado?: boolean;
-    onMarcar: (c: { temperatura: number; humedad: number; observaciones?: string }) => void; onHoja: () => void; onAtras: () => void;
+    rol?: string | null; cambiosBloqueados?: boolean;
+    onMarcar: (c: Condiciones) => void; onHoja: () => void; onAtras: () => void;
+    onVerificar: (v: VerificacionCaja) => void;
+    onOmitir: (tratamientoId: number, motivo: string) => void; onQuitarOmision: (tratamientoId: number) => void;
+    onSustituir: (s: SustitucionEntrada) => void; onQuitarSustitucion: (tratamientoId: number) => void;
+    /** Cancelar la preparación (con motivo: si ya está guardada, se anula). */
+    onCancelar: (motivo: string) => void;
+    /** Guarda el blíster como preparado (sin pasar a Validar) y descarga la etiqueta provisional en PDF. */
+    onPdfEtiqueta: (c: Condiciones) => Promise<string>;
   } = $props();
+
+  // Modo de llenado: preferencia de ESTE equipo (no es un dato de nadie; se guarda junto al aspecto).
+  let modoLlenado = $state<ModoLlenado>(leerModoLlenado());
+  function cambiarModo(m: ModoLlenado) { modoLlenado = m; guardarModoLlenado(m); }
 
   // ── tareas en orden de llenado (el orden de celdas lo da el programa; aquí sólo se recorre) ──
   // Hasta que llega el orden de ESTOS mapas no hay tareas ni se puede marcar nada (ni dar el blíster por preparado):
@@ -146,11 +168,13 @@
     }
     if (ids.length > 1) { aviso = { g: 'atencion', t: 'Ese lote sale en más de un medicamento de este blíster: elígelo en la lista.' }; return; }
     activo = ids[0];
+    for (const envaseId of new Set(coinciden.map(x => x.envaseId))) onVerificar({ envaseId, origen: 'lector' });
     const nombre = evaluacion.leyenda.find(m => m.tratamientoId === ids[0])?.nombre ?? '';
     const p = progreso[ids[0]];
     aviso = p && p.hechos >= p.total ? { g: 'info', t: `${nombre}: ya estaba todo marcado.` } : { g: 'ok', t: `Caja correcta: ${nombre}, lote ${l.lote}.` };
   }
   function teclaGlobal(e: KeyboardEvent) {
+    if (modoLlenado === 'medicamento') return;   // el modo por medicamento tiene sus propias teclas
     const t = e.target as HTMLElement | null;
     if (t && t.closest('input,textarea,select,button,a,dialog')) return;
     if (e.altKey || e.ctrlKey || e.metaKey) return;   // Alt+número es cambiar de sección (atajo global), no elegir medicamento
@@ -170,7 +194,39 @@
     if (!temperatura.trim() || !humedad.trim() || !Number.isFinite(num(temperatura)) || !Number.isFinite(num(humedad))) { errorSala = 'Anota la temperatura y la humedad de la sala: son un registro obligatorio de la preparación.'; return; }
     if (faltan > 0) confirmando = true; else marcar();
   }
-  function marcar() { confirmando = false; onMarcar({ temperatura: num(temperatura), humedad: num(humedad), observaciones: observaciones.trim() || undefined }); }
+  function marcar() { confirmando = false; prerrevision = false; onMarcar(condiciones()); }
+  const condiciones = (): Condiciones => ({ temperatura: num(temperatura), humedad: num(humedad), observaciones: observaciones.trim() || undefined });
+  function salaAnotada(): boolean {
+    if (!temperatura.trim() || !humedad.trim() || !Number.isFinite(num(temperatura)) || !Number.isFinite(num(humedad))) { errorSala = 'Anota la temperatura y la humedad de la sala: son un registro obligatorio de la preparación.'; return false; }
+    return true;
+  }
+
+  // ── prerrevisión (al terminar por medicamento) ──
+  let prerrevision = $state(false); let errorPre = $state(''); let guardandoPdf = $state(false);
+  function continuarPre() {
+    errorPre = ''; errorSala = '';
+    if (!salaAnotada()) { errorPre = errorSala; return; }
+    if (faltan > 0) { errorPre = `En pantalla faltan ${faltan} ${faltan === 1 ? 'puesto' : 'puestos'} por marcar.`; return; }
+    marcar();
+  }
+  async function pdfPre() {
+    errorPre = ''; errorSala = '';
+    if (!salaAnotada()) { errorPre = `${errorSala} Antes de descargar la etiqueta el blíster se guarda como preparado.`; return; }
+    if (faltan > 0) { errorPre = `En pantalla faltan ${faltan} ${faltan === 1 ? 'puesto' : 'puestos'} por marcar.`; return; }
+    guardandoPdf = true;
+    try { errorPre = await onPdfEtiqueta(condiciones()); } finally { guardandoPdf = false; }
+  }
+
+  // ── cancelar la preparación ──
+  let cancelando = $state(false); let motivoCancelar = $state(''); let errorCancelar = $state('');
+  function cancelar() {
+    errorCancelar = '';
+    if (motivoCancelar.trim().length < 5) { errorCancelar = 'Escribe el motivo (al menos 5 caracteres).'; return; }
+    cancelando = false; onCancelar(motivoCancelar.trim()); motivoCancelar = '';
+  }
+
+  // ── omitir o sustituir (modo alvéolo a alvéolo: sobre el medicamento elegido) ──
+  let cambio = $state<'omitir' | 'sustituir' | null>(null);
 
   const dia = (f: string | null) => f ? fecha(f) : '';
   const sigMapa = $derived(siguiente ? evaluacion.mapas.find(m => m.indice === siguiente!.mapa) : null);
@@ -179,11 +235,43 @@
 
 <svelte:window onkeydown={teclaGlobal} />
 
+<div class="fila margen-s" role="group" aria-label="Modo de llenado">
+  <span class="negrita">Modo de llenado:</span>
+  <button class="btn mini" class:principal={modoLlenado === 'alveolo'} type="button" aria-pressed={modoLlenado === 'alveolo'} onclick={() => cambiarModo('alveolo')} data-prueba="modo-alveolo">Alvéolo a alvéolo</button>
+  <button class="btn mini" class:principal={modoLlenado === 'medicamento'} type="button" aria-pressed={modoLlenado === 'medicamento'} onclick={() => cambiarModo('medicamento')} data-prueba="modo-medicamento">Por medicamento</button>
+  <Ayuda titulo="Modo de llenado">«Alvéolo a alvéolo»: la pantalla señala el siguiente alvéolo y se marca uno a uno. «Por medicamento»: se escanea la caja de un medicamento, se encienden todos los alvéolos donde va con su cantidad y se reparte de una vez. En los dos, el farmacéutico valida después alvéolo por alvéolo. Se recuerda en este equipo.</Ayuda>
+</div>
 {#if ordenR && !ordenR.ok}
   <Nota gravedad="bloqueo">No se ha podido preparar el orden de llenado: {ordenR.error}</Nota>
 {:else if !ordenR}
   <div class="tarjeta cargando-linea">Preparando el orden de llenado…</div>
 {/if}
+{#snippet sala()}
+    <section class="tarjeta" aria-labelledby="t-sala">
+      <h2 id="t-sala">Condiciones de la sala <Ayuda titulo="Condiciones de la sala">Temperatura y humedad de la zona donde se prepara, medidas al llenar. Quedan anotadas en el registro de este blíster.</Ayuda></h2>
+      <div class="dos-campos">
+        <div class="campo"><label for="temp">Temperatura (°C)</label><input id="temp" bind:value={temperatura} inputmode="decimal" data-prueba="temperatura" class:error={!!errorSala && !temperatura.trim()} /></div>
+        <div class="campo"><label for="hum">Humedad (%)</label><input id="hum" bind:value={humedad} inputmode="decimal" data-prueba="humedad" class:error={!!errorSala && !humedad.trim()} /></div>
+      </div>
+      <div class="campo"><label for="obs">Observaciones (opcional)</label><textarea id="obs" bind:value={observaciones}></textarea></div>
+      {#if errorSala}<Nota gravedad="bloqueo">{errorSala}</Nota>{/if}
+      {#if errorMarcar}
+        {@const sol = solucionComun(codigoMarcar, errorMarcar, pacienteIdPrep)}
+        <Nota gravedad="bloqueo">{errorMarcar}{#if QUE_HACER[codigoMarcar]}<br /><span class="suave">{QUE_HACER[codigoMarcar]}</span>{/if}
+          {#snippet accion()}{#if sol}<button class="btn" type="button" onclick={() => (sol.hacer ? sol.hacer() : ir(sol.ruta!))}>{sol.texto}</button>{/if}{/snippet}
+        </Nota>
+      {/if}
+    </section>
+{/snippet}
+
+{#if modoLlenado === 'medicamento'}
+  <div class="apilado">
+    <LlenarPorMedicamento {evaluacion} bind:hechosLista {claveGuardado} {ajustes} pacienteId={pacienteIdPrep} {rol} {cambiosBloqueados} {onVerificar}
+      {onOmitir} {onQuitarOmision} {onSustituir} {onQuitarSustitucion} onTerminado={() => { errorPre = ''; prerrevision = true; }} />
+    <div class="fila"><button class="btn" type="button" onclick={() => { errorPre = ''; prerrevision = true; }} disabled={!evaluacion.totalesAlveolo} data-prueba="abrir-prerrevision">Prerrevisión: total de cada alvéolo</button><span class="espacio"></span><button class="btn mini" type="button" onclick={onHoja}>Hoja de trabajo para la mesa</button></div>
+    {@render sala()}
+  </div>
+{:else}
 <div class="dos-col">
   <section class="tarjeta" aria-labelledby="t-mapa-llenar">
     <div class="fila"><h2 id="t-mapa-llenar" class="sin-margen">Mapa del blíster</h2><span class="espacio"></span>
@@ -235,27 +323,40 @@
         <span class="ayuda" data-prueba="pista-legible">¿El lector no lee el código? Escribe el texto que va debajo, con los paréntesis.</span>
       </div>
       <Leyenda leyenda={evaluacion.leyenda} {activo} {progreso} seleccionable mostrarDescripcion onElegir={elegir} />
-    </section>
-    <section class="tarjeta" aria-labelledby="t-sala">
-      <h2 id="t-sala">Condiciones de la sala <Ayuda titulo="Condiciones de la sala">Temperatura y humedad de la zona donde se prepara, medidas al llenar. Quedan anotadas en el registro de este blíster.</Ayuda></h2>
-      <div class="dos-campos">
-        <div class="campo"><label for="temp">Temperatura (°C)</label><input id="temp" bind:value={temperatura} inputmode="decimal" data-prueba="temperatura" class:error={!!errorSala && !temperatura.trim()} /></div>
-        <div class="campo"><label for="hum">Humedad (%)</label><input id="hum" bind:value={humedad} inputmode="decimal" data-prueba="humedad" class:error={!!errorSala && !humedad.trim()} /></div>
-      </div>
-      <div class="campo"><label for="obs">Observaciones (opcional)</label><textarea id="obs" bind:value={observaciones}></textarea></div>
-      {#if errorSala}<Nota gravedad="bloqueo">{errorSala}</Nota>{/if}
-      {#if errorMarcar}
-        {@const sol = solucionComun(codigoMarcar, errorMarcar, pacienteIdPrep)}
-        <Nota gravedad="bloqueo">{errorMarcar}{#if QUE_HACER[codigoMarcar]}<br /><span class="suave">{QUE_HACER[codigoMarcar]}</span>{/if}
-          {#snippet accion()}{#if sol}<button class="btn" type="button" onclick={() => (sol.hacer ? sol.hacer() : ir(sol.ruta!))}>{sol.texto}</button>{/if}{/snippet}
-        </Nota>
+      {#if medActivo && !cambiosBloqueados}
+        <div class="fila margen-s" style="gap:.3rem">
+          <span class="suave pequeno">{medActivo.nombre}:</span>
+          <button class="btn mini" type="button" onclick={() => (cambio = 'omitir')} data-prueba="omitir-activo">Omitir en este blíster</button>
+          {#if medActivo.sustituyeA}<button class="btn mini" type="button" onclick={() => onQuitarSustitucion(medActivo.tratamientoId)}>Quitar sustitución</button>
+          {:else}<button class="btn mini" type="button" onclick={() => (cambio = 'sustituir')}>Sustituir</button>{/if}
+        </div>
       {/if}
+      {#each evaluacion.omitidos ?? [] as o (o.tratamientoId)}
+        <Nota gravedad="atencion"><strong>{o.nombre}</strong> no va en este blíster: {o.motivo}.
+          {#snippet accion()}{#if !cambiosBloqueados}<button class="btn mini" type="button" onclick={() => onQuitarOmision(o.tratamientoId)}>Quitar la omisión</button>{/if}{/snippet}</Nota>
+      {/each}
     </section>
+    {@render sala()}
   </aside>
 </div>
+{/if}
+
+<CambiosMedicamento bind:modo={cambio} tratamiento={medActivo ? { id: medActivo.tratamientoId, nombre: medActivo.nombre } : null} {rol}
+  onOmitir={(m) => { if (medActivo) onOmitir(medActivo.tratamientoId, m); }} {onSustituir} />
+<Prerrevision bind:abierto={prerrevision} {evaluacion} ocupado={marcando || guardandoPdf} error={errorPre || errorMarcar} onContinuar={continuarPre} onPdf={pdfPre} />
+<Modal titulo="Cancelar la preparación" bind:abierto={cancelando}>
+  <p>{yaPreparado ? 'El blíster ya está guardado: se ANULARÁ con este motivo (queda en el historial).' : 'Se descarta lo marcado en pantalla. Ninguna caja se ha descontado.'}</p>
+  <div class="campo"><label for="motivo-cancelar">Motivo</label><textarea id="motivo-cancelar" bind:value={motivoCancelar} data-prueba="motivo-cancelar"></textarea></div>
+  {#if errorCancelar}<Nota gravedad="bloqueo">{errorCancelar}</Nota>{/if}
+  {#snippet pie()}
+    <button class="btn" type="button" onclick={() => (cancelando = false)}>Seguir llenando</button>
+    <button class="btn peligro" type="button" onclick={cancelar} data-prueba="confirmar-cancelar">Cancelar la preparación</button>
+  {/snippet}
+</Modal>
 
 <div class="barra-acciones">
   <button class="btn" type="button" onclick={onAtras}>← Volver a revisar</button>
+  <button class="btn" type="button" onclick={() => { errorCancelar = ''; cancelando = true; }} data-prueba="cancelar-preparacion">Cancelar preparación</button>
   <span class="espacio"></span>
   {#if faltan > 0}<span class="suave">Faltan {faltan} {faltan === 1 ? 'puesto' : 'puestos'} por marcar.</span>{/if}
   <button class="btn principal grande" type="button" onclick={pedirMarcar} disabled={marcando || !listo} data-prueba="marcar-preparado">

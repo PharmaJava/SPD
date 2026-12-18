@@ -80,7 +80,7 @@ fn no_implementado() -> Value {
 #[test]
 fn la_lista_de_metodos_es_la_de_metodos_ts() {
     let ts = grupos_ts();
-    assert_eq!(ts.len(), 109, "{ts:?}");
+    assert_eq!(ts.len(), 118, "{ts:?}");
     let de = |g: &str| {
         ts.iter()
             .filter(|(_, x)| x == g)
@@ -97,7 +97,7 @@ fn la_lista_de_metodos_es_la_de_metodos_ts() {
     assert_eq!(clinica::METODOS, &clin[..corte]);
     assert_eq!(preparacion::METODOS, &clin[corte..]);
     assert_eq!(preparacion::METODOS.first(), Some(&"evaluarPreparacion"));
-    assert_eq!(preparacion::METODOS.last(), Some(&"vistaJustificanteLote"));
+    assert_eq!(preparacion::METODOS.last(), Some(&"vistaAlbaranEntrega"));
     assert!(preparacion::METODOS.contains(&"listarPlantillasDocumento"));
     assert_eq!(externa::METODOS, de("externa").as_slice());
     assert_eq!(dominio::METODOS, de("dominio").as_slice());

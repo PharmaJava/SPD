@@ -143,3 +143,23 @@ dialog.u2-modal footer { padding: .9rem 1.4rem; border-top: 1px solid var(--bord
 .indicacion-siguiente > .espacio { flex: 1 1 15rem; min-width: 0; }
 .indicacion-siguiente > .btn.grande { flex: 1 0 auto; max-width: 100%; }
 @media (min-width: 1500px) { .indicacion-siguiente > .btn.grande { flex: 0 0 auto; } }
+/* Llenado por medicamento y prerrevisión */
+.mapa.compacto { min-width: 0; }
+.alveolo.iluminada { border-color: var(--acento-fuerte); background: var(--acento); color: var(--sobre-acento); box-shadow: 0 0 0 3px var(--acento-fondo); opacity: 1; z-index: 1; }
+.cantidad-grande { font-size: 2.1rem; font-weight: 900; line-height: 1; }
+.mapas-lado { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); }
+.mapas-lado h3 { margin: 0 0 .3rem; font-size: 1rem; }
+.tarjetas-med { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); margin-bottom: .8rem; }
+.tarjeta-med { border: 2px solid var(--borde); border-radius: var(--radio); padding: .55rem .7rem; background: var(--superficie); display: flex; flex-direction: column; gap: .2rem; text-align: left; font: inherit; color: inherit; }
+button.tarjeta-med { cursor: pointer; }
+.tarjeta-med .nombre { font-weight: 800; }
+.tarjeta-med .resumen { font-size: 1.05rem; font-weight: 700; }
+.tarjeta-med.en-curso { border-color: var(--acento); box-shadow: 0 0 0 3px var(--acento-fondo); background: var(--acento-fondo); }
+.tarjeta-med.completado { border-color: var(--ok); background: var(--ok-fondo); }
+.tarjeta-med.omitido { border-style: dashed; opacity: .8; }
+.prerrevision-mapas { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+.mapa.prerrevision { min-width: 0; }
+.alveolo.total { font-size: 1.7rem; font-weight: 900; min-height: 48px; }
+.alveolo.total.col-1, .mapa.prerrevision .cab.col-1 { background: var(--superficie-2); }
+.alveolo.total.col-0, .mapa.prerrevision .cab.col-0 { background: var(--superficie); }
+.alveolo.total.vacio-total { color: var(--texto-suave); }

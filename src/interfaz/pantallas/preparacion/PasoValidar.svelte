@@ -48,7 +48,12 @@
   const noComprobables = $derived(ev.avisos.filter(a => a.codigo === 'ALERGIA_GRUPO_NO_COMPROBABLE'));
   const alergiaSinConfirmar = $derived(ev.bloqueos.some(b => b.codigo === 'ALERGIA_SIN_CONFIRMAR'));
   let alergiaRevisada = $state(false);
-  const OCULTOS = ['ROL_NO_PUEDE_VALIDAR', 'ALERGIA_SIN_CONFIRMAR'];   // el de rol ya tiene su aviso; la alergia, su tarjeta
+  // Medicamentos que NO van en este blíster: se enseñan a la vista y el farmacéutico tiene que aceptarlos uno a uno con su motivo.
+  const omitidos = $derived(ev.omitidos ?? []);
+  const sustituciones = $derived(ev.sustituciones ?? []);
+  const omisionSinAceptar = $derived(ev.bloqueos.some(b => b.codigo === 'OMISION_SIN_ACEPTAR'));
+  let omisionesAceptadas = $state(false);
+  const OCULTOS = ['ROL_NO_PUEDE_VALIDAR', 'ALERGIA_SIN_CONFIRMAR', 'OMISION_SIN_ACEPTAR'];   // el de rol ya tiene su aviso; la alergia y las omisiones, su tarjeta
   // Los bloqueos tal como se enseñan los junta el programa. Hasta que llegan los de ESTA evaluación no se valida.
   let pedidoBloqueos = $state<Pedido<Bloqueo[]> | null>(null);
   const pedirBloqueos = pedidor((b: Bloqueo[], u: ReturnType<typeof entradasBloqueos>[1]) => spd.bloqueosParaMostrar(b, u), (x) => (pedidoBloqueos = x));
@@ -71,14 +76,15 @@
     if (!bloqueosR?.ok) return;   // sin haber enseñado los bloqueos de esta evaluación no se valida
     validando = true; errorValidar = '';
     // La confirmación sólo viaja si la persona la ha marcado en pantalla Y hay una posible alergia delante.
-    const opc: { confirmarAlergias?: boolean; validadorId?: number } = {};
+    const opc: { confirmarAlergias?: boolean; validadorId?: number; aceptarOmisiones?: boolean } = {};
     if (alergiaSinConfirmar && alergiaRevisada) opc.confirmarAlergias = true;
+    if (omisionSinAceptar && omisionesAceptadas) opc.aceptarOmisiones = true;
     if (sinPin && validadorId !== null) opc.validadorId = validadorId;
     const r = await spd.validarPreparacion(preparacion.id, Object.keys(opc).length ? opc : undefined);
     if (!r.ok) {
       errorValidar = mensajeError(r);
       const o = await spd.obtenerPreparacion(preparacion.id);
-      if (o.ok) { evalLocal = o.datos.evaluacion; alergiaRevisada = false; }
+      if (o.ok) { evalLocal = o.datos.evaluacion; alergiaRevisada = false; omisionesAceptadas = false; }
       validando = false; return;
     }
     validando = false;
@@ -150,6 +156,39 @@
           <Nota gravedad="info">Esta posible alergia la tiene que revisar un farmacéutico (o el titular) antes de validar el blíster.</Nota>
         {/if}
       {/if}
+    </section>
+  {/if}
+
+  {#if omitidos.length}
+    <section class="tarjeta" aria-labelledby="t-omitidos" data-prueba="omitidos">
+      <h2 id="t-omitidos">Medicamentos que NO van en este blíster</h2>
+      <Nota gravedad={validada ? 'atencion' : 'bloqueo'}>
+        En la etiqueta saldrán como «medicamento saltado (*)».
+        <ul class="margen-s">{#each omitidos as o (o.tratamientoId)}<li><strong>{o.nombre}</strong>: {o.motivo}</li>{/each}</ul>
+      </Nota>
+      {#if !validada && omisionSinAceptar}
+        {#if puede}
+          <label class="fila" style="gap:.8rem;cursor:pointer">
+            <input type="checkbox" bind:checked={omisionesAceptadas} style="width:1.6rem;min-height:1.6rem" data-prueba="aceptar-omisiones" />
+            <span class="negrita">Acepto que este blíster sale sin {omitidos.length === 1 ? 'este medicamento' : 'estos medicamentos'}, por el motivo anotado.</span>
+          </label>
+          <p class="suave pequeno sin-margen">Sin esta aceptación el blíster no se puede validar. Queda anotado quién la ha dado y cuándo.</p>
+        {:else}
+          <Nota gravedad="info">Lo tiene que aceptar un farmacéutico (o el titular) al validar.</Nota>
+        {/if}
+      {/if}
+    </section>
+  {/if}
+
+  {#if sustituciones.length}
+    <section class="tarjeta" aria-labelledby="t-sustituciones" data-prueba="sustituciones">
+      <h2 id="t-sustituciones">Medicamentos sustituidos en este blíster</h2>
+      <ul class="lista-plana">
+        {#each sustituciones as s (s.tratamientoId)}
+          <li><span class="espacio"><strong>{s.nombreSustituto}</strong> (CN {s.cnSustituto}) en lugar de {s.nombreOriginal || 'CN ' + s.cnOriginal}<br />
+            <span class="suave pequeno">Motivo: {s.motivo}{s.aparienciaCambia ? ' · cambia el aspecto: compara con la descripción del sustituto' : ''}</span></span></li>
+        {/each}
+      </ul>
     </section>
   {/if}
 
@@ -261,7 +300,7 @@
   <button class="btn" type="button" onclick={onAtras} disabled={validada}>← Volver a llenar</button>
   <span class="espacio"></span>
   {#if !validada}
-    {#if puede}<button class="btn principal grande" type="button" onclick={validar} disabled={!bloqueosR?.ok || !comparado || validando || (alergiaSinConfirmar && !alergiaRevisada) || (sinPin && (validadorId === null || !confirmoIdentidad))} data-prueba="validar">{validando ? 'Validando…' : 'Validar el blíster'}</button>{/if}
+    {#if puede}<button class="btn principal grande" type="button" onclick={validar} disabled={!bloqueosR?.ok || !comparado || validando || (alergiaSinConfirmar && !alergiaRevisada) || (omisionSinAceptar && !omisionesAceptadas) || (sinPin && (validadorId === null || !confirmoIdentidad))} data-prueba="validar">{validando ? 'Validando…' : 'Validar el blíster'}</button>{/if}
   {:else if !entregada}
     <button class="btn principal grande" type="button" onclick={() => (entregando = true)} data-prueba="registrar-entrega">Registrar entrega</button>
   {:else}

@@ -24,17 +24,21 @@ use crate::bd::Bd;
 use crate::contexto::{Contexto, DatosAuditoria, Validador};
 use crate::contrato::{
     CrearPreparacionParams, EntregaEntrada, EstadoPreparacion, EvaluacionPreparacion,
-    EvaluarPreparacionParams, FiltroEstadoPreparacion, FiltroPreparaciones, OpcionesValidacion,
-    PreparacionConEvaluacion, PreparacionDto, RolUsuario, UsuarioPublico,
+    EvaluarPreparacionParams, FiltroEstadoPreparacion, FiltroPreparaciones, OmisionPreparacion,
+    OpcionesMarcarPreparada, OpcionesValidacion, OrigenVerificacion, PreparacionConEvaluacion,
+    PreparacionDto, RolUsuario, SustitucionEntrada, UsuarioPublico, VerificacionCaja,
 };
 use crate::error::{ErrorSpd, ResultadoSpd, COD_ERROR_INTERNO};
+use spd_dominio::cambios_blister::{comprobar_reutilizacion, CajaReutilizable};
+use spd_dominio::gs1::normalizar_cn;
 
 /// Estos bloqueos se exigen al VALIDAR, no al guardar el borrador; el solape lo dice `exigir_sin_solape`.
-const BLOQUEOS_SIN_GUARDAR: [&str; 4] = [
+const BLOQUEOS_SIN_GUARDAR: [&str; 5] = [
     "ROL_NO_PUEDE_VALIDAR",
     "CONSENTIMIENTO_NO_VIGENTE",
     "ALERGIA_SIN_CONFIRMAR",
     "PERIODO_SOLAPADO",
+    "OMISION_SIN_ACEPTAR",
 ];
 
 pub const SQL_PREP: &str = "SELECT p.*, pa.nombre || ' ' || pa.apellido1 || COALESCE(' ' || NULLIF(TRIM(pa.apellido2), ''), '') AS pac_nombre,
@@ -156,6 +160,14 @@ struct Condiciones {
 }
 
 fn validar_condiciones(p: &CrearPreparacionParams) -> ResultadoSpd<Condiciones> {
+    condiciones(p.temperatura, p.humedad, p.observaciones.as_deref())
+}
+
+fn condiciones(
+    temperatura: Option<f64>,
+    humedad: Option<f64>,
+    observaciones: Option<&str>,
+) -> ResultadoSpd<Condiciones> {
     let num = |v: Option<f64>, campo: &str, min: f64, max: f64| -> ResultadoSpd<Option<f64>> {
         match v {
             None => Ok(None),
@@ -165,9 +177,9 @@ fn validar_condiciones(p: &CrearPreparacionParams) -> ResultadoSpd<Condiciones> 
             Some(x) => Ok(Some(x)),
         }
     };
-    let temperatura = num(p.temperatura, "temperatura", -20.0, 60.0)?;
-    let humedad = num(p.humedad, "humedad", 0.0, 100.0)?;
-    let mut observaciones = texto_o_null(p.observaciones.as_deref());
+    let temperatura = num(temperatura, "temperatura", -20.0, 60.0)?;
+    let humedad = num(humedad, "humedad", 0.0, 100.0)?;
+    let mut observaciones = texto_o_null(observaciones);
     let mut notas = Vec::new();
     if let Some(t) = temperatura.filter(|t| *t < 15.0 || *t > 25.0) {
         notas.push(format!(
@@ -285,6 +297,7 @@ pub fn cargado_de(
                 solo_envases: solo,
                 confirmar_alergias: false,
                 excluir_preparacion_id: Some(id_de(prep)),
+                cambios: cambios_guardados(bd, id_de(prep))?,
             },
         );
     }
@@ -313,6 +326,213 @@ fn sumar(v: &mut Vec<(i64, f64)>, id: i64, cuartos: f64) {
     }
 }
 
+// ───────────────────────── omitir, sustituir y comprobar cajas ─────────────────────────
+
+/// Cambios pedidos desde la pantalla. La sustitución queda a nombre del rol de la sesión (el dominio exige
+/// farmacéutico o titular).
+pub fn cambios_de_params(
+    u: &UsuarioPublico,
+    omisiones: Option<&Vec<OmisionPreparacion>>,
+    sustituciones: Option<&Vec<SustitucionEntrada>>,
+) -> CambiosCarga {
+    CambiosCarga {
+        omisiones: omisiones.cloned().unwrap_or_default(),
+        sustituciones: sustituciones
+            .map(|v| {
+                v.iter()
+                    .map(|x| SustitucionPedida {
+                        tratamiento_id: x.tratamiento_id,
+                        cn_sustituto: normalizar_cn(&x.cn_sustituto)
+                            .unwrap_or_else(|| x.cn_sustituto.clone()),
+                        motivo: x.motivo.clone(),
+                        descripcion_confirmada: x.confirmar_descripcion,
+                        rol_autoriza: Some(rol_de(u)),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        omisiones_aceptadas: false,
+    }
+}
+
+/// Une los cambios ya guardados de un borrador con los nuevos. Un medicamento ya omitido o sustituido no se vuelve
+/// a registrar (lo guardado no se cambia: para deshacerlo se anula el borrador).
+fn unir_cambios(guardados: CambiosCarga, nuevos: &CambiosCarga) -> ResultadoSpd<CambiosCarga> {
+    let mut out = guardados;
+    let ya = |out: &CambiosCarga, t: i64| {
+        out.omisiones.iter().any(|o| o.tratamiento_id == t)
+            || out.sustituciones.iter().any(|s| s.tratamiento_id == t)
+    };
+    for o in &nuevos.omisiones {
+        if ya(&out, o.tratamiento_id) {
+            return Err(ErrorSpd::new(
+                "Ese medicamento ya tiene un cambio registrado en este borrador: lo registrado no se modifica (anula el borrador si hay que rehacerlo).",
+                "CAMBIO_YA_REGISTRADO",
+            ));
+        }
+        out.omisiones.push(o.clone());
+    }
+    for s in &nuevos.sustituciones {
+        if ya(&out, s.tratamiento_id) {
+            return Err(ErrorSpd::new(
+                "Ese medicamento ya tiene un cambio registrado en este borrador: lo registrado no se modifica (anula el borrador si hay que rehacerlo).",
+                "CAMBIO_YA_REGISTRADO",
+            ));
+        }
+        out.sustituciones.push(s.clone());
+    }
+    Ok(out)
+}
+
+/// Guarda (y audita) las omisiones y sustituciones que la evaluación ha APLICADO y que aún no estaban guardadas.
+fn guardar_cambios(
+    ctx: &dyn Contexto,
+    bd: &Bd,
+    pid: i64,
+    u: &UsuarioPublico,
+    pedidos: &CambiosCarga,
+    c: &Cargado,
+) -> ResultadoSpd<()> {
+    let ahora = ahora_iso(ctx);
+    for o in &c.res.omitidos {
+        let existe = una(
+            bd,
+            "SELECT id FROM preparacion_omision WHERE preparacion_id = ? AND tratamiento_id = ?",
+            params![pid, o.tratamiento_id],
+        )?;
+        if existe.is_some() {
+            continue;
+        }
+        bd.run(
+            "INSERT INTO preparacion_omision(preparacion_id, tratamiento_id, motivo, registrado_por, registrado_en) VALUES (?,?,?,?,?)",
+            params![pid, o.tratamiento_id, o.motivo, u.id, ahora],
+        )?;
+        ctx.auditar(
+            DatosAuditoria::new("omitir", "preparacion")
+                .con_id(pid)
+                .con_despues(json!({ "tratamientoId": o.tratamiento_id, "medicamento": o.nombre, "marca": spd_dominio::cambios_blister::MARCA_SALTADO }))
+                .con_motivo(o.motivo.clone()),
+        )?;
+    }
+    for s in &c.res.sustituciones {
+        let existe = una(
+            bd,
+            "SELECT id FROM preparacion_sustitucion WHERE preparacion_id = ? AND tratamiento_id = ?",
+            params![pid, s.tratamiento_id],
+        )?;
+        if existe.is_some() {
+            continue;
+        }
+        let pedida = pedidos
+            .sustituciones
+            .iter()
+            .find(|x| x.tratamiento_id == s.tratamiento_id);
+        if !puede_validar(rol_de(u)) {
+            return Err(ErrorSpd::new(
+                "Sólo un farmacéutico o el titular puede autorizar una sustitución.",
+                "PERMISO",
+            ));
+        }
+        let rol = if u.rol == RolUsuario::Titular {
+            "titular"
+        } else {
+            "farmaceutico"
+        };
+        bd.run(
+            "INSERT INTO preparacion_sustitucion(preparacion_id, tratamiento_id, cn_original, cn_sustituto, motivo, apariencia_cambia, descripcion_confirmada, autorizado_por, rol_autoriza, registrado_en)
+             VALUES (?,?,?,?,?,?,?,?,?,?)",
+            params![
+                pid,
+                s.tratamiento_id,
+                s.cn_original,
+                s.cn_sustituto,
+                s.motivo,
+                i64::from(s.apariencia_cambia),
+                i64::from(pedida.is_some_and(|p| p.descripcion_confirmada)),
+                u.id,
+                rol,
+                ahora
+            ],
+        )?;
+        ctx.auditar(
+            DatosAuditoria::new("sustituir", "preparacion")
+                .con_id(pid)
+                .con_antes(json!({ "tratamientoId": s.tratamiento_id, "cn": s.cn_original, "medicamento": s.nombre_original }))
+                .con_despues(json!({
+                    "tratamientoId": s.tratamiento_id, "cn": s.cn_sustituto, "medicamento": s.nombre_sustituto,
+                    "aparienciaCambia": s.apariencia_cambia,
+                    "descripcionConfirmada": pedida.is_some_and(|p| p.descripcion_confirmada),
+                }))
+                .con_motivo(s.motivo.clone()),
+        )?;
+    }
+    Ok(())
+}
+
+/// Comprueba y guarda cómo se comprobó cada caja al llenar. Una caja que no está en el blíster no se acepta; los
+/// «datos reutilizados» pasan la regla de `cambios_blister::comprobar_reutilizacion` (confirmados, en custodia, con
+/// unidades y sin caducar).
+fn guardar_verificaciones(
+    ctx: &dyn Contexto,
+    bd: &Bd,
+    pid: i64,
+    u: &UsuarioPublico,
+    verificaciones: &[VerificacionCaja],
+    c: &Cargado,
+) -> ResultadoSpd<()> {
+    let hoy = hoy_iso(ctx);
+    for v in verificaciones {
+        let en_reparto = c
+            .res
+            .lineas_reparto
+            .iter()
+            .any(|l| l.envase_id == v.envase_id);
+        let e = una(
+            bd,
+            "SELECT id, lote, caducidad, numero_serie, estado, unidades_restantes FROM envase WHERE id = ?",
+            [v.envase_id],
+        )?
+        .ok_or_else(|| invalido(format!("La caja {} no existe.", v.envase_id)))?;
+        if !en_reparto {
+            return Err(ErrorSpd::new(
+                format!(
+                    "La caja {} (lote {}) no es una de las de este blíster.",
+                    v.envase_id,
+                    js_texto(campo(&e, "lote"))
+                ),
+                "CAJA_NO_DEL_BLISTER",
+            ));
+        }
+        if v.origen == OrigenVerificacion::DatosReutilizados {
+            let caja = CajaReutilizable {
+                envase_id: v.envase_id,
+                lote: js_texto(campo(&e, "lote")),
+                caducidad: js_texto(campo(&e, "caducidad")),
+                numero_serie: opt_texto(campo(&e, "numero_serie")),
+                estado: js_texto(campo(&e, "estado")),
+                unidades_restantes: js_num(campo(&e, "unidades_restantes")),
+                en_reparto,
+            };
+            comprobar_reutilizacion(&caja, &hoy, v.confirmado)
+                .map_err(|m| ErrorSpd::new(m, "DATOS_REUTILIZADOS_NO_VALIDOS"))?;
+        }
+        let r = bd.run(
+            "INSERT OR IGNORE INTO preparacion_verificacion(preparacion_id, envase_id, origen, registrado_por, registrado_en) VALUES (?,?,?,?,?)",
+            params![pid, v.envase_id, v.origen.como_str(), u.id, ahora_iso(ctx)],
+        )?;
+        if r.cambios == 1 {
+            let mut d = DatosAuditoria::new("comprobar_caja", "preparacion")
+                .con_id(pid)
+                .con_despues(json!({ "envaseId": v.envase_id, "lote": campo(&e, "lote"), "origen": v.origen.como_str() }));
+            if v.origen == OrigenVerificacion::DatosReutilizados {
+                d = d.con_motivo("datos reutilizados de la última caja usada, confirmados por quien llena (sin escanear)");
+            }
+            ctx.auditar(d)?;
+        }
+    }
+    Ok(())
+}
+
 // ───────────────────────── API ─────────────────────────
 
 pub fn evaluar_preparacion(
@@ -334,6 +554,7 @@ pub fn evaluar_preparacion(
             solo_envases: None,
             confirmar_alergias: p.confirmar_alergias == Some(true),
             excluir_preparacion_id: None,
+            cambios: cambios_de_params(&u, p.omisiones.as_ref(), p.sustituciones.as_ref()),
         },
     )?
     .evaluacion())
@@ -358,6 +579,7 @@ pub fn crear_preparacion(
             "FECHA_PREPARACION_FUTURA",
         ));
     }
+    let cambios = cambios_de_params(&u, p.omisiones.as_ref(), p.sustituciones.as_ref());
     let c = cargar_evaluacion(
         ctx,
         &OpcionesCarga {
@@ -371,6 +593,7 @@ pub fn crear_preparacion(
             solo_envases: None,
             confirmar_alergias: p.confirmar_alergias == Some(true),
             excluir_preparacion_id: None,
+            cambios: cambios.clone(),
         },
     )?;
     let bloqueos: Vec<&Bloqueo> = c
@@ -437,6 +660,7 @@ pub fn crear_preparacion(
             )?
             .ultimo_id;
         guardar_reparto(bd, nuevo, &c)?;
+        guardar_cambios(ctx, bd, nuevo, &u, &cambios, &c)?;
         let mut d = DatosAuditoria::new("crear", "preparacion").con_id(nuevo).con_despues(json!({
             "estado": "borrador", "pacienteId": p.paciente_id, "desde": p.desde, "hasta": fin,
             "fechaPreparacion": p.fecha_preparacion, "caducidadSpd": caducidad, "validezDias": dias_validez,
@@ -457,6 +681,16 @@ pub fn crear_preparacion(
 }
 
 pub fn marcar_preparada(ctx: &dyn Contexto, id: f64) -> ResultadoSpd<PreparacionDto> {
+    marcar_preparada_con(ctx, id, None)
+}
+
+/// `marcarPreparada(id, opciones?)`: con omisiones o sustituciones nuevas, cómo se comprobó cada caja y las
+/// condiciones de la sala (si no se anotaron al crear el borrador).
+pub fn marcar_preparada_con(
+    ctx: &dyn Contexto,
+    id: f64,
+    opciones: Option<&OpcionesMarcarPreparada>,
+) -> ResultadoSpd<PreparacionDto> {
     let u = exigir_sesion(ctx)?;
     exigir_preparador(&u)?;
     let bd = bd(ctx)?;
@@ -469,6 +703,22 @@ pub fn marcar_preparada(ctx: &dyn Contexto, id: f64) -> ResultadoSpd<Preparacion
         ));
     }
     let pid = id_de(&prep);
+    let nuevos = cambios_de_params(
+        &u,
+        opciones.and_then(|o| o.omisiones.as_ref()),
+        opciones.and_then(|o| o.sustituciones.as_ref()),
+    );
+    let cambios = unir_cambios(cambios_guardados(bd, pid)?, &nuevos)?;
+    let cond = match opciones {
+        Some(o) if o.temperatura.is_some() || o.humedad.is_some() || o.observaciones.is_some() => {
+            Some(condiciones(
+                o.temperatura,
+                o.humedad,
+                o.observaciones.as_deref(),
+            )?)
+        }
+        _ => None,
+    };
     // El SPD vale desde que SE PREPARA: se vuelve a calcular con la fecha de hoy y los datos actuales.
     let c = cargar_evaluacion(
         ctx,
@@ -483,6 +733,7 @@ pub fn marcar_preparada(ctx: &dyn Contexto, id: f64) -> ResultadoSpd<Preparacion
             solo_envases: None,
             confirmar_alergias: false,
             excluir_preparacion_id: Some(pid),
+            cambios: cambios.clone(),
         },
     )?;
     let bloqueos: Vec<&Bloqueo> = c
@@ -533,6 +784,17 @@ pub fn marcar_preparada(ctx: &dyn Contexto, id: f64) -> ResultadoSpd<Preparacion
             return Err(ErrorSpd::new("La preparación ha cambiado de estado mientras se marcaba: vuelve a abrirla.", "ESTADO"));
         }
         guardar_reparto(bd, pid, &c)?;
+        guardar_cambios(ctx, bd, pid, &u, &nuevos, &c)?;
+        if let Some(v) = opciones.and_then(|o| o.verificaciones.as_ref()) {
+            guardar_verificaciones(ctx, bd, pid, &u, v, &c)?;
+        }
+        if let Some(cd) = &cond {
+            // Sólo se anota lo que faltaba: lo ya registrado al crear el borrador no se pisa.
+            bd.run(
+                "UPDATE preparacion SET temperatura = COALESCE(temperatura, ?), humedad = COALESCE(humedad, ?), observaciones = COALESCE(observaciones, ?) WHERE id = ?",
+                params![cd.temperatura, cd.humedad, cd.observaciones, pid],
+            )?;
+        }
         ctx.auditar(
             DatosAuditoria::new("preparar", "preparacion")
                 .con_id(pid)
@@ -615,6 +877,10 @@ pub fn validar_preparacion(
             solo_envases: Some(guardadas.iter().map(|l| l.envase_id).collect()),
             confirmar_alergias: opciones.and_then(|o| o.confirmar_alergias) == Some(true),
             excluir_preparacion_id: Some(pid),
+            cambios: CambiosCarga {
+                omisiones_aceptadas: opciones.and_then(|o| o.aceptar_omisiones) == Some(true),
+                ..cambios_guardados(bd, pid)?
+            },
         },
     )?;
     if !c.res.bloqueos.is_empty() {
@@ -762,10 +1028,32 @@ pub fn validar_preparacion(
                     alergias_confirmadas.join(" | ")
                 ))
             },
+            if c.res.omitidos.is_empty() {
+                None
+            } else {
+                Some(format!(
+                    "medicamentos saltados aceptados por el farmacéutico: {}",
+                    c.res.omitidos.iter().map(|o| format!("{} ({})", o.nombre, o.motivo)).collect::<Vec<_>>().join(" | ")
+                ))
+            },
+            if c.res.sustituciones.is_empty() {
+                None
+            } else {
+                Some(format!(
+                    "sustituciones revisadas: {}",
+                    c.res.sustituciones.iter().map(|x| format!("{} → {}", x.cn_original, x.cn_sustituto)).collect::<Vec<_>>().join(" | ")
+                ))
+            },
         ]
         .into_iter()
         .flatten()
         .collect();
+        if !c.res.omitidos.is_empty() {
+            bd.run(
+                "UPDATE preparacion_omision SET aceptada_por = ?, aceptada_en = ? WHERE preparacion_id = ? AND aceptada_por IS NULL",
+                params![u.id, ahora_iso(ctx), pid],
+            )?;
+        }
         let consumo_json: Vec<Value> =
             consumo.iter().map(|(envase_id, cuartos)| json!({ "envaseId": envase_id, "unidades": cuartos / 4.0 })).collect();
         let mut d = DatosAuditoria::new("validar", "preparacion")

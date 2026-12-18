@@ -107,6 +107,16 @@ export function aplicarAspecto(a: Aspecto): void {
   try { localStorage.setItem(CLAVE_ASPECTO, JSON.stringify(a)); } catch { /* sin almacenamiento: no pasa nada */ }
 }
 
+// ───────────── Modo de llenado: preferencia de ESTE equipo (no es un dato de nadie) ─────────────
+export type ModoLlenado = 'alveolo' | 'medicamento';
+const CLAVE_MODO_LLENADO = 'spd.preferencia.modoLlenado';
+export function leerModoLlenado(): ModoLlenado {
+  try { return localStorage.getItem(CLAVE_MODO_LLENADO) === 'medicamento' ? 'medicamento' : 'alveolo'; } catch { return 'alveolo'; }
+}
+export function guardarModoLlenado(m: ModoLlenado): void {
+  try { localStorage.setItem(CLAVE_MODO_LLENADO, m === 'medicamento' ? 'medicamento' : 'alveolo'); } catch { /* sin almacenamiento */ }
+}
+
 // ───────────── Pequeños ayudantes de datos ─────────────
 export function edad(nacimiento?: string | null, hoy = new Date()): number | null {
   const m = nacimiento ? /^(\d{4})-(\d{2})-(\d{2})/.exec(nacimiento) : null;

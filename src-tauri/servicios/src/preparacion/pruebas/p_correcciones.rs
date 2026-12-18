@@ -182,6 +182,7 @@ fn p17_una_alergia_que_coincide_avisa_y_obliga_a_confirmacion_para_validar() {
     let o = OpcionesValidacion {
         confirmar_alergias: Some(true),
         validador_id: None,
+        aceptar_omisiones: None,
     };
     assert_eq!(
         json(&ok(ciclo::validar_preparacion(&t, p.id as f64, Some(&o))))["estado"],

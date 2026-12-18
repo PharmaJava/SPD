@@ -17,6 +17,7 @@ import type {
   ResultadoPreparacion, Aviso, PropuestaDescripcion, Clasificacion, TrazabilidadAlerta, VersionPublicada,
   ConfigImpresion, ModoImpresion, HtmlComponer, PlantillaHoja, RejillaHoja, PosicionLibre,
   TipoCentro, OrigenPaciente, ResumenOrigen, LecturaGS1, TomaDia, Bloqueo, MapaBlister, CeldaBlister,
+  Omitido, SustitucionAplicada, Equivalencia, PasoLlenado, CeldaLlenado, LoteDelPaso, TotalAlveolo,
 } from './tipos-dominio.ts';
 
 export type { TipoCentro, OrigenPaciente, ResumenOrigen };
@@ -24,7 +25,7 @@ export type { TipoCentro, OrigenPaciente, ResumenOrigen };
 export type {
   ResultadoPreparacion, Aviso, PropuestaDescripcion, Clasificacion, TrazabilidadAlerta, VersionPublicada,
   ConfigImpresion, ModoImpresion, HtmlComponer, PlantillaHoja, RejillaHoja, PosicionLibre, LecturaGS1, TomaDia, Bloqueo,
-  MapaBlister, CeldaBlister,
+  MapaBlister, CeldaBlister, Omitido, SustitucionAplicada, Equivalencia, PasoLlenado, CeldaLlenado, LoteDelPaso, TotalAlveolo,
 };
 
 export type Resultado<T> = { ok: true; datos: T } | { ok: false; error: string; codigo?: string };
@@ -347,14 +348,40 @@ export interface EvaluarPreparacionParams {
   diasValidez?: number; justificacion?: string;
   /** Un farmacéutico/titular da por revisadas las posibles alergias detectadas (no quita el aviso). Sin esto, bloquea al validar. */
   confirmarAlergias?: boolean;
+  /** Medicamentos que NO van en este blíster, cada uno con su motivo (mínimo 5 caracteres). */
+  omisiones?: OmisionEntrada[];
+  /** Sustituciones por un medicamento equivalente (sólo farmacéutico o titular). */
+  sustituciones?: SustitucionEntrada[];
+}
+export interface OmisionEntrada { tratamientoId: number; motivo: string }
+export interface SustitucionEntrada {
+  tratamientoId: number; cnSustituto: string; motivo: string;
+  /** Si cambia la apariencia: el farmacéutico ha confirmado la descripción física del sustituto. */
+  confirmarDescripcion?: boolean;
+}
+/** Comprobación de una caja usada al llenar: escaneada, o con los datos reutilizados del blíster anterior (confirmado). */
+export interface VerificacionCaja { envaseId: number; origen: 'lector' | 'datos_reutilizados'; confirmado?: boolean }
+export interface OpcionesMarcarPreparada {
+  omisiones?: OmisionEntrada[]; sustituciones?: SustitucionEntrada[]; verificaciones?: VerificacionCaja[];
+  temperatura?: number; humedad?: number; observaciones?: string;
 }
 /** Evaluación completa: todo lo que la interfaz necesita pintar (mapa, bloqueos, avisos, líneas). */
 export interface EvaluacionPreparacion extends ResultadoPreparacion {
   paciente: { id: number; nombreCompleto: string };
   /** Nombre y color de cada tratamiento para pintar el mapa. */
-  leyenda: { tratamientoId: number; cn?: string | null; nombre: string; abreviatura: string; color: string; letra: string; descripcion?: string }[];
+  leyenda: {
+    tratamientoId: number; cn?: string | null; nombre: string; abreviatura: string; color: string; letra: string; descripcion?: string;
+    /** Motivo si el medicamento se ha saltado en este blíster (la etiqueta lo marca «medicamento saltado (*)»). */
+    omitido?: string | null;
+    /** Nombre del medicamento al que sustituye en este blíster. */
+    sustituyeA?: string | null;
+  }[];
   /** Celdas ya resueltas: qué hay en cada alvéolo (pintar sin recalcular nada). */
   alveolos: { mapa: number; fila: number; columna: number; fecha: string | null; momentoId: number; contenido: { tratamientoId: number; unidades: number; envaseId?: number; lote?: string }[] }[];
+  /** Llenado por medicamento: las celdas de cada medicamento con su lote (ausente si el reparto no se puede ubicar). */
+  pasosLlenado?: PasoLlenado[];
+  /** Prerrevisión: unidades totales de cada alvéolo que lleva algo (suma de todos los medicamentos). */
+  totalesAlveolo?: TotalAlveolo[];
 }
 
 export interface PreparacionDto {
@@ -454,13 +481,17 @@ export interface ApiClinica {
   evaluarPreparacion(p: EvaluarPreparacionParams): Promise<Resultado<EvaluacionPreparacion>>;
   /** Guarda un borrador (reserva lo evaluado). No descuenta unidades hasta validar. */
   crearPreparacion(p: EvaluarPreparacionParams & { temperatura?: number; humedad?: number; observaciones?: string }): Promise<Resultado<PreparacionDto>>;
-  marcarPreparada(id: number): Promise<Resultado<PreparacionDto>>;
+  /**
+   * Las omisiones y sustituciones se guardan con el blíster (auditadas). Las verificaciones dicen cómo se comprobó cada caja;
+   * reutilizar los datos de una caja exige confirmarlo y que siga en custodia, con unidades y sin caducar.
+   */
+  marcarPreparada(id: number, opciones?: OpcionesMarcarPreparada): Promise<Resultado<PreparacionDto>>;
   /** Sólo farmacéutico/titular. Vuelve a evaluar, descuenta unidades y deja el estado «validado». */
   /**
    * Sin PIN (`pedirPin = false`) hay que decir QUIÉN valida (`validadorId`: farmacéutico o titular activo); la validación y la
    * auditoría quedan a su nombre. Con PIN, valida la persona con la sesión abierta y `validadorId` se ignora.
    */
-  validarPreparacion(id: number, opciones?: { confirmarAlergias?: boolean; validadorId?: number }): Promise<Resultado<PreparacionDto>>;
+  validarPreparacion(id: number, opciones?: { confirmarAlergias?: boolean; validadorId?: number; aceptarOmisiones?: boolean }): Promise<Resultado<PreparacionDto>>;
   /**
    * Registra quién recoge. DNI/NIE obligatorio (se comprueba la letra) salvo que recoja el propio paciente y la farmacia lo
    * permita; documento extranjero sólo si la farmacia lo admite. Si quien recoge no es el paciente ni un contacto autorizado,
@@ -507,7 +538,67 @@ export interface ApiClinica {
   vistaHojaLote(p: PeticionLote): Promise<Resultado<VistaImprimible>>;
   /** Justificante de una entrega por lotes. */
   vistaJustificanteLote(albaranId: number): Promise<Resultado<VistaImprimible>>;
+  /** Blísteres en los que se usó un lote y cajas de ese lote en custodia. Queda auditado (quién buscó y qué lote). */
+  buscarPorLote(p: { lote: string; cn?: string }): Promise<Resultado<ResultadoBuscarLote>>;
+  listarAlertasCalidad(): Promise<Resultado<AlertaCalidadDto[]>>;
+  /** Tabla de blísteres con filtros, orden y páginas. Sin `incluirHistorico` no salen los entregados ni los anulados. */
+  consultarBlisteres(f?: FiltroBlisteres): Promise<Resultado<PaginaBlisteres>>;
+  /** Blísteres preparados que esperan la validación, agrupados por paciente. */
+  colaRevision(p?: { texto?: string; centroId?: number }): Promise<Resultado<TarjetaCola[]>>;
+  /** Última caja de ese CN usada para el paciente (para «Cargar últimos datos»): no registra nada. */
+  ultimosDatosCaja(p: { pacienteId: number; cn: string; envasesReparto: number[] }): Promise<Resultado<UltimosDatosCaja | null>>;
+  /** Medicamentos en custodia del tratamiento que podrían sustituirlo, con su comparación. */
+  opcionesSustitucion(tratamientoId: number): Promise<Resultado<OpcionesSustitucionDto>>;
+  /** Entregas por lotes (albaranes), la más reciente primero. */
+  listarAlbaranes(centroId?: number): Promise<Resultado<AlbaranResumen[]>>;
+  /** Albarán imprimible de una entrega por lotes: con huecos para la firma y el sello del centro. */
+  vistaAlbaranEntrega(albaranId: number): Promise<Resultado<VistaImprimible>>;
 }
+
+// ───────────── Lotes, consulta de blísteres, cola de revisión y albaranes ─────────────
+
+export interface BlisterConLote {
+  preparacionId: number; idPublico: string; pacienteId: number; pacienteNombre: string; centroNombre?: string | null;
+  fechaInicio: string; fechaFin: string; estado: EstadoPreparacion; preparadoEn?: string | null; entregadoEn?: string | null;
+  cn: string; medicamento: string; lote: string; caducidad: string; unidades: number;
+}
+export interface CajaConLote {
+  envaseId: number; pacienteId: number; pacienteNombre: string; cn: string; medicamento: string;
+  lote: string; caducidad: string; estado: string; unidadesRestantes: number;
+}
+export interface AlertaCalidadDto { id: number; referencia: string; cn?: string | null; lote?: string | null; fecha?: string | null; descripcion?: string | null }
+export interface ResultadoBuscarLote {
+  busqueda: { lote: string; cn?: string; claveLote: string; claveCn?: string };
+  blisteres: BlisterConLote[]; cajas: CajaConLote[]; alertas: AlertaCalidadDto[];
+}
+export type ColumnaOrden = 'paciente' | 'centro' | 'id' | 'estado' | 'fechaInicio' | 'fechaFin' | 'fechaPreparacion';
+export interface FiltroBlisteres {
+  estado?: EstadoPreparacion; /** 0 = sin centro. */ centroId?: number; desde?: string; hasta?: string; texto?: string;
+  incluirHistorico?: boolean; orden?: ColumnaOrden; descendente?: boolean; pagina?: number; porPagina?: number;
+}
+export interface FilaBlister {
+  id: number; idPublico: string; pacienteId: number; pacienteNombre: string; centroId?: number | null; centroNombre?: string | null;
+  estado: EstadoPreparacion; fechaInicio: string; fechaFin: string; preparadoEn?: string | null;
+  corrigeA?: number | null; corregidoPor?: number | null;
+}
+export interface PaginaBlisteres { filas: FilaBlister[]; total: number; pagina: number; paginas: number; porPagina: number }
+export interface BlisterEnCola {
+  preparacionId: number; idPublico: string; fechaInicio: string; fechaFin: string; preparadoPor?: string | null; preparadoEn?: string | null;
+  tarjetas: number; medicamentos: number; omitidos: number; sustituciones: number; datosReutilizados: number;
+}
+export interface TarjetaCola {
+  pacienteId: number; pacienteNombre: string; centroId?: number | null; centroNombre?: string | null; habitacion?: string | null;
+  blisteres: BlisterEnCola[];
+}
+export interface UltimosDatosCaja {
+  envaseId: number; cn: string; lote: string; caducidad: string; numeroSerie?: string | null; unidadesRestantes: number;
+  usadaEn: string;
+  /** Por qué NO se puede reutilizar (null si se puede, siempre con confirmación). */
+  problema?: string | null;
+}
+export interface OpcionSustitucion { cn: string; nombre: string; equivalencia: Equivalencia; descripcion?: string | null; cajas: number }
+export interface OpcionesSustitucionDto { cnReferencia?: string | null; nombreReferencia?: string | null; opciones: OpcionSustitucion[] }
+export interface AlbaranResumen { id: number; idPublico: string; centroId: number; centroNombre: string; fecha: string; recibidoPor?: string | null; blisteres: number }
 
 // ───────────── Entrega: quién recoge y modo Residencia ─────────────
 
@@ -639,6 +730,8 @@ export interface ApiDominio {
   hojaDePrueba(config: ConfigImpresion, modo?: ModoImpresion): Promise<Resultado<HtmlComponer>>;
   bloqueosParaMostrar(bloqueos: Bloqueo[], unidades?: { unidadesEsperadas: number; unidadesAsignadas: number; faltantes: { faltan: number }[] }): Promise<Resultado<Bloqueo[]>>;
   ordenLlenado(mapa: MapaBlister, posicionInicial: 'izquierda' | 'derecha'): Promise<Resultado<CeldaBlister[]>>;
+  /** Llenado por medicamento: ¿la caja leída (CN, lote y caducidad) es una de las que el reparto usa para este medicamento? Devuelve su envase. */
+  comprobarCajaLlenado(paso: PasoLlenado, caja: { cn?: string | null; lote?: string | null; caducidad?: string | null }): Promise<Resultado<number>>;
   sugerirCentros(centros: CentroDto[], escrito: string): Promise<Resultado<CentroDto[]>>;
   buscarCentroIgual(centros: CentroDto[], nombre: string, excluirId?: number): Promise<Resultado<CentroDto | null>>;
   resumenDescripcion(p: PropuestaDescripcion): Promise<Resultado<string>>;

@@ -21,6 +21,8 @@ use serde_json::{Map, Value};
 pub use spd_dominio::actualizaciones::VersionPublicada;
 pub use spd_dominio::alertas_calidad::TrazabilidadAlerta;
 pub use spd_dominio::aptitud_spd::Clasificacion;
+pub use spd_dominio::cambios_blister::{OmisionPreparacion, OrigenVerificacion};
+pub use spd_dominio::consulta_blisteres::{ColumnaOrden, FiltroBlisteres};
 pub use spd_dominio::descripcion_fisica::PropuestaDescripcion;
 pub use spd_dominio::documento_identidad::TipoDocumento;
 pub use spd_dominio::entrada_envase::Aviso;
@@ -1604,6 +1606,62 @@ pub struct EvaluarPreparacionParams {
     pub justificacion: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub confirmar_alergias: Option<bool>,
+    /// Medicamentos que NO van en este blíster, con su motivo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub omisiones: Option<Vec<OmisionPreparacion>>,
+    /// Sustituciones por un medicamento equivalente (sólo farmacéutico o titular).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sustituciones: Option<Vec<SustitucionEntrada>>,
+}
+
+/// Una sustitución pedida desde la pantalla. Los datos para comparar los pone el programa desde el catálogo.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SustitucionEntrada {
+    pub tratamiento_id: i64,
+    pub cn_sustituto: String,
+    pub motivo: String,
+    /// Quien autoriza confirma la descripción física del sustituto (obligatorio si la apariencia cambia).
+    #[serde(default)]
+    pub confirmar_descripcion: bool,
+}
+
+/// Cómo se comprobó una caja al llenar: con el lector o reutilizando los datos de la última (confirmados).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VerificacionCaja {
+    pub envase_id: i64,
+    pub origen: OrigenVerificacion,
+    /// Confirmación explícita de quien llena (obligatoria con «datos reutilizados»).
+    #[serde(default)]
+    pub confirmado: bool,
+}
+
+/// Segundo argumento de `marcarPreparada`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpcionesMarcarPreparada {
+    /// Omisiones nuevas (las ya guardadas en el borrador siguen).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub omisiones: Option<Vec<OmisionPreparacion>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sustituciones: Option<Vec<SustitucionEntrada>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verificaciones: Option<Vec<VerificacionCaja>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub temperatura: Option<f64>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub humedad: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observaciones: Option<String>,
 }
 
 /// `EvaluarPreparacionParams & { temperatura?: number; humedad?: number; observaciones?: string }`.
@@ -1649,6 +1707,12 @@ pub struct ElementoLeyenda {
     pub letra: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub descripcion: Option<String>,
+    /// Motivo, si este medicamento está omitido en el blíster («medicamento saltado (*)»).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub omitido: Option<String>,
+    /// «Nombre (CN …)» del medicamento al que sustituye en este blíster.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sustituye_a: Option<String>,
 }
 
 /// Elemento de `alveolos[].contenido`.
@@ -1731,6 +1795,9 @@ pub struct OpcionesValidacion {
         serialize_with = "numero::opcional::serialize"
     )]
     pub validador_id: Option<f64>,
+    /// El farmacéutico acepta los medicamentos omitidos en este blíster.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aceptar_omisiones: Option<bool>,
 }
 
 /// Parámetro de `registrarEntrega`.
@@ -2189,4 +2256,235 @@ pub struct OpcionesPdf {
 pub enum Simbologia {
     Qrcode,
     Datamatrix,
+}
+
+// ──────────────── Lotes, consulta de blísteres, cola de revisión y albaranes ────────────────
+
+pub use spd_dominio::cambios_blister::Equivalencia;
+pub use spd_dominio::trazabilidad_lote::BusquedaLote;
+
+/// `buscarPorLote`.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PeticionBuscarLote {
+    #[serde(default)]
+    pub lote: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cn: Option<String>,
+}
+
+/// Un blíster en el que se usó una caja del lote buscado.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlisterConLote {
+    pub preparacion_id: i64,
+    pub id_publico: String,
+    pub paciente_id: i64,
+    pub paciente_nombre: String,
+    #[serde(default)]
+    pub centro_nombre: Option<String>,
+    pub fecha_inicio: String,
+    pub fecha_fin: String,
+    pub estado: EstadoPreparacion,
+    #[serde(default)]
+    pub preparado_en: Option<String>,
+    #[serde(default)]
+    pub entregado_en: Option<String>,
+    pub cn: String,
+    pub medicamento: String,
+    pub lote: String,
+    pub caducidad: String,
+    pub unidades: f64,
+}
+
+/// Una caja del lote buscado (en custodia o ya cerrada).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CajaConLote {
+    pub envase_id: i64,
+    pub paciente_id: i64,
+    pub paciente_nombre: String,
+    pub cn: String,
+    pub medicamento: String,
+    pub lote: String,
+    pub caducidad: String,
+    pub estado: String,
+    pub unidades_restantes: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AlertaCalidadDto {
+    pub id: i64,
+    pub referencia: String,
+    #[serde(default)]
+    pub cn: Option<String>,
+    #[serde(default)]
+    pub lote: Option<String>,
+    #[serde(default)]
+    pub fecha: Option<String>,
+    #[serde(default)]
+    pub descripcion: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResultadoBuscarLote {
+    pub busqueda: BusquedaLote,
+    pub blisteres: Vec<BlisterConLote>,
+    /// Cajas en custodia (en uso) del lote: las que hay que apartar.
+    pub cajas: Vec<CajaConLote>,
+    /// Alertas de calidad importadas que afectan a ese lote.
+    pub alertas: Vec<AlertaCalidadDto>,
+}
+
+/// Fila de `consultarBlisteres`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FilaBlister {
+    pub id: i64,
+    pub id_publico: String,
+    pub paciente_id: i64,
+    pub paciente_nombre: String,
+    #[serde(default)]
+    pub centro_id: Option<i64>,
+    #[serde(default)]
+    pub centro_nombre: Option<String>,
+    pub estado: EstadoPreparacion,
+    pub fecha_inicio: String,
+    pub fecha_fin: String,
+    #[serde(default)]
+    pub preparado_en: Option<String>,
+    /// Blíster al que corrige (si es una corrección).
+    #[serde(default)]
+    pub corrige_a: Option<i64>,
+    /// Blíster que lo corrigió (si se anuló para corregirlo).
+    #[serde(default)]
+    pub corregido_por: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PaginaBlisteres {
+    pub filas: Vec<FilaBlister>,
+    pub total: i64,
+    pub pagina: i64,
+    pub paginas: i64,
+    pub por_pagina: i64,
+}
+
+/// `colaRevision`.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PeticionCola {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub texto: Option<String>,
+    /// 0 = pacientes sin centro.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub centro_id: Option<i64>,
+}
+
+/// Un blíster preparado que espera la validación.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlisterEnCola {
+    pub preparacion_id: i64,
+    pub id_publico: String,
+    pub fecha_inicio: String,
+    pub fecha_fin: String,
+    #[serde(default)]
+    pub preparado_por: Option<String>,
+    #[serde(default)]
+    pub preparado_en: Option<String>,
+    /// Tarjetas (blísteres físicos) del periodo.
+    pub tarjetas: i64,
+    /// Medicamentos distintos que lleva.
+    pub medicamentos: i64,
+    pub omitidos: i64,
+    pub sustituciones: i64,
+    /// Cajas cuyos datos se cargaron del blíster anterior en vez de escanearlas.
+    pub datos_reutilizados: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TarjetaCola {
+    pub paciente_id: i64,
+    pub paciente_nombre: String,
+    #[serde(default)]
+    pub centro_id: Option<i64>,
+    #[serde(default)]
+    pub centro_nombre: Option<String>,
+    #[serde(default)]
+    pub habitacion: Option<String>,
+    pub blisteres: Vec<BlisterEnCola>,
+}
+
+/// `ultimosDatosCaja`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PeticionUltimosDatos {
+    #[serde(default)]
+    pub paciente_id: i64,
+    #[serde(default)]
+    pub cn: String,
+    /// Cajas que el reparto de ESTE blíster usa para ese medicamento.
+    #[serde(default)]
+    pub envases_reparto: Vec<i64>,
+}
+
+/// La última caja de ese CN usada para el paciente, y si se puede reutilizar.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UltimosDatosCaja {
+    pub envase_id: i64,
+    pub cn: String,
+    pub lote: String,
+    pub caducidad: String,
+    #[serde(default)]
+    pub numero_serie: Option<String>,
+    pub unidades_restantes: f64,
+    /// Blíster en el que se usó por última vez.
+    pub usada_en: String,
+    /// Por qué NO se puede reutilizar; `None` si se puede (con confirmación).
+    #[serde(default)]
+    pub problema: Option<String>,
+}
+
+/// `opcionesSustitucion`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpcionSustitucion {
+    pub cn: String,
+    pub nombre: String,
+    pub equivalencia: Equivalencia,
+    #[serde(default)]
+    pub descripcion: Option<String>,
+    /// Cajas en custodia de ese CN para el tratamiento.
+    pub cajas: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpcionesSustitucionDto {
+    /// CN con el que se compara (`None` si el tratamiento no tiene ninguno: entonces no se puede sustituir).
+    #[serde(default)]
+    pub cn_referencia: Option<String>,
+    #[serde(default)]
+    pub nombre_referencia: Option<String>,
+    pub opciones: Vec<OpcionSustitucion>,
+}
+
+/// Albarán de una entrega por lotes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AlbaranResumen {
+    pub id: i64,
+    pub id_publico: String,
+    pub centro_id: i64,
+    pub centro_nombre: String,
+    pub fecha: String,
+    #[serde(default)]
+    pub recibido_por: Option<String>,
+    pub blisteres: i64,
 }

@@ -26,7 +26,8 @@ export type CodigoBloqueo =
   | 'UNIDADES_INSUFICIENTES' | 'UNIDADES_NO_CUADRAN' | 'CAJA_CADUCA_EN_PERIODO' | 'NADA_QUE_PREPARAR'
   | 'SIN_LOTES_USADOS' | 'VALIDEZ_EXTENDIDA_NO_ACTIVADA' | 'JUSTIFICACION_FALTA' | 'CADUCIDAD_INVALIDA'
   | 'PERIODO_NO_CABE' | 'ROL_NO_PUEDE_VALIDAR' | 'CONSENTIMIENTO_NO_VIGENTE' | 'ERROR_INTERNO'
-  | 'DESCRIPCION_FISICA_SIN_CONFIRMAR' | 'ALERGIA_SIN_CONFIRMAR' | 'PERIODO_SOLAPADO' | 'FECHA_PREPARACION_FUTURA';
+  | 'DESCRIPCION_FISICA_SIN_CONFIRMAR' | 'ALERGIA_SIN_CONFIRMAR' | 'PERIODO_SOLAPADO' | 'FECHA_PREPARACION_FUTURA'
+  | 'OMISION_INVALIDA' | 'OMISION_SIN_ACEPTAR' | 'SUSTITUCION_INVALIDA';
 
 // ── preparacion.ts: Bloqueo
 export interface Bloqueo { codigo: CodigoBloqueo; texto: string }
@@ -82,7 +83,8 @@ export interface MapaBlister {
 export type CodigoAviso =
   | 'APARTE_NO_EMBLISTABLE' | 'A_DEMANDA' | 'PAUTA_SIN_COBERTURA' | 'SIN_TOMAS_EN_PERIODO' | 'CAJA_EXCLUIDA_POR_CADUCIDAD' | 'CAJA_SIN_UNIDADES'
   | 'TOMA_DOS_LOTES' | 'REPARTO_AVISO' | 'PAUTA_AVISO' | 'VALIDEZ_FUERA_DE_ESTANDAR' | 'CADUCIDAD_AVISO'
-  | 'POSIBLE_ALERGIA' | 'ALERGIA_GRUPO_NO_COMPROBABLE' | 'BORRADOR_SOLAPADO' | 'CONSENTIMIENTO_NO_EXIGIDO';
+  | 'POSIBLE_ALERGIA' | 'ALERGIA_GRUPO_NO_COMPROBABLE' | 'BORRADOR_SOLAPADO' | 'CONSENTIMIENTO_NO_EXIGIDO'
+  | 'MEDICAMENTO_OMITIDO' | 'MEDICAMENTO_SUSTITUIDO';
 
 // ── preparacion.ts: Aviso (aquí AvisoPreparacion: el «Aviso» del contrato es el de la entrada de envases)
 export interface AvisoPreparacion { codigo: CodigoAviso; texto: string }
@@ -112,6 +114,35 @@ export interface ResultadoPreparacion {
    */
   aparte: { tratamientoId: number; nombre: string; ademanda?: boolean }[];
   mapas: MapaBlister[];
+  /** Medicamentos que NO van en este blíster (con su motivo). En la etiqueta: «medicamento saltado (*)». */
+  omitidos?: Omitido[];
+  /** Medicamentos sustituidos por otro equivalente en este blíster. */
+  sustituciones?: SustitucionAplicada[];
+}
+
+// ── cambios_blister.rs
+export interface Omitido { tratamientoId: number; nombre: string; motivo: string }
+export interface SustitucionAplicada {
+  tratamientoId: number; nombre: string; cnOriginal: string; nombreOriginal: string;
+  cnSustituto: string; nombreSustituto: string; motivo: string; aparienciaCambia: boolean;
+}
+export interface Equivalencia { equivalente: boolean; motivos: string[]; aparienciaCambia: boolean }
+
+// ── llenado.rs: llenado por medicamento
+export interface CeldaLlenado {
+  mapa: number; fila: number; columna: number; fecha: string; momentoId: number; unidades: number;
+  /** Cantidad como se lee en la mesa: «2», «½», «1½». */
+  cantidad: string;
+  envaseId: number; lote: string;
+}
+/** Prerrevisión: unidades totales de un alvéolo (todos los medicamentos). */
+export interface TotalAlveolo { mapa: number; fila: number; columna: number; unidades: number; cantidad: string }
+export interface LoteDelPaso { envaseId: number; cn: string; lote: string; caducidad: string; celdas: number }
+export interface PasoLlenado {
+  tratamientoId: number; nombre: string; celdas: CeldaLlenado[];
+  /** «1 × 7 · 0,5 × 14». */
+  resumen: string;
+  lotes: LoteDelPaso[]; unidadesTotal: number;
 }
 
 // ── entrada-envase.ts: Aviso

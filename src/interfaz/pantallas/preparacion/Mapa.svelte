@@ -10,11 +10,19 @@
   import { colorMed } from './util.ts';
 
   type Leyenda = EvaluacionPreparacion['leyenda'];
-  let { mapa, alveolos, leyenda, hechos, resaltar = null, siguiente = null, onCelda }: {
+  let { mapa, alveolos, leyenda, hechos, resaltar = null, siguiente = null, iluminadas = null, compacto = false, onCelda }: {
     mapa: MapaBlister; alveolos: EvaluacionPreparacion['alveolos']; leyenda: Leyenda;
     /** Claves «mapa:fila:columna:tratamiento» ya llenadas. */
     hechos?: Set<string>;
     resaltar?: number | null; siguiente?: { fila: number; columna: number } | null;
+    /**
+     * Llenado por medicamento: celdas («fila:columna») donde va el medicamento en curso, con la cantidad que se pone («2», «½»…).
+     * Se encienden con el color de acento y el resto se apaga. El orden de las columnas es el del mapa (si la farmacia llena de
+     * derecha a izquierda, el programa ya lo trae en espejo).
+     */
+    iluminadas?: Map<string, string> | null;
+    /** Mapa más estrecho, para ver dos blísteres semanales lado a lado. */
+    compacto?: boolean;
     onCelda?: (fila: number, columna: number) => void;
   } = $props();
 
@@ -43,7 +51,7 @@
 </script>
 
 <div class="mapa-envoltorio">
-  <div class="mapa" style="grid-template-columns: 4.6rem repeat({mapa.columnas.length}, minmax(0, 1fr))" role="grid" aria-label="Mapa del blíster">
+  <div class="mapa" class:compacto style="grid-template-columns: 4.6rem repeat({mapa.columnas.length}, minmax(0, 1fr))" role="grid" aria-label="Mapa del blíster">
     <div></div>
     {#each mapa.columnas as c (c.id)}
       <div class="cab" role="columnheader">{c.nombre}{#if c.hora}<small>{c.hora}</small>{/if}</div>
@@ -57,10 +65,12 @@
         {@const al = porCelda.get(clave)}
         {@const contenido = al?.contenido ?? []}
         {@const esSig = siguiente?.fila === fi && siguiente?.columna === ci}
-        {@const apagado = resaltar !== null && !contenido.some(x => x.tratamientoId === resaltar)}
+        {@const luz = iluminadas?.get(clave)}
+        {@const apagado = iluminadas ? luz === undefined : resaltar !== null && !contenido.some(x => x.tratamientoId === resaltar)}
         {@const completa = contenido.length > 0 && !!hechos && contenido.every(x => hechos.has(`${mapa.indice}:${fi}:${ci}:${x.tratamientoId}`))}
         {#snippet interior()}
-          {#if !usada}<span class="solo-lectores">sin uso</span>
+          {#if luz !== undefined}<span class="cantidad-grande" data-prueba="cantidad">{luz}</span>
+          {:else if !usada}<span class="solo-lectores">sin uso</span>
           {:else if !contenido.length}<span aria-hidden="true">—</span>
           {:else}
             {#each contenido as x (x.tratamientoId)}
@@ -72,10 +82,10 @@
           {/if}
         {/snippet}
         {#if onCelda && usada && contenido.length}
-          <button type="button" class="alveolo" class:siguiente={esSig} class:apagado class:completa role="gridcell" aria-label={etiquetaCelda(fi, ci, contenido)}
+          <button type="button" class="alveolo" class:siguiente={esSig} class:apagado class:completa class:iluminada={luz !== undefined} role="gridcell" aria-label={etiquetaCelda(fi, ci, contenido)}
             data-fila={fi} data-col={ci} onclick={() => onCelda(fi, ci)}>{@render interior()}</button>
         {:else}
-          <div class="alveolo" class:sin-uso={!usada} class:sin-toma={usada && !contenido.length} class:apagado class:siguiente={esSig} role="gridcell"
+          <div class="alveolo" class:sin-uso={!usada} class:sin-toma={usada && !contenido.length} class:apagado class:siguiente={esSig} class:iluminada={luz !== undefined} role="gridcell"
             aria-label={usada ? etiquetaCelda(fi, ci, contenido) : 'sin uso'} data-fila={fi} data-col={ci}>{@render interior()}</div>
         {/if}
       {/each}

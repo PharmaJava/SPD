@@ -252,3 +252,23 @@ fn estados_como_texto_y_etiqueta() {
     assert!(!E::Bloqueado.pendiente_de_preparar());
     assert!(!E::Listo.pendiente_de_preparar());
 }
+
+#[test]
+fn medicamento_omitido_no_bloquea_la_lista_lo_acepta_el_farmaceutico_al_validar() {
+    let om = [b(
+        CodigoBloqueo::OmisionSinAceptar,
+        "Este blíster sale SIN Inventadol (sin existencias).",
+    )];
+    let c = clasificar(Some(P::Preparado), &om, &[]);
+    assert_eq!(c.estado, E::PorValidar);
+    assert_eq!(
+        c.pendientes_validar,
+        ["Este blíster sale SIN Inventadol (sin existencias)."]
+    );
+    // Una omisión mal hecha (sin motivo) sí bloquea.
+    let mal = [b(CodigoBloqueo::OmisionInvalida, "Falta el motivo.")];
+    assert_eq!(
+        clasificar(Some(P::Preparado), &mal, &[]).estado,
+        E::Bloqueado
+    );
+}

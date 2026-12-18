@@ -549,3 +549,44 @@ fn hoja_por_planta_y_justificante_del_lote() {
         "NO_ENCONTRADO"
     );
 }
+
+#[test]
+fn albaran_de_la_entrega_por_lotes_con_huecos_para_firma_y_sello() {
+    use crate::preparacion::flujo;
+    let t = montar_residencia();
+    let ana = validada_de(&t, 1.0);
+    let luis = validada_de(&t, 2.0);
+    assert!(ok(flujo::listar_albaranes(&t, None)).is_empty());
+    let mut r = recoge("Recepción Inventada", "00000000T");
+    r.confirmar_no_autorizado = Some(true);
+    let res = ok(residencia::entregar_lote(
+        &t,
+        Some(&pedir_entrega(&[ana.id, luis.id], r)),
+    ));
+    let lista = ok(flujo::listar_albaranes(&t, Some(1.0)));
+    assert_eq!(lista.len(), 1);
+    assert_eq!((lista[0].id, lista[0].blisteres), (res.albaran_id, 2));
+    assert!(ok(flujo::listar_albaranes(&t, Some(2.0))).is_empty());
+    let a = ok(flujo::vista_albaran_entrega(&t, res.albaran_id as f64));
+    assert!(a.imprimible);
+    for esperado in [
+        "Albarán de entrega",
+        "Residencia Los Olmos (inventada)",
+        "Recepción Inventada",
+        "Ana López Pérez",
+        "Luis Gómez",
+        "Firma de quien recoge",
+        "Sello del centro",
+        &ana.id_publico.replace('-', "")[..8].to_uppercase(),
+    ] {
+        assert!(a.html.contains(esperado), "{esperado}");
+    }
+    // Texto genérico: sin la marca del programa ni citas legales sin contrastar; el documento no sale.
+    for prohibido in ["SPD", "borrador", "artículo", "RGPD", "00000000T"] {
+        assert!(!a.html.contains(prohibido), "{prohibido}");
+    }
+    assert_eq!(
+        ko(flujo::vista_albaran_entrega(&t, 999.0)).codigo,
+        "NO_ENCONTRADO"
+    );
+}

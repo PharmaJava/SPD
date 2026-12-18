@@ -1,18 +1,19 @@
 //! Grupo «Preparación y documentos» del contrato: `ApiClinica` de `evaluarPreparacion` en adelante: preparaciones,
 //! vistas imprimibles, documentos y consentimientos.
 //!
-//! Los 22 métodos están portados: aquí sólo se leen los argumentos y se llama a `spd_servicios::preparacion`.
+//! Los 30 métodos están portados: aquí sólo se leen los argumentos y se llama a `spd_servicios::preparacion`.
 
 use serde_json::Value;
 use spd_servicios::contrato::{
-    CrearPreparacionParams, EntregaEntrada, EvaluarPreparacionParams, FiltroPreparaciones,
-    OpcionesValidacion,
+    CrearPreparacionParams, EntregaEntrada, EvaluarPreparacionParams, FiltroBlisteres,
+    FiltroPreparaciones, OpcionesMarcarPreparada, OpcionesValidacion, PeticionBuscarLote,
+    PeticionCola, PeticionUltimosDatos,
 };
 use spd_servicios::contrato::{
     FirmanteEntrada, OpcionesRegistroDocumento, PeticionEntregaLote, PeticionGestionSinFirma,
     PeticionLote, TamanoMm,
 };
-use spd_servicios::preparacion::{ciclo, documentos, entrega, residencia, vistas};
+use spd_servicios::preparacion::{ciclo, documentos, entrega, flujo, residencia, vistas};
 
 use super::{arg, arg_opcional, con_contexto, responder};
 use crate::estado::EstadoApp;
@@ -41,6 +42,14 @@ pub const METODOS: &[&str] = &[
     "entregarLoteResidencia",
     "vistaHojaLote",
     "vistaJustificanteLote",
+    "buscarPorLote",
+    "listarAlertasCalidad",
+    "consultarBlisteres",
+    "colaRevision",
+    "ultimosDatosCaja",
+    "opcionesSustitucion",
+    "listarAlbaranes",
+    "vistaAlbaranEntrega",
 ];
 
 /// Estado propio del grupo. Lo que el grupo necesite guardar entre llamadas (hoy, nada).
@@ -60,10 +69,13 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
             let p: Option<CrearPreparacionParams> = arg_opcional(args, 0)?;
             con_contexto(estado, |ctx| ciclo::crear_preparacion(ctx, p.as_ref()))
         }),
-        // marcarPreparada(id: number) → PreparacionDto
+        // marcarPreparada(id: number, opciones?: OpcionesMarcarPreparada) → PreparacionDto
         "marcarPreparada" => responder(|| {
             let id: f64 = arg(args, 0)?;
-            con_contexto(estado, |ctx| ciclo::marcar_preparada(ctx, id))
+            let o: Option<OpcionesMarcarPreparada> = arg_opcional(args, 1)?;
+            con_contexto(estado, |ctx| {
+                ciclo::marcar_preparada_con(ctx, id, o.as_ref())
+            })
         }),
         // validarPreparacion(id: number, opciones?: { confirmarAlergias?: boolean; validadorId?: number }) → PreparacionDto
         "validarPreparacion" => responder(|| {
@@ -190,6 +202,43 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
         "vistaJustificanteLote" => responder(|| {
             let id: f64 = arg(args, 0)?;
             con_contexto(estado, |ctx| residencia::vista_justificante_lote(ctx, id))
+        }),
+        // buscarPorLote(p: { lote: string; cn?: string }) → ResultadoBuscarLote
+        "buscarPorLote" => responder(|| {
+            let p: Option<PeticionBuscarLote> = arg_opcional(args, 0)?;
+            con_contexto(estado, |ctx| flujo::buscar_por_lote(ctx, p.as_ref()))
+        }),
+        // listarAlertasCalidad() → AlertaCalidadDto[]
+        "listarAlertasCalidad" => responder(|| con_contexto(estado, flujo::listar_alertas_calidad)),
+        // consultarBlisteres(f?: FiltroBlisteres) → PaginaBlisteres
+        "consultarBlisteres" => responder(|| {
+            let f: Option<FiltroBlisteres> = arg_opcional(args, 0)?;
+            con_contexto(estado, |ctx| flujo::consultar_blisteres(ctx, f.as_ref()))
+        }),
+        // colaRevision(p?: { texto?: string; centroId?: number }) → TarjetaCola[]
+        "colaRevision" => responder(|| {
+            let p: Option<PeticionCola> = arg_opcional(args, 0)?;
+            con_contexto(estado, |ctx| flujo::cola_revision(ctx, p.as_ref()))
+        }),
+        // ultimosDatosCaja(p: { pacienteId: number; cn: string; envasesReparto: number[] }) → UltimosDatosCaja | null
+        "ultimosDatosCaja" => responder(|| {
+            let p: Option<PeticionUltimosDatos> = arg_opcional(args, 0)?;
+            con_contexto(estado, |ctx| flujo::ultimos_datos_caja(ctx, p.as_ref()))
+        }),
+        // opcionesSustitucion(tratamientoId: number) → OpcionesSustitucionDto
+        "opcionesSustitucion" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            con_contexto(estado, |ctx| flujo::opciones_sustitucion(ctx, id))
+        }),
+        // listarAlbaranes(centroId?: number) → AlbaranResumen[]
+        "listarAlbaranes" => responder(|| {
+            let c: Option<f64> = arg_opcional(args, 0)?;
+            con_contexto(estado, |ctx| flujo::listar_albaranes(ctx, c))
+        }),
+        // vistaAlbaranEntrega(albaranId: number) → VistaImprimible
+        "vistaAlbaranEntrega" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            con_contexto(estado, |ctx| flujo::vista_albaran_entrega(ctx, id))
         }),
         _ => return None,
     })

@@ -10,7 +10,9 @@ pub mod aptitud_spd;
 pub mod auditoria;
 pub mod caducidad_spd;
 pub mod calendario_pauta;
+pub mod cambios_blister;
 pub mod clave_recuperacion;
+pub mod consulta_blisteres;
 pub mod consumo_envases;
 pub mod descripcion_fisica;
 pub mod disposicion_blister;
@@ -22,12 +24,14 @@ pub mod etiquetas;
 pub mod etiquetas_hoja;
 pub mod gs1;
 pub mod js;
+pub mod llenado;
 pub mod lote_residencia;
 pub mod origen_paciente;
 pub mod pedido;
 pub mod preparacion;
 pub mod recogida;
 pub mod tipos;
+pub mod trazabilidad_lote;
 
 #[cfg(test)]
 mod pruebas;

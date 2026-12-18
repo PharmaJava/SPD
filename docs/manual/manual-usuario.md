@@ -118,6 +118,38 @@ La **caducidad del SPD es de 14 días** desde su preparación (ajustable hasta 3
 
 ![Paso de validación del blíster](img/validar.png)
 
+### Llenar por medicamento
+
+En el paso **Llenar**, **Modo de llenado** permite elegir entre **Alvéolo a alvéolo**, el modo de siempre, y **Por medicamento**. Cada equipo recuerda su elección.
+
+En **Por medicamento**:
+
+- Arriba sale una **tarjeta por medicamento** con su letra, su CN, un resumen de la pauta («1 × 7 · 0,5 × 7») y su estado: *pendiente*, *en curso*, *completado* u *omitido*. **Copiar código** copia el CN.
+- **Escanea la caja.** El programa comprueba el **CN, el lote y la caducidad** antes de hacer nada. Si la caja no es la que toca, la rechaza y dice por qué. Si es correcta, **enciende en el mapa todos los alvéolos** de ese medicamento con la cantidad grande («2», «½», «1½»). Con 14 días se ven los dos blísteres, uno al lado del otro.
+- El mapa respeta el sentido de las tomas de *Ajustes*. Si el blíster se llena boca abajo, sale en espejo.
+- Cuando todos los alvéolos encendidos estén llenos, pulsa **Medicamento completado** o **Intro**. **Deshacer el último completado** (o **Retroceso**) vuelve atrás.
+- **¿Sin lector? Cargar últimos datos** propone el lote y la caducidad de la última caja en uso de ese medicamento. Sólo se aplican si marcas «Tengo en la mano esta caja». Si esa caja está caducada o no sirve, el programa lo dice y no la propone.
+- **Cancelar preparación** pide un motivo. Si el blíster ya estaba guardado, queda **anulado** con ese motivo; no se borra.
+
+Este modo sólo ayuda a llenar. La **validación** del farmacéutico sigue siendo **alvéolo por alvéolo**.
+
+### Prerrevisión
+
+Al completar el último medicamento se abre la **Prerrevisión**:
+
+- Salen los mapas completos, en la misma orientación en que se han llenado, con sus fechas («Del 18/12 al 24/12»).
+- Cada alvéolo indica **cuántas unidades tiene que llevar en total**, sumando todos los medicamentos. Si está vacío, ese alvéolo no lleva nada. Cada columna tiene un fondo distinto para no confundir las tomas.
+- Si se ha **omitido** algún medicamento, aparece arriba un aviso.
+- **Descargar etiqueta en PDF** guarda la etiqueta con la plantilla de Ajustes. Hasta que el blíster se valida, lleva la marca «SIN VALIDAR».
+- **Continuar** pasa a Validar.
+
+### Omitir o sustituir un medicamento en este blíster
+
+Cada medicamento tiene dos botones: **Omitir** y **Sustituir**. Los cambios afectan **sólo a este blíster**; el tratamiento no cambia.
+
+- **Omitir** pide un motivo; por ejemplo, «suspendido por el médico hasta la próxima revisión». En la etiqueta, ese medicamento sale como «medicamento saltado (*)». Al validar, el farmacéutico ve la lista de omitidos y tiene que **aceptarlos**; si no los acepta, no se puede validar. Mientras el blíster no esté guardado, se puede **quitar la omisión**.
+- **Sustituir** sólo ofrece medicamentos **en custodia** del paciente con el **mismo principio activo, la misma dosis y la misma forma**. Si falta algún dato para compararlos, no se ofrecen. Sólo puede sustituir un **farmacéutico o el titular**, y tiene que dar un motivo. Si el sustituto **tiene otro aspecto**, hay que confirmar que se ha comprobado. La sustitución sale en la leyenda y en Validar.
+
 ## 8. Etiquetas e impresión
 
 Una vez validado el blíster aparecen **Etiqueta** y **Hoja del paciente** (plan de administración en A4):
@@ -154,6 +186,16 @@ Menú **Residencia**. Elige el **centro**, el **primer día** y los **días** (7
 - **Hoja por planta** imprime una hoja de comprobación por planta (o de una sola planta) con habitación, residente, código del blíster, estado y una casilla para marcar a mano.
 - **Entregar los listos** entrega en un solo acto los blísteres que estén **listos**: se elige cuáles se llevan y quién los recoge (normalmente personal del centro, con su DNI/NIE y, si quiere, su firma). Los que no están listos no entran, y el programa dice cuáles y por qué. Por debajo se registra una entrega por blíster, cada una en el historial de su paciente, y sale un justificante con todos ellos.
 - Si quien recoge no figura como autorizado de esos residentes, el programa pide confirmarlo, igual que en una entrega suelta.
+- **Albarán de entrega.** Después de entregar, y desde **Entregas anteriores a este centro** (botón **Albarán**), sale un albarán con la relación de blísteres. Tiene un hueco para la **firma de quien recoge** y otro para el **sello del centro**. Se puede imprimir o guardar en PDF.
+- **Paciente n/N.** En Preparar, la cabecera indica qué residente se está preparando y cuántos hay («Paciente 3/12»). **Anterior** y **Siguiente** pasan de uno a otro. Lo mismo ocurre cuando se trabaja una lista, por ejemplo la de *Blísteres → Por validar*.
+
+## 8 ter. Blísteres: consulta, por validar y buscar por lote
+
+Menú **Blísteres**. Esta pantalla sólo sirve para consultar. Los blísteres se preparan y se validan en Preparar.
+
+- **Consulta**: tabla de blísteres con filtros por texto, estado, centro y fechas. Se ordena pulsando en una columna y se pasa de página con los botones de abajo. Por defecto no salen los entregados ni los anulados; para verlos, marca **Histórico (entregados y anulados)**.
+- **Por validar**: blísteres preparados que esperan al farmacéutico, agrupados por paciente. Cada grupo indica los medicamentos y si hay omisiones, sustituciones o datos de caja reutilizados. **Ir a validar** abre el primero, y el resto se recorre con **Siguiente**. También se llega desde **Hoy → Ver la cola de validación**.
+- **Buscar por lote**: escribe el lote y, si quieres, el CN. Salen las **cajas en custodia** con ese lote y los **blísteres** que lo llevan, con el paciente, el periodo, el estado y la entrega. Debajo están las **alertas de calidad** importadas, con el botón **Buscar este lote**. En *Hoy* hay el mismo botón junto a cada alerta. Cada búsqueda queda en la **auditoría**.
 
 ## 9. Documentos y consentimientos
 

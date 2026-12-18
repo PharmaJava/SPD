@@ -47,6 +47,10 @@ use crate::caducidad_spd::{
 use crate::calendario_pauta::{
     avisos_pauta, pauta_vigente_en, tomas_del_periodo_versiones, validar_pauta, MAX_DIAS_PERIODO,
 };
+use crate::cambios_blister::{
+    motivo_valido, problemas_sustitucion, OmisionPreparacion, Omitido, SustitucionAplicada,
+    SustitucionPreparacion,
+};
 use crate::consumo_envases::{repartir_tomas, OpcionesReparto};
 use crate::disposicion_blister::{
     construir_mapas, ubicar_toma, MapaBlister, OpcionesDisposicionParcial,
@@ -148,6 +152,15 @@ pub struct EntradaPreparacion {
     /// los medicamentos de cada tratamiento (`medicamentos_atc`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alergias_grupo: Option<Vec<AlergiaGrupoAtc>>,
+    /// Medicamentos que NO van en este blíster (con su motivo). Ver `cambios_blister`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub omisiones: Option<Vec<OmisionPreparacion>>,
+    /// El farmacéutico que valida acepta expresamente los medicamentos omitidos.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub omisiones_aceptadas: Option<bool>,
+    /// Sustituciones por un medicamento equivalente en este blíster. Ver `cambios_blister`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sustituciones: Option<Vec<SustitucionPreparacion>>,
 }
 
 // ───────────────────────── salida ─────────────────────────
@@ -187,6 +200,12 @@ pub enum CodigoBloqueo {
     AlergiaSinConfirmar,
     PeriodoSolapado,
     FechaPreparacionFutura,
+    /// Omisión sin motivo o de un medicamento que no va en el blíster.
+    OmisionInvalida,
+    /// Hay medicamentos omitidos que el farmacéutico aún no ha aceptado (se exige al validar).
+    OmisionSinAceptar,
+    /// Sustitución no equivalente, sin comprobar, sin permiso, sin motivo o sin confirmar la apariencia.
+    SustitucionInvalida,
 }
 
 impl CodigoBloqueo {
@@ -224,6 +243,9 @@ impl CodigoBloqueo {
             Self::AlergiaSinConfirmar => "ALERGIA_SIN_CONFIRMAR",
             Self::PeriodoSolapado => "PERIODO_SOLAPADO",
             Self::FechaPreparacionFutura => "FECHA_PREPARACION_FUTURA",
+            Self::OmisionInvalida => "OMISION_INVALIDA",
+            Self::OmisionSinAceptar => "OMISION_SIN_ACEPTAR",
+            Self::SustitucionInvalida => "SUSTITUCION_INVALIDA",
         }
     }
 }
@@ -247,6 +269,10 @@ pub enum CodigoAviso {
     ConsentimientoNoExigido,
     /// Alergia por grupo que no se puede comprobar (medicamento sin ATC confirmado). De seguridad: no se oculta.
     AlergiaGrupoNoComprobable,
+    /// Medicamento omitido en este blíster («medicamento saltado (*)»). De seguridad: no se oculta.
+    MedicamentoOmitido,
+    /// Medicamento sustituido por un equivalente en este blíster.
+    MedicamentoSustituido,
 }
 
 impl CodigoAviso {
@@ -268,6 +294,8 @@ impl CodigoAviso {
             Self::BorradorSolapado => "BORRADOR_SOLAPADO",
             Self::ConsentimientoNoExigido => "CONSENTIMIENTO_NO_EXIGIDO",
             Self::AlergiaGrupoNoComprobable => "ALERGIA_GRUPO_NO_COMPROBABLE",
+            Self::MedicamentoOmitido => "MEDICAMENTO_OMITIDO",
+            Self::MedicamentoSustituido => "MEDICAMENTO_SUSTITUIDO",
         }
     }
 }
@@ -408,6 +436,12 @@ pub struct ResultadoPreparacion {
     /// Resultado de calcular_caducidad_spd; ausente si no se pudo ni calcular (sin lotes, fechas inválidas).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caducidad_spd: Option<ResultadoCaducidad>,
+    /// Medicamentos omitidos en este blíster («medicamento saltado (*)»).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub omitidos: Vec<Omitido>,
+    /// Sustituciones aplicadas en este blíster.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sustituciones: Vec<SustitucionAplicada>,
 }
 
 impl ResultadoPreparacion {
@@ -487,6 +521,8 @@ pub fn evaluar_preparacion(entrada: &EntradaPreparacion) -> ResultadoPreparacion
         mapas: Vec::new(),
         fin_periodo: None,
         caducidad_spd: None,
+        omitidos: Vec::new(),
+        sustituciones: Vec::new(),
     };
     if let Err(e) = evaluar(entrada, &mut res) {
         // Red de seguridad: un fallo imprevisto NUNCA puede dejar pasar la validación.
@@ -610,6 +646,10 @@ fn evaluar(entrada: &EntradaPreparacion, res: &mut ResultadoPreparacion) -> Resu
     let mut asignadas_c = 0.0;
     let mut lotes_usados: Vec<&Envase> = Vec::new();
     let mut cajas_aparte: Vec<&Envase> = Vec::new();
+    let omisiones: &[OmisionPreparacion] = entrada.omisiones.as_deref().unwrap_or(&[]);
+    let sustituciones: &[SustitucionPreparacion] = entrada.sustituciones.as_deref().unwrap_or(&[]);
+    let mut omisiones_aplicadas: HashSet<i64> = HashSet::new();
+    let mut sustituciones_vistas: HashSet<i64> = HashSet::new();
 
     for t in tratamientos {
         let nombre = if trim_js(&t.nombre).is_empty() {
@@ -647,6 +687,33 @@ fn evaluar(entrada: &EntradaPreparacion, res: &mut ResultadoPreparacion) -> Resu
                 alertas,
             );
             continue;
+        }
+        // 3.0 omitido en ESTE blíster: no entra en el reparto; sale como «medicamento saltado (*)».
+        if let Some(o) = omisiones
+            .iter()
+            .find(|o| o.tratamiento_id == t.tratamiento_id)
+        {
+            if motivo_valido(&o.motivo) {
+                ev.res.omitidos.push(Omitido {
+                    tratamiento_id: t.tratamiento_id,
+                    nombre: nombre.clone(),
+                    motivo: trim_js(&o.motivo).to_string(),
+                });
+                ev.avisar(
+                    CodigoAviso::MedicamentoOmitido,
+                    format!(
+                        "{nombre}: NO va en este blíster (medicamento saltado). Motivo: {}",
+                        trim_js(&o.motivo)
+                    ),
+                );
+                omisiones_aplicadas.insert(t.tratamiento_id);
+                continue;
+            }
+            ev.bloquear(
+                CodigoBloqueo::OmisionInvalida,
+                format!("{nombre}: para omitirlo en este blíster hace falta un motivo (5 caracteres o más)."),
+            );
+            omisiones_aplicadas.insert(t.tratamiento_id);
         }
         let Some(fin) = fin.as_deref() else {
             continue; // sin periodo válido no hay tomas que calcular
@@ -765,8 +832,52 @@ fn evaluar(entrada: &EntradaPreparacion, res: &mut ResultadoPreparacion) -> Resu
         }
 
         // 3.3 cajas: una caja de otro tratamiento NUNCA se usa
+        // 3.2.b sustitución por un equivalente: sólo se usan las cajas del sustituto, y sólo si se puede aplicar.
+        let mut cajas_t: Vec<&Envase> = t.envases.iter().collect();
+        if let Some(s) = sustituciones
+            .iter()
+            .find(|s| s.tratamiento_id == t.tratamiento_id)
+        {
+            sustituciones_vistas.insert(t.tratamiento_id);
+            let (eq, problemas) = problemas_sustitucion(s);
+            if problemas.is_empty() {
+                cajas_t.retain(|e| e.cn == s.sustituto.cn);
+                ev.res.sustituciones.push(SustitucionAplicada {
+                    tratamiento_id: t.tratamiento_id,
+                    nombre: nombre.clone(),
+                    cn_original: s.original.cn.clone(),
+                    nombre_original: s.original.nombre.clone(),
+                    cn_sustituto: s.sustituto.cn.clone(),
+                    nombre_sustituto: s.sustituto.nombre.clone(),
+                    motivo: trim_js(&s.motivo).to_string(),
+                    apariencia_cambia: eq.apariencia_cambia,
+                });
+                ev.avisar(
+                    CodigoAviso::MedicamentoSustituido,
+                    format!(
+                        "{nombre}: en este blíster va {} (CN {}) en lugar de {} (CN {}). Motivo: {}",
+                        s.sustituto.nombre,
+                        s.sustituto.cn,
+                        s.original.nombre,
+                        s.original.cn,
+                        trim_js(&s.motivo)
+                    ),
+                );
+            } else {
+                ev.bloquear(
+                    CodigoBloqueo::SustitucionInvalida,
+                    format!(
+                        "{nombre}: no se puede sustituir por {} (CN {}): {}",
+                        s.sustituto.nombre,
+                        s.sustituto.cn,
+                        problemas.join(" ")
+                    ),
+                );
+            }
+        }
+
         let mut propios: Vec<&Envase> = Vec::new();
-        for e in &t.envases {
+        for e in cajas_t {
             if e.estado == EstadoEnvase::EnUso && e.tratamiento_id != t.tratamiento_id {
                 ev.bloquear(
                     CodigoBloqueo::EnvaseDeOtroTratamiento,
@@ -882,6 +993,39 @@ fn evaluar(entrada: &EntradaPreparacion, res: &mut ResultadoPreparacion) -> Resu
                 ),
             );
         }
+    }
+
+    // 3.5 omisiones y sustituciones que no corresponden a ningún medicamento del blíster: ante la duda, bloquea.
+    for o in omisiones {
+        if !omisiones_aplicadas.contains(&o.tratamiento_id) {
+            ev.bloquear(
+                CodigoBloqueo::OmisionInvalida,
+                format!("La omisión del tratamiento {} no corresponde a ningún medicamento que vaya en este blíster.", o.tratamiento_id),
+            );
+        }
+    }
+    for s in sustituciones {
+        if !sustituciones_vistas.contains(&s.tratamiento_id) {
+            ev.bloquear(
+                CodigoBloqueo::SustitucionInvalida,
+                format!("La sustitución del tratamiento {} no corresponde a ningún medicamento que vaya en este blíster.", s.tratamiento_id),
+            );
+        }
+    }
+    if !ev.res.omitidos.is_empty() && entrada.omisiones_aceptadas != Some(true) {
+        let lista: Vec<String> = ev
+            .res
+            .omitidos
+            .iter()
+            .map(|o| format!("{} ({})", o.nombre, o.motivo))
+            .collect();
+        ev.bloquear(
+            CodigoBloqueo::OmisionSinAceptar,
+            format!(
+                "Este blíster sale SIN {}: el farmacéutico que valida tiene que aceptarlo expresamente.",
+                lista.join("; ")
+            ),
+        );
     }
 
     ev.res.unidades_esperadas = esperadas_c / 4.0;
