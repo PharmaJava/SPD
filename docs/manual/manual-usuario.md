@@ -133,6 +133,26 @@ Una vez validado el blíster aparecen **Etiqueta** y **Hoja del paciente** (plan
 
 ![Etiqueta del blíster y botones de impresión](img/etiqueta.png)
 
+### Etiquetas de la tarjeta semanal
+
+Si usas tarjetas semanales de cartón (4 tomas × 7 días con una zona blanca arriba), puedes imprimir la etiqueta a medida:
+
+1. **Ajustes → Disposición del blíster → Tipo de tarjeta**: pulsa *Configurar el tipo de tarjeta* y **mide tu tarjeta con una regla** (las medidas que salen son sólo de partida): tamaño, zona blanca de la etiqueta, rótulos de las columnas y **lote del material** de la caja de tarjetas en uso (se anota en cada preparación; cámbialo al abrir una caja nueva). Si la tarjeta trae **los días impresos** (Lun … Dom), las filas tienen que ser «Días fijos de la semana» y sin girar: si no, SPD no deja guardar y explica por qué (la fila «Lun» llevaría otro día).
+2. **Ajustes → Impresoras → Impresión en la tarjeta semanal**: imprime la **hoja de calibración** con escala 100 %, pon la tarjeta encima a contraluz y anota cuánto hay que mover lo impreso (mm). Se guarda para cada impresora.
+3. **Ajustes → Farmacia → Logo** (opcional, sólo el titular): PNG o JPEG pequeño. Sale en la cabecera; nunca sale la marca del programa.
+4. Al imprimir, elige la **plantilla**: *cabecera* (paciente, rango, tarjeta sanitaria, farmacia, farmacéutico que validó, contacto, preparación e ID, tipo y lote de la tarjeta, medicación fuera del blíster, signos SP/DE/* y avisos de conservación), *tabla de contenido* (medicamento, posología 1-0-0,5-0, apariencia, lote y caducidad MM/AA) o *tabla de contenido en A4*. Puedes imprimirla **directamente sobre la tarjeta** (en A4, ya colocada y calibrada) o como **etiqueta adhesiva** del tamaño de la zona. Si hay varias tarjetas, elige cuál.
+
+La apariencia sólo sale si la descripción física está **confirmada**; si no, pone «sin confirmar». Un nombre largo se recorta con «…» y la vista previa lo avisa. Una preparación creada antes de configurar la tarjeta no tiene lote de tarjeta anotado y su cabecera no se imprime (no se adivina).
+
+### Mesa de luz con pantalla
+
+Una tableta o un monitor plano tumbado **bajo la cazoleta transparente** sirve de mesa de luz: enciende los alvéolos donde va el medicamento que estás llenando, con la cantidad en grande. En la pantalla **sólo** se ven la cuadrícula y las cantidades, ningún dato del paciente.
+
+1. En el tipo de tarjeta, pulsa *Añadir las medidas de la cazoleta* y mide el primer alvéolo, su tamaño y la separación.
+2. **Ajustes → Disposición del blíster → Mesa de luz → Abrir la mesa de luz** y lleva la ventana a la pantalla tumbada (*Pantalla completa*).
+3. La primera vez se abre la **calibración** (tecla «C» para volver): pon una regla sobre la barra blanca hasta que mida 100 mm, mueve la cuadrícula hasta que coincida con la cazoleta, y elige giro y espejo (si llenas por detrás). Se guarda para esa pantalla en este equipo.
+4. *Probar con un ejemplo* enciende una diagonal. La mesa sólo **señala**: manda la pantalla de llenado y la validación sigue siendo alvéolo a alvéolo. Si algo no cuadra, la mesa no enciende nada y lo dice.
+
 ### Registrar quién recoge el blíster
 
 Con el blíster validado, pulsa **Registrar entrega** y di quién lo recoge:
