@@ -1246,6 +1246,122 @@ pub fn obtener_preparacion(ctx: &dyn Contexto, id: f64) -> ResultadoSpd<Preparac
     })
 }
 
+/// Líneas guardadas de una preparación, resumidas para la auditoría (tratamiento, día, momento, caja, unidades).
+fn lineas_para_auditar(bd: &Bd, pid: i64) -> ResultadoSpd<Vec<Value>> {
+    Ok(todas(
+        bd,
+        "SELECT tratamiento_id, fecha, momento_id, envase_id, unidades FROM preparacion_linea WHERE preparacion_id = ? ORDER BY id",
+        [pid],
+    )?
+    .iter()
+    .map(|l| {
+        json!({
+            "tratamientoId": campo(l, "tratamiento_id"), "fecha": campo(l, "fecha"),
+            "momentoId": campo(l, "momento_id"), "envaseId": campo(l, "envase_id"), "unidades": campo(l, "unidades"),
+        })
+    })
+    .collect())
+}
+
+/// `rehacerRepartoBorrador`: se ha añadido (o corregido) una caja a mitad del llenado y el BORRADOR guardado tiene que
+/// repartir con las cajas de ahora. Se vuelve a evaluar con los datos actuales (como al crearlo) y se sustituyen sus
+/// líneas, con auditoría de las de antes y las de después y el motivo.
+///
+/// Sólo un borrador: un blíster preparado (o validado, o entregado) tiene el reparto congelado y NO se toca; para
+/// usar otra caja hay que anularlo y prepararlo de nuevo.
+pub fn rehacer_reparto_borrador(
+    ctx: &dyn Contexto,
+    id: f64,
+    motivo: Option<&str>,
+) -> ResultadoSpd<PreparacionConEvaluacion> {
+    let u = exigir_sesion(ctx)?;
+    exigir_preparador(&u)?;
+    let bd = bd(ctx)?;
+    let prep = leer_prep(bd, id)?;
+    let estado = txt(&prep, "estado");
+    if estado != "borrador" {
+        return Err(ErrorSpd::new(
+            format!(
+                "El blíster ya está «{estado}»: su reparto (qué caja y qué lote va en cada alvéolo) está congelado y no se cambia. Si de verdad hace falta otra caja, anúlalo y prepáralo de nuevo."
+            ),
+            "ESTADO",
+        ));
+    }
+    let m = motivo.map(trim_js).unwrap_or("");
+    if longitud_js(m) < 5 {
+        return Err(invalido("Indica el motivo (al menos 5 caracteres)."));
+    }
+    let pid = id_de(&prep);
+    let c = cargar_evaluacion(
+        ctx,
+        &OpcionesCarga {
+            paciente_id: js_num(campo(&prep, "paciente_id")),
+            desde: txt(&prep, "fecha_inicio"),
+            dias: dias_de(&prep),
+            fecha_preparacion: hoy_iso(ctx),
+            dias_validez: Some(js_num(campo(&prep, "validez_dias"))),
+            justificacion: texto_o_null_v(campo(&prep, "justificacion_validez")),
+            rol: Some(rol_de(&u)),
+            solo_envases: None,
+            confirmar_alergias: false,
+            excluir_preparacion_id: Some(pid),
+            cambios: cambios_guardados(bd, pid)?,
+        },
+    )?;
+    let bloqueos: Vec<&Bloqueo> = c
+        .res
+        .bloqueos
+        .iter()
+        .filter(|b| !BLOQUEOS_SIN_GUARDAR.contains(&b.codigo.as_str()))
+        .collect();
+    if !bloqueos.is_empty() {
+        return Err(ErrorSpd::new(
+            format!("No se puede rehacer el reparto: {}", textos(&bloqueos)),
+            "BLOQUEOS",
+        ));
+    }
+    let caducidad = c
+        .res
+        .caducidad_spd
+        .as_ref()
+        .filter(|x| x.ok)
+        .and_then(|x| x.caducidad_spd.clone().map(|s| (s, x.fuera_de_estandar)))
+        .filter(|(s, _)| !s.is_empty())
+        .ok_or_else(|| {
+            ErrorSpd::new(
+                "No se puede rehacer el reparto: no se ha podido calcular la caducidad del SPD.",
+                "BLOQUEOS",
+            )
+        })?;
+    bd.transaccion(|bd| {
+        let antes = lineas_para_auditar(bd, pid)?;
+        bd.run("DELETE FROM preparacion_linea WHERE preparacion_id = ?", [pid])?;
+        bd.run("DELETE FROM preparacion_aparte WHERE preparacion_id = ?", [pid])?;
+        let r = bd.run(
+            "UPDATE preparacion SET caducidad_spd = ?, fuera_de_estandar = ? WHERE id = ? AND estado = 'borrador'",
+            params![caducidad.0, i64::from(caducidad.1), pid],
+        )?;
+        if r.cambios != 1 {
+            return Err(ErrorSpd::new("La preparación ha cambiado de estado mientras se rehacía el reparto: vuelve a abrirla.", "ESTADO"));
+        }
+        guardar_reparto(bd, pid, &c)?;
+        let despues = lineas_para_auditar(bd, pid)?;
+        ctx.auditar(
+            DatosAuditoria::new("modificar", "preparacion")
+                .con_id(pid)
+                .con_antes(json!({ "estado": "borrador", "caducidadSpd": campo(&prep, "caducidad_spd"), "lineas": antes }))
+                .con_despues(json!({ "estado": "borrador", "caducidadSpd": caducidad.0, "lineas": despues, "cajas": ids_cajas(&c) }))
+                .con_motivo(format!("Reparto rehecho durante la preparación: {m}")),
+        )
+    })?;
+    ctx.persistir();
+    let prep = leer_prep(bd, pid as f64)?;
+    Ok(PreparacionConEvaluacion {
+        preparacion: a_dto(&prep)?,
+        evaluacion: c.evaluacion(),
+    })
+}
+
 /// Iniciales y nombre de quien preparó y validó (`quienDe`).
 pub fn quien_de(bd: &Bd, prep: &R) -> ResultadoSpd<(Option<R>, Option<R>)> {
     let u = |k: &str| -> ResultadoSpd<Option<R>> {

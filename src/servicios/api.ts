@@ -18,6 +18,7 @@ import type {
   ConfigImpresion, ModoImpresion, HtmlComponer, PlantillaHoja, RejillaHoja, PosicionLibre,
   TipoCentro, OrigenPaciente, ResumenOrigen, LecturaGS1, TomaDia, Bloqueo, MapaBlister, CeldaBlister,
   Omitido, SustitucionAplicada, Equivalencia, PasoLlenado, CeldaLlenado, LoteDelPaso, TotalAlveolo,
+  CajaDelAlveolo, AlveoloReabierto, ConciliacionLlenado,
 } from './tipos-dominio.ts';
 
 export type { TipoCentro, OrigenPaciente, ResumenOrigen };
@@ -26,6 +27,7 @@ export type {
   ResultadoPreparacion, Aviso, PropuestaDescripcion, Clasificacion, TrazabilidadAlerta, VersionPublicada,
   ConfigImpresion, ModoImpresion, HtmlComponer, PlantillaHoja, RejillaHoja, PosicionLibre, LecturaGS1, TomaDia, Bloqueo,
   MapaBlister, CeldaBlister, Omitido, SustitucionAplicada, Equivalencia, PasoLlenado, CeldaLlenado, LoteDelPaso, TotalAlveolo,
+  CajaDelAlveolo, AlveoloReabierto, ConciliacionLlenado,
 };
 
 export type Resultado<T> = { ok: true; datos: T } | { ok: false; error: string; codigo?: string };
@@ -528,6 +530,11 @@ export interface ApiClinica {
   comprobarEntradaEnvase(e: EntradaEnvaseParams): Promise<Resultado<ResultadoEntradaEnvase>>;
   registrarEnvase(e: EntradaEnvaseParams): Promise<Resultado<ResultadoEntradaEnvase>>;
   cerrarEnvase(id: number, estado: 'devuelto' | 'retirado' | 'desechado', motivo: string): Promise<Resultado<EnvaseDto>>;
+  /**
+   * La caja tenía DE VERDAD menos unidades de las que cuenta el programa (se ha acabado a mitad de un blíster). Sólo baja;
+   * con 0 queda «agotada». Con motivo y auditoría. No se toca una caja de un blíster ya preparado y sin validar.
+   */
+  ajustarUnidadesEnvase(id: number, unidades: number, motivo: string): Promise<Resultado<EnvaseDto>>;
   importarAlertaCalidad(a: { referencia: string; cn?: string; lote?: string; fecha?: string; descripcion?: string; url?: string }): Promise<Resultado<TrazabilidadAlerta>>;
   /** Guarda el ATC de un medicamento con su fuente. Queda «propuesta» hasta que lo confirma un farmacéutico o el titular. */
   guardarAtcMedicamento(cn: string, atc: { codigos: string | null; origen: 'cima' | 'manual'; niveles?: NivelAtc[] | null }, confirmar?: boolean): Promise<Resultado<MedicamentoDto>>;
@@ -557,6 +564,11 @@ export interface ApiClinica {
    */
   registrarEntrega(id: number, e: EntregaEntrada): Promise<Resultado<PreparacionDto>>;
   anularPreparacion(id: number, motivo: string): Promise<Resultado<PreparacionDto>>;
+  /**
+   * Otra caja a mitad del llenado: el BORRADOR guardado vuelve a repartir con las cajas de ahora (auditado, con motivo).
+   * Un blíster preparado, validado o entregado tiene el reparto congelado: se rechaza (código ESTADO).
+   */
+  rehacerRepartoBorrador(id: number, motivo: string): Promise<Resultado<{ preparacion: PreparacionDto; evaluacion: EvaluacionPreparacion }>>;
   listarPreparaciones(filtro?: { pacienteId?: number; estado?: EstadoPreparacion | 'todas' }): Promise<Resultado<PreparacionDto[]>>;
   obtenerPreparacion(id: number): Promise<Resultado<{ preparacion: PreparacionDto; evaluacion: EvaluacionPreparacion }>>;
   /** `tamano` (mm): para un rollo o una celda de hoja de etiquetas distintos del estándar 100×150; la etiqueta se compone para ese espacio (y no es imprimible si no cabe). */
@@ -798,6 +810,11 @@ export interface ApiDominio {
   ordenLlenado(mapa: MapaBlister, posicionInicial: 'izquierda' | 'derecha'): Promise<Resultado<CeldaBlister[]>>;
   /** Llenado por medicamento: ¿la caja leída (CN, lote y caducidad) es una de las que el reparto usa para este medicamento? Devuelve su envase. */
   comprobarCajaLlenado(paso: PasoLlenado, caja: { cn?: string | null; lote?: string | null; caducidad?: string | null }): Promise<Resultado<number>>;
+  /**
+   * Otra caja a mitad del llenado: de lo marcado (`hechos` alvéolo a alvéolo, `lineasHechas` por medicamento) se conserva
+   * sólo lo que sigue con la misma caja y las mismas unidades en el reparto nuevo; lo demás vuelve a pendiente (`reabiertos`).
+   */
+  conciliarLlenado(antes: PasoLlenado[], despues: PasoLlenado[], hechos: string[], lineasHechas: string[]): Promise<Resultado<ConciliacionLlenado>>;
   sugerirCentros(centros: CentroDto[], escrito: string): Promise<Resultado<CentroDto[]>>;
   buscarCentroIgual(centros: CentroDto[], nombre: string, excluirId?: number): Promise<Resultado<CentroDto | null>>;
   resumenDescripcion(p: PropuestaDescripcion): Promise<Resultado<string>>;

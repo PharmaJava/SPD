@@ -1,7 +1,7 @@
 //! Grupo «Preparación y documentos» del contrato: `ApiClinica` de `evaluarPreparacion` en adelante: preparaciones,
 //! vistas imprimibles, documentos y consentimientos.
 //!
-//! Los 31 métodos están portados: aquí sólo se leen los argumentos y se llama a `spd_servicios::preparacion`.
+//! Los 32 métodos están portados: aquí sólo se leen los argumentos y se llama a `spd_servicios::preparacion`.
 
 use serde_json::Value;
 use spd_servicios::contrato::{
@@ -26,6 +26,7 @@ pub const METODOS: &[&str] = &[
     "validarPreparacion",
     "registrarEntrega",
     "anularPreparacion",
+    "rehacerRepartoBorrador",
     "listarPreparaciones",
     "obtenerPreparacion",
     "vistaEtiqueta",
@@ -98,6 +99,14 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
             let motivo: Option<String> = arg_opcional(args, 1)?;
             con_contexto(estado, |ctx| {
                 ciclo::anular_preparacion(ctx, id, motivo.as_deref().unwrap_or(""))
+            })
+        }),
+        // rehacerRepartoBorrador(id: number, motivo: string) → { preparacion: PreparacionDto; evaluacion: EvaluacionPreparacion }
+        "rehacerRepartoBorrador" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            let motivo: Option<String> = arg_opcional(args, 1)?;
+            con_contexto(estado, |ctx| {
+                ciclo::rehacer_reparto_borrador(ctx, id, motivo.as_deref())
             })
         }),
         // listarPreparaciones(filtro?: { pacienteId?: number; estado?: EstadoPreparacion | 'todas' }) → PreparacionDto[]

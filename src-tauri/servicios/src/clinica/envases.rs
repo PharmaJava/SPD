@@ -717,6 +717,86 @@ pub fn cerrar_envase(
     Ok(dto)
 }
 
+/// `ajustarUnidadesEnvase`: la caja tenía DE VERDAD menos unidades de las que cuenta el programa (se ha acabado a
+/// mitad de un blíster). Sólo baja (la regla es del dominio: `otra_caja::validar_ajuste_unidades`), con motivo y
+/// auditoría antes/después. Con 0 unidades la caja queda «agotada», como la deja el consumo al validar.
+///
+/// No se toca una caja que está en un blíster ya PREPARADO y sin validar: su reparto está congelado y cambiarle las
+/// unidades por debajo lo dejaría sin cuadrar. Antes hay que validarlo o anularlo.
+pub fn ajustar_unidades_envase(
+    ctx: &dyn Contexto,
+    id: f64,
+    unidades: f64,
+    motivo: Option<&str>,
+) -> ResultadoSpd<EnvaseDto> {
+    let u = exigir_sesion(ctx)?;
+    if u.rol == crate::contrato::RolUsuario::Administrativo {
+        return Err(ErrorSpd::new(
+            "Un usuario administrativo no puede corregir las unidades de una caja.",
+            "PERMISO",
+        ));
+    }
+    let bd = bd(ctx)?;
+    let m = texto_obligatorio(motivo, "el motivo", 500)?;
+    let dto = bd.transaccion(|bd| -> ResultadoSpd<EnvaseDto> {
+        let antes = leer_envase(bd, id, &hoy_iso(ctx))?
+            .ok_or_else(|| no_encontrado("Envase no encontrado."))?;
+        let ajuste = spd_dominio::otra_caja::validar_ajuste_unidades(
+            antes.unidades_restantes,
+            antes.unidades_inicio,
+            antes.estado == EstadoEnvase::EnUso,
+            unidades,
+        )
+        .map_err(invalido)?;
+        let preparadas: Vec<String> = todas(
+            bd,
+            "SELECT DISTINCT p.id_publico FROM preparacion_linea l JOIN preparacion p ON p.id = l.preparacion_id
+              WHERE l.envase_id = ? AND p.estado = 'preparado' ORDER BY p.id",
+            [antes.id],
+            |r| r.get::<_, String>(0),
+        )?;
+        if !preparadas.is_empty() {
+            return Err(ErrorSpd::new(
+                format!(
+                    "La caja {} (lote {}) está en un blíster ya preparado y sin validar ({}): su reparto no se cambia. Valídalo o anúlalo antes de corregir sus unidades.",
+                    antes.id,
+                    antes.lote,
+                    preparadas.iter().map(|p| p.chars().take(8).collect::<String>()).collect::<Vec<_>>().join(", ")
+                ),
+                "ESTADO",
+            ));
+        }
+        let (estado, cerrado, motivo_cierre) = if ajuste.agotada {
+            ("agotado", Some(ahora_iso(ctx)), Some(format!("Sin unidades (recuento real): {m}")))
+        } else {
+            ("en_uso", None, None)
+        };
+        let r = bd.run(
+            "UPDATE envase SET unidades_restantes = ?, estado = ?, cerrado_en = ?, motivo_cierre = ?
+              WHERE id = ? AND unidades_restantes = ? AND estado = 'en_uso'",
+            params![ajuste.unidades_restantes, estado, cerrado, motivo_cierre, antes.id, antes.unidades_restantes],
+        )?;
+        if r.cambios != 1 {
+            return Err(ErrorSpd::new(
+                format!("La caja {} ha cambiado mientras se corregía: vuelve a intentarlo.", antes.id),
+                "ESTADO",
+            ));
+        }
+        let despues = leer_envase(bd, id, &hoy_iso(ctx))?.ok_or_else(|| interno("envase"))?;
+        let estado_txt = |e: EstadoEnvase| serde_json::to_value(e).unwrap_or(Value::Null);
+        ctx.auditar(
+            DatosAuditoria::new("modificar", "envase")
+                .con_id(antes.id)
+                .con_antes(json!({ "unidadesRestantes": antes.unidades_restantes, "estado": estado_txt(antes.estado) }))
+                .con_despues(json!({ "unidadesRestantes": despues.unidades_restantes, "estado": estado_txt(despues.estado) }))
+                .con_motivo(format!("Ajuste de unidades al recuento real: {m}")),
+        )?;
+        Ok(despues)
+    })?;
+    ctx.persistir();
+    Ok(dto)
+}
+
 // ───────────────────────────── Alertas de calidad ─────────────────────────────
 
 /// Trazabilidad inversa con datos reales de una alerta (sin guardar nada).

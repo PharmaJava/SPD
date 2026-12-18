@@ -145,6 +145,15 @@ export interface PasoLlenado {
   lotes: LoteDelPaso[]; unidadesTotal: number;
 }
 
+// ── otra_caja.rs: otra caja a mitad del llenado
+export interface CajaDelAlveolo { envaseId: number; lote: string; unidades: number; cantidad: string }
+/** Alvéolo que estaba marcado como puesto y vuelve a pendiente porque ahora va con otra caja (otro lote). */
+export interface AlveoloReabierto {
+  clave: string; tratamientoId: number; nombre: string; mapa: number; fila: number; columna: number;
+  fecha: string; momentoId: number; antes: CajaDelAlveolo[]; ahora: CajaDelAlveolo[];
+}
+export interface ConciliacionLlenado { hechos: string[]; lineasHechas: string[]; reabiertos: AlveoloReabierto[] }
+
 // ── entrada-envase.ts: Aviso
 /** Aviso de la entrada de un envase (código y texto para la persona). */
 export interface Aviso { codigo: string; texto: string }

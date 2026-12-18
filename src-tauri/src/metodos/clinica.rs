@@ -1,7 +1,7 @@
 //! Grupo «Clínica base» del contrato: `ApiClinica` hasta `importarAlertaCalidad`: panel, pacientes, centros, contactos,
 //! salud, medicamentos, tratamientos, pautas y envases.
 //!
-//! Los 30 métodos están portados: cada uno lee sus argumentos y llama al servicio de `spd_servicios::clinica`. Este
+//! Los 31 métodos están portados: cada uno lee sus argumentos y llama al servicio de `spd_servicios::clinica`. Este
 //! fichero es sólo de este grupo.
 
 use std::sync::Arc;
@@ -45,6 +45,7 @@ pub const METODOS: &[&str] = &[
     "comprobarEntradaEnvase",
     "registrarEnvase",
     "cerrarEnvase",
+    "ajustarUnidadesEnvase",
     "importarAlertaCalidad",
     "guardarAtcMedicamento",
     "nombreGrupoAtc",
@@ -232,6 +233,15 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
             let m: Option<String> = arg_opcional(args, 2)?;
             con_contexto(estado, |ctx| {
                 envases::cerrar_envase(ctx, id, e, m.as_deref())
+            })
+        }),
+        // ajustarUnidadesEnvase(id: number, unidades: number, motivo: string) → EnvaseDto
+        "ajustarUnidadesEnvase" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            let u: f64 = arg(args, 1)?;
+            let m: Option<String> = arg_opcional(args, 2)?;
+            con_contexto(estado, |ctx| {
+                envases::ajustar_unidades_envase(ctx, id, u, m.as_deref())
             })
         }),
         // importarAlertaCalidad(a: { referencia: string; cn?: string; lote?: string; fecha?: string; descripcion?: string; url?: string }) → TrazabilidadAlerta

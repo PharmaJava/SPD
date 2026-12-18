@@ -29,10 +29,10 @@ export const GRUPO_DE_METODO: Record<NombreMetodo, GrupoMetodo> = {
   obtenerMedicamento: 'clinica', guardarMedicamento: 'clinica', analizarFichaTecnica: 'clinica',
   fichasIncompletas: 'clinica', listarTratamientos: 'clinica', guardarTratamiento: 'clinica', guardarPauta: 'clinica',
   finalizarTratamiento: 'clinica', listarEnvases: 'clinica', comprobarEntradaEnvase: 'clinica',
-  registrarEnvase: 'clinica', cerrarEnvase: 'clinica', importarAlertaCalidad: 'clinica',
+  registrarEnvase: 'clinica', cerrarEnvase: 'clinica', ajustarUnidadesEnvase: 'clinica', importarAlertaCalidad: 'clinica',
   guardarAtcMedicamento: 'clinica', nombreGrupoAtc: 'clinica', necesidadesPedido: 'clinica', evaluarPreparacion: 'clinica',
   crearPreparacion: 'clinica', marcarPreparada: 'clinica', validarPreparacion: 'clinica', registrarEntrega: 'clinica',
-  anularPreparacion: 'clinica', listarPreparaciones: 'clinica', obtenerPreparacion: 'clinica', vistaEtiqueta: 'clinica', vistaEtiquetaTarjeta: 'clinica',
+  anularPreparacion: 'clinica', rehacerRepartoBorrador: 'clinica', listarPreparaciones: 'clinica', obtenerPreparacion: 'clinica', vistaEtiqueta: 'clinica', vistaEtiquetaTarjeta: 'clinica',
   vistaHojaPaciente: 'clinica', listarPlantillasDocumento: 'clinica', vistaDocumento: 'clinica',
   registrarDocumentoFirmado: 'clinica', revocarDocumento: 'clinica', estadoConsentimientos: 'clinica', gestionarDocumentosSinFirma: 'clinica',
   obtenerEntrega: 'clinica', vistaJustificanteEntrega: 'clinica', loteResidencia: 'clinica', entregarLoteResidencia: 'clinica',
@@ -48,7 +48,7 @@ export const GRUPO_DE_METODO: Record<NombreMetodo, GrupoMetodo> = {
   normalizarConfigImpresion: 'dominio', tamanoDeEtiqueta: 'dominio', componerImpresion: 'dominio', hojaDePrueba: 'dominio',
   bloqueosParaMostrar: 'dominio', ordenLlenado: 'dominio', sugerirCentros: 'dominio', buscarCentroIgual: 'dominio', resumenDescripcion: 'dominio',
   validarRejilla: 'dominio', validarPosicionLibre: 'dominio', validarRollo: 'dominio', validarAjustable: 'dominio', libresDesde: 'dominio',
-  comprobarCajaLlenado: 'dominio',
+  comprobarCajaLlenado: 'dominio', conciliarLlenado: 'dominio',
   validarTipoBlister: 'dominio', componerEnTarjeta: 'dominio', hojaCalibracion: 'dominio', dibujoMesaLuz: 'dominio',
 };
 

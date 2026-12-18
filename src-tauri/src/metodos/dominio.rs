@@ -28,6 +28,7 @@ use spd_dominio::origen_paciente::{
     buscar_centro_igual, etiqueta_tipo_centro, sugerir_centros, ConIdNombre, ConNombre, TipoCentro,
     MAX_SUGERENCIAS, TIPOS_CENTRO,
 };
+use spd_dominio::otra_caja::conciliar_llenado;
 use spd_dominio::preparacion::{bloqueos_para_mostrar, Bloqueo, UnidadesParaMostrar};
 use spd_dominio::tipo_blister::{
     componer_en_tarjeta, hoja_calibracion, normalizar_tipo_blister, tipo_blister_de_partida,
@@ -65,6 +66,7 @@ pub const METODOS: &[&str] = &[
     "validarAjustable",
     "libresDesde",
     "comprobarCajaLlenado",
+    "conciliarLlenado",
     "validarTipoBlister",
     "componerEnTarjeta",
     "hojaCalibracion",
@@ -340,6 +342,14 @@ pub fn despachar(_estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Va
             let paso: PasoLlenado = arg(args, 0)?;
             let caja: CajaLeida = arg(args, 1)?;
             regla(comprobar_caja_escaneada(&paso, &caja))
+        }),
+        // conciliarLlenado(antes: PasoLlenado[], despues: PasoLlenado[], hechos: string[], lineasHechas: string[]) → ConciliacionLlenado
+        "conciliarLlenado" => responder(|| {
+            let antes: Vec<PasoLlenado> = arg(args, 0)?;
+            let despues: Vec<PasoLlenado> = arg(args, 1)?;
+            let hechos: Vec<String> = arg(args, 2)?;
+            let lineas: Vec<String> = arg(args, 3)?;
+            Ok(conciliar_llenado(&antes, &despues, &hechos, &lineas))
         }),
         // validarTipoBlister(tipo: unknown) → string[] (motivos; vacío = vale)
         "validarTipoBlister" => responder(|| Ok(validar_tipo_blister(&valor(args, 0)))),
@@ -818,6 +828,35 @@ mod pruebas {
         let p: PasoLlenado = serde_json::from_value(paso).unwrap();
         let c: CajaLeida = serde_json::from_value(otra).unwrap();
         assert_eq!(r["error"], comprobar_caja_escaneada(&p, &c).unwrap_err());
+    }
+
+    #[test]
+    fn la_conciliacion_del_llenado_la_hace_el_dominio() {
+        let celda = |fila: usize, envase: i64, lote: &str| {
+            json!({ "mapa": 0, "fila": fila, "columna": 0, "fecha": format!("2026-11-0{}", fila + 2), "momentoId": 1,
+                    "unidades": 1, "cantidad": "1", "envaseId": envase, "lote": lote })
+        };
+        let paso = |celdas: Vec<Value>| {
+            json!([{ "tratamientoId": 1, "nombre": "Inventadol", "resumen": "1 × 2", "unidadesTotal": 2,
+                     "celdas": celdas, "lotes": [] }])
+        };
+        let antes = paso(vec![celda(0, 11, "A-1"), celda(1, 11, "A-1")]);
+        let despues = paso(vec![celda(0, 11, "A-1"), celda(1, 12, "A-2")]);
+        let r = llamar(
+            "conciliarLlenado",
+            json!([antes, despues, ["0:0:0:1", "0:1:0:1"], []]),
+        );
+        assert_eq!(r["ok"], true);
+        assert_eq!(r["datos"]["hechos"], json!(["0:0:0:1"]));
+        assert_eq!(r["datos"]["reabiertos"][0]["clave"], "0:1:0:1");
+        assert_eq!(r["datos"]["reabiertos"][0]["ahora"][0]["lote"], "A-2");
+        let a: Vec<PasoLlenado> = serde_json::from_value(antes).unwrap();
+        let d: Vec<PasoLlenado> = serde_json::from_value(despues).unwrap();
+        let k = ["0:0:0:1".to_string(), "0:1:0:1".to_string()];
+        assert_eq!(
+            r["datos"],
+            serde_json::to_value(conciliar_llenado(&a, &d, &k, &[])).unwrap()
+        );
     }
 
     #[test]

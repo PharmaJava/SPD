@@ -30,6 +30,7 @@ mod llenado;
 mod lote_residencia;
 mod mesa_luz;
 mod origen_paciente;
+mod otra_caja;
 mod pedido;
 mod preparacion;
 mod recogida;

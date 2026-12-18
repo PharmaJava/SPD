@@ -29,6 +29,7 @@ pub mod llenado;
 pub mod lote_residencia;
 pub mod mesa_luz;
 pub mod origen_paciente;
+pub mod otra_caja;
 pub mod pedido;
 pub mod preparacion;
 pub mod recogida;
