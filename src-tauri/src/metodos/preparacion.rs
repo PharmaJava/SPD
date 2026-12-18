@@ -1,7 +1,7 @@
 //! Grupo «Preparación y documentos» del contrato: `ApiClinica` de `evaluarPreparacion` en adelante: preparaciones,
 //! vistas imprimibles, documentos y consentimientos.
 //!
-//! Los 16 métodos están portados: aquí sólo se leen los argumentos y se llama a `spd_servicios::preparacion`.
+//! Los 22 métodos están portados: aquí sólo se leen los argumentos y se llama a `spd_servicios::preparacion`.
 
 use serde_json::Value;
 use spd_servicios::contrato::{
@@ -9,9 +9,10 @@ use spd_servicios::contrato::{
     OpcionesValidacion,
 };
 use spd_servicios::contrato::{
-    FirmanteEntrada, OpcionesRegistroDocumento, PeticionGestionSinFirma, TamanoMm,
+    FirmanteEntrada, OpcionesRegistroDocumento, PeticionEntregaLote, PeticionGestionSinFirma,
+    PeticionLote, TamanoMm,
 };
-use spd_servicios::preparacion::{ciclo, documentos, vistas};
+use spd_servicios::preparacion::{ciclo, documentos, entrega, residencia, vistas};
 
 use super::{arg, arg_opcional, con_contexto, responder};
 use crate::estado::EstadoApp;
@@ -34,6 +35,12 @@ pub const METODOS: &[&str] = &[
     "revocarDocumento",
     "estadoConsentimientos",
     "gestionarDocumentosSinFirma",
+    "obtenerEntrega",
+    "vistaJustificanteEntrega",
+    "loteResidencia",
+    "entregarLoteResidencia",
+    "vistaHojaLote",
+    "vistaJustificanteLote",
 ];
 
 /// Estado propio del grupo. Lo que el grupo necesite guardar entre llamadas (hoy, nada).
@@ -153,6 +160,36 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
             con_contexto(estado, |ctx| {
                 documentos::gestionar_sin_firma(ctx, p.as_ref())
             })
+        }),
+        // obtenerEntrega(preparacionId: number) → EntregaDto | null
+        "obtenerEntrega" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            con_contexto(estado, |ctx| entrega::obtener_entrega(ctx, id))
+        }),
+        // vistaJustificanteEntrega(preparacionId: number) → VistaImprimible
+        "vistaJustificanteEntrega" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            con_contexto(estado, |ctx| entrega::vista_justificante_entrega(ctx, id))
+        }),
+        // loteResidencia(p: PeticionLote) → LoteResidenciaDto
+        "loteResidencia" => responder(|| {
+            let p: Option<PeticionLote> = arg_opcional(args, 0)?;
+            con_contexto(estado, |ctx| residencia::lote_residencia(ctx, p.as_ref()))
+        }),
+        // entregarLoteResidencia(p: PeticionEntregaLote) → ResultadoEntregaLote
+        "entregarLoteResidencia" => responder(|| {
+            let p: Option<PeticionEntregaLote> = arg_opcional(args, 0)?;
+            con_contexto(estado, |ctx| residencia::entregar_lote(ctx, p.as_ref()))
+        }),
+        // vistaHojaLote(p: PeticionLote) → VistaImprimible
+        "vistaHojaLote" => responder(|| {
+            let p: Option<PeticionLote> = arg_opcional(args, 0)?;
+            con_contexto(estado, |ctx| residencia::vista_hoja_lote(ctx, p.as_ref()))
+        }),
+        // vistaJustificanteLote(albaranId: number) → VistaImprimible
+        "vistaJustificanteLote" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            con_contexto(estado, |ctx| residencia::vista_justificante_lote(ctx, id))
         }),
         _ => return None,
     })

@@ -34,6 +34,8 @@ export const GRUPO_DE_METODO: Record<NombreMetodo, GrupoMetodo> = {
   anularPreparacion: 'clinica', listarPreparaciones: 'clinica', obtenerPreparacion: 'clinica', vistaEtiqueta: 'clinica',
   vistaHojaPaciente: 'clinica', listarPlantillasDocumento: 'clinica', vistaDocumento: 'clinica',
   registrarDocumentoFirmado: 'clinica', revocarDocumento: 'clinica', estadoConsentimientos: 'clinica', gestionarDocumentosSinFirma: 'clinica',
+  obtenerEntrega: 'clinica', vistaJustificanteEntrega: 'clinica', loteResidencia: 'clinica', entregarLoteResidencia: 'clinica',
+  vistaHojaLote: 'clinica', vistaJustificanteLote: 'clinica',
   // ApiExterna (escritorio, impresión, CIMA y actualizaciones: sólo el programa)
   consultarCima: 'externa', listarImpresoras: 'externa', imprimirHtml: 'externa', exportarPdf: 'externa',
   elegirCarpeta: 'externa', codigoSvg: 'externa', copiarAlPortapapeles: 'externa',

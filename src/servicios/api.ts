@@ -97,6 +97,10 @@ export interface Ajustes {
   /** ¿Se pide elegir usuario al arrancar? Si no, entra solo `usuarioPredeterminadoId` (exige `pedirPin = false`). Sólo el titular, con motivo. */
   pedirUsuarioAlArrancar: boolean;
   usuarioPredeterminadoId: number | null;
+  /** Al entregar: si recoge el propio paciente, ¿se puede registrar sin su DNI/NIE? Por defecto, no. Sólo el titular, con motivo. */
+  documentoOpcionalSiRecogePaciente: boolean;
+  /** Al entregar: ¿se admite un documento extranjero (u otro) sin validar la letra? Por defecto, no. Sólo el titular, con motivo. */
+  admiteDocumentoExtranjero: boolean;
 }
 
 export interface PrimerUso {
@@ -197,7 +201,8 @@ export interface PacienteDto {
   fechaNacimiento?: string | null; sexo?: 'M' | 'H' | 'X' | null; dniNie?: string | null;
   cipAutonomico?: string | null; cipSns?: string | null; nass?: string | null; tsiCcaa?: string | null; aseguradora?: string | null;
   direccion?: string | null; codigoPostal?: string | null; municipio?: string | null; telefono?: string | null; telefono2?: string | null; email?: string | null;
-  centroId?: number | null; habitacion?: string | null; necesitaBraille: boolean; letraGrande: boolean;
+  /** `planta`: sólo con centro, para agrupar a los residentes en el modo Residencia. */
+  centroId?: number | null; planta?: string | null; habitacion?: string | null; necesitaBraille: boolean; letraGrande: boolean;
   estado: EstadoPaciente; motivoEstado?: string | null; altaEn: string; bajaEn?: string | null;
   proximaRevision?: string | null; notas?: string | null;
   /** Sólo al guardar (guardarPaciente): avisos que no bloquean, p. ej. posible paciente duplicado (mismo nombre, apellidos y fecha de nacimiento). */
@@ -207,7 +212,7 @@ export type NuevoPaciente = Omit<PacienteDto, 'id' | 'idPublico' | 'altaEn' | 'b
 
 /** Fila de la lista de pacientes: lo que hace falta para decidir sin abrir la ficha. */
 export interface PacienteResumen {
-  id: number; nombreCompleto: string; estado: EstadoPaciente; centro?: string | null; habitacion?: string | null;
+  id: number; nombreCompleto: string; estado: EstadoPaciente; centro?: string | null; planta?: string | null; habitacion?: string | null;
   /** Individual (sin centro) o procedente de un centro; `centroTipo` y `centroId` sólo si es de centro. */
   origen: OrigenPaciente; centroId?: number | null; centroTipo?: TipoCentro | null;
   alergias: string[]; consentimientoSpd: boolean;
@@ -405,7 +410,12 @@ export interface ApiClinica {
    * auditoría quedan a su nombre. Con PIN, valida la persona con la sesión abierta y `validadorId` se ignora.
    */
   validarPreparacion(id: number, opciones?: { confirmarAlergias?: boolean; validadorId?: number }): Promise<Resultado<PreparacionDto>>;
-  registrarEntrega(id: number, e: { entregadoA: string; contactoId?: number; observaciones?: string }): Promise<Resultado<PreparacionDto>>;
+  /**
+   * Registra quién recoge. DNI/NIE obligatorio (se comprueba la letra) salvo que recoja el propio paciente y la farmacia lo
+   * permita; documento extranjero sólo si la farmacia lo admite. Si quien recoge no es el paciente ni un contacto autorizado,
+   * falla con RECOGE_NO_AUTORIZADO hasta que se confirme (`confirmarNoAutorizado`), y queda anotado.
+   */
+  registrarEntrega(id: number, e: EntregaEntrada): Promise<Resultado<PreparacionDto>>;
   anularPreparacion(id: number, motivo: string): Promise<Resultado<PreparacionDto>>;
   listarPreparaciones(filtro?: { pacienteId?: number; estado?: EstadoPreparacion | 'todas' }): Promise<Resultado<PreparacionDto[]>>;
   obtenerPreparacion(id: number): Promise<Resultado<{ preparacion: PreparacionDto; evaluacion: EvaluacionPreparacion }>>;
@@ -430,6 +440,83 @@ export interface ApiClinica {
    * con origen `gestionado_sin_firma` (NO una firma), auditado y revocable. Quien ya tiene el documento vigente se salta.
    */
   gestionarDocumentosSinFirma(p: PeticionGestionSinFirma): Promise<Resultado<ResultadoGestionSinFirma>>;
+
+  /** Entrega registrada de una preparación (`null` si no se ha entregado). El documento sale enmascarado. */
+  obtenerEntrega(preparacionId: number): Promise<Resultado<EntregaDto | null>>;
+  /** Justificante imprimible de una entrega (texto genérico, sin la marca del programa). */
+  vistaJustificanteEntrega(preparacionId: number): Promise<Resultado<VistaImprimible>>;
+  /** Modo Residencia: pacientes activos del centro agrupados por planta y habitación, con el estado de su blíster del periodo. */
+  loteResidencia(p: PeticionLote): Promise<Resultado<LoteResidenciaDto>>;
+  /**
+   * Entrega en un acto los blísteres LISTOS del lote (una entrega auditada por blíster, bajo un albarán). Los que no siguen
+   * listos no entran y se devuelven en `noEntregados` con el motivo.
+   */
+  entregarLoteResidencia(p: PeticionEntregaLote): Promise<Resultado<ResultadoEntregaLote>>;
+  /** Hoja de comprobación por planta y habitación (una hoja por planta, o sólo `p.planta`). */
+  vistaHojaLote(p: PeticionLote): Promise<Resultado<VistaImprimible>>;
+  /** Justificante de una entrega por lotes. */
+  vistaJustificanteLote(albaranId: number): Promise<Resultado<VistaImprimible>>;
+}
+
+// ───────────── Entrega: quién recoge y modo Residencia ─────────────
+
+export type RelacionRecoge = 'paciente' | 'familiar' | 'cuidador' | 'residencia' | 'otra';
+export type TipoDocumento = 'dni' | 'nie' | 'extranjero';
+export interface EntregaEntrada {
+  entregadoA: string;
+  contactoId?: number;
+  observaciones?: string;
+  /** Relación con el paciente (si viene `contactoId`, por defecto la de su tipo de contacto). */
+  relacion?: RelacionRecoge;
+  /** DNI/NIE (o documento extranjero si `documentoExtranjero`). */
+  documento?: string;
+  documentoExtranjero?: boolean;
+  /** Firma en pantalla: `data:image/png;base64,…`. Se guarda en la base cifrada. */
+  firmaPng?: string;
+  confirmarNoAutorizado?: boolean;
+}
+export interface EntregaDto {
+  id: number; preparacionId: number; entregadoA: string; relacion: RelacionRecoge | null;
+  /** Sólo los 3 últimos caracteres. */
+  documentoEnmascarado: string | null; tipoDocumento: TipoDocumento | null;
+  noAutorizado: boolean; conFirma: boolean; entregadoPor: string; entregadoEn: string; albaranId: number | null;
+}
+export type EstadoBlisterLote = 'sin_empezar' | 'bloqueado' | 'por_llenar' | 'por_validar' | 'listo' | 'entregado';
+export interface FilaLote {
+  pacienteId: number; nombre: string; planta: string | null; habitacion: string | null; estado: EstadoBlisterLote;
+  preparacionId: number | null; idPublico: string | null;
+  /** Por qué está bloqueado (texto para la persona). */
+  motivos: string[];
+  /** Lo que tendrá que revisar quien valide (no bloquea la preparación). */
+  pendientesValidar: string[];
+}
+export interface GrupoLote { planta: string | null; filas: FilaLote[] }
+export interface ResumenLote {
+  total: number; sinEmpezar: number; bloqueado: number; porLlenar: number; porValidar: number; listo: number; entregado: number;
+}
+export interface PeticionLote {
+  centroId: number; desde: string; dias: number;
+  /** Paciente con el que se acaba de trabajar: `siguientePacienteId` es el siguiente después de él. */
+  actualPacienteId?: number;
+  /** Sólo `vistaHojaLote`. */
+  planta?: string;
+}
+export interface LoteResidenciaDto {
+  centro: CentroDto; desde: string; hasta: string; dias: number; grupos: GrupoLote[]; resumen: ResumenLote;
+  siguientePacienteId: number | null;
+}
+export interface RecogeLote {
+  nombre: string; documento?: string; documentoExtranjero?: boolean; relacion?: RelacionRecoge; firmaPng?: string;
+  confirmarNoAutorizado?: boolean;
+}
+export interface PeticionEntregaLote {
+  centroId: number; desde: string; dias: number; preparacionIds: number[]; recoge: RecogeLote; observaciones?: string;
+}
+export interface FueraDeEntrega { pacienteId: number; nombre: string; estado: EstadoBlisterLote; motivo: string }
+export interface ResultadoEntregaLote {
+  albaranId: number; idPublico: string;
+  entregados: { preparacionId: number; pacienteId: number; nombre: string; entregaId: number }[];
+  noEntregados: FueraDeEntrega[];
 }
 
 // ───────────── Externo (escritorio, impresión, CIMA y actualizaciones) ─────────────
