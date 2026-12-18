@@ -21,6 +21,8 @@ use serde_json::{Map, Value};
 pub use spd_dominio::actualizaciones::VersionPublicada;
 pub use spd_dominio::alertas_calidad::TrazabilidadAlerta;
 pub use spd_dominio::aptitud_spd::Clasificacion;
+pub use spd_dominio::cambios_blister::{OmisionPreparacion, OrigenVerificacion};
+pub use spd_dominio::consulta_blisteres::{ColumnaOrden, FiltroBlisteres};
 pub use spd_dominio::descripcion_fisica::PropuestaDescripcion;
 pub use spd_dominio::documento_identidad::TipoDocumento;
 pub use spd_dominio::entrada_envase::Aviso;
@@ -1604,6 +1606,62 @@ pub struct EvaluarPreparacionParams {
     pub justificacion: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub confirmar_alergias: Option<bool>,
+    /// Medicamentos que NO van en este blíster, con su motivo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub omisiones: Option<Vec<OmisionPreparacion>>,
+    /// Sustituciones por un medicamento equivalente (sólo farmacéutico o titular).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sustituciones: Option<Vec<SustitucionEntrada>>,
+}
+
+/// Una sustitución pedida desde la pantalla. Los datos para comparar los pone el programa desde el catálogo.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SustitucionEntrada {
+    pub tratamiento_id: i64,
+    pub cn_sustituto: String,
+    pub motivo: String,
+    /// Quien autoriza confirma la descripción física del sustituto (obligatorio si la apariencia cambia).
+    #[serde(default)]
+    pub confirmar_descripcion: bool,
+}
+
+/// Cómo se comprobó una caja al llenar: con el lector o reutilizando los datos de la última (confirmados).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VerificacionCaja {
+    pub envase_id: i64,
+    pub origen: OrigenVerificacion,
+    /// Confirmación explícita de quien llena (obligatoria con «datos reutilizados»).
+    #[serde(default)]
+    pub confirmado: bool,
+}
+
+/// Segundo argumento de `marcarPreparada`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpcionesMarcarPreparada {
+    /// Omisiones nuevas (las ya guardadas en el borrador siguen).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub omisiones: Option<Vec<OmisionPreparacion>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sustituciones: Option<Vec<SustitucionEntrada>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verificaciones: Option<Vec<VerificacionCaja>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub temperatura: Option<f64>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub humedad: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observaciones: Option<String>,
 }
 
 /// `EvaluarPreparacionParams & { temperatura?: number; humedad?: number; observaciones?: string }`.
@@ -1649,6 +1707,12 @@ pub struct ElementoLeyenda {
     pub letra: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub descripcion: Option<String>,
+    /// Motivo, si este medicamento está omitido en el blíster («medicamento saltado (*)»).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub omitido: Option<String>,
+    /// «Nombre (CN …)» del medicamento al que sustituye en este blíster.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sustituye_a: Option<String>,
 }
 
 /// Elemento de `alveolos[].contenido`.
@@ -1731,6 +1795,9 @@ pub struct OpcionesValidacion {
         serialize_with = "numero::opcional::serialize"
     )]
     pub validador_id: Option<f64>,
+    /// El farmacéutico acepta los medicamentos omitidos en este blíster.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aceptar_omisiones: Option<bool>,
 }
 
 /// Parámetro de `registrarEntrega`.

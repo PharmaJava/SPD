@@ -38,6 +38,8 @@ pub fn params() -> CrearPreparacionParams {
             dias_validez: None,
             justificacion: None,
             confirmar_alergias: None,
+            omisiones: None,
+            sustituciones: None,
         },
         temperatura: None,
         humedad: None,

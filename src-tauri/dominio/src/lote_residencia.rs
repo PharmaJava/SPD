@@ -91,6 +91,8 @@ fn solo_para_validar(c: CodigoBloqueo, estado: Option<EstadoPreparacionLote>) ->
     match c {
         // La posible alergia la revisa y confirma el farmacéutico en el propio paso de validar.
         CodigoBloqueo::AlergiaSinConfirmar => true,
+        // El medicamento omitido lo acepta (o no) el farmacéutico en el propio paso de validar.
+        CodigoBloqueo::OmisionSinAceptar => true,
         // Sin consentimiento se puede preparar, pero un blíster ya preparado no se puede validar: ahí sí bloquea.
         CodigoBloqueo::ConsentimientoNoVigente => {
             !matches!(estado, Some(EstadoPreparacionLote::Preparado))

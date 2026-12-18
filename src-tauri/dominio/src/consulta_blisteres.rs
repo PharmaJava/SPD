@@ -84,17 +84,18 @@ fn fecha_ok(f: &str) -> bool {
 
 /// Comprueba y completa el filtro. `Err` con el motivo si algo no se entiende (nunca se ignora en silencio).
 pub fn normalizar_consulta(f: &FiltroBlisteres) -> Result<ConsultaNormalizada, String> {
-    let estados: Vec<&'static str> = match f.estado.as_deref().map(trim_js).filter(|e| !e.is_empty()) {
-        None | Some("todos") | Some("todas") => ESTADOS
-            .iter()
-            .copied()
-            .filter(|e| f.incluir_historico || !ESTADOS_HISTORICO.contains(e))
-            .collect(),
-        Some(e) => vec![*ESTADOS
-            .iter()
-            .find(|x| **x == e)
-            .ok_or_else(|| format!("Estado desconocido: «{e}»."))?],
-    };
+    let estados: Vec<&'static str> =
+        match f.estado.as_deref().map(trim_js).filter(|e| !e.is_empty()) {
+            None | Some("todos") | Some("todas") => ESTADOS
+                .iter()
+                .copied()
+                .filter(|e| f.incluir_historico || !ESTADOS_HISTORICO.contains(e))
+                .collect(),
+            Some(e) => vec![*ESTADOS
+                .iter()
+                .find(|x| **x == e)
+                .ok_or_else(|| format!("Estado desconocido: «{e}»."))?],
+        };
     for (nombre, v) in [("desde", &f.desde), ("hasta", &f.hasta)] {
         if let Some(x) = v.as_deref().filter(|x| !x.is_empty()) {
             if !fecha_ok(x) {

@@ -40,16 +40,16 @@ use crate::alergias_atc::{
 };
 use crate::alergias_medicacion::{cruzar_alergias, texto_posible_alergia, TratamientoParaAlergia};
 use crate::alertas_calidad::{envases_afectados, AlertaCalidad};
-use crate::cambios_blister::{
-    motivo_valido, problemas_sustitucion, OmisionPreparacion, Omitido, SustitucionAplicada,
-    SustitucionPreparacion,
-};
 use crate::caducidad_spd::{
     calcular_caducidad_spd, periodo_cabe, puede_validar, EntradaCaducidad, ResultadoCaducidad, Rol,
     DIAS_VALIDEZ_ESTANDAR,
 };
 use crate::calendario_pauta::{
     avisos_pauta, pauta_vigente_en, tomas_del_periodo_versiones, validar_pauta, MAX_DIAS_PERIODO,
+};
+use crate::cambios_blister::{
+    motivo_valido, problemas_sustitucion, OmisionPreparacion, Omitido, SustitucionAplicada,
+    SustitucionPreparacion,
 };
 use crate::consumo_envases::{repartir_tomas, OpcionesReparto};
 use crate::disposicion_blister::{
@@ -689,7 +689,10 @@ fn evaluar(entrada: &EntradaPreparacion, res: &mut ResultadoPreparacion) -> Resu
             continue;
         }
         // 3.0 omitido en ESTE blíster: no entra en el reparto; sale como «medicamento saltado (*)».
-        if let Some(o) = omisiones.iter().find(|o| o.tratamiento_id == t.tratamiento_id) {
+        if let Some(o) = omisiones
+            .iter()
+            .find(|o| o.tratamiento_id == t.tratamiento_id)
+        {
             if motivo_valido(&o.motivo) {
                 ev.res.omitidos.push(Omitido {
                     tratamiento_id: t.tratamiento_id,

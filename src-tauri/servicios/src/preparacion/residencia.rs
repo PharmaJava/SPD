@@ -131,6 +131,7 @@ fn fila_de(
                 solo_envases: None,
                 confirmar_alergias: false,
                 excluir_preparacion_id: None,
+                cambios: Default::default(),
             },
         )
         .map(|c| c.res.bloqueos),

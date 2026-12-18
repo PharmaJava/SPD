@@ -65,13 +65,23 @@ fn otra_dosis_no_es_equivalente() {
 
 #[test]
 fn otra_unidad_no_es_equivalente() {
-    let s = med("700002", vec![pa("Inventadol", "500", "g")], "Comprimido", None);
+    let s = med(
+        "700002",
+        vec![pa("Inventadol", "500", "g")],
+        "Comprimido",
+        None,
+    );
     assert!(!comparar_equivalencia(&original(), &s).equivalente);
 }
 
 #[test]
 fn otro_principio_no_es_equivalente() {
-    let s = med("700002", vec![pa("Otrozol", "500", "mg")], "Comprimido", None);
+    let s = med(
+        "700002",
+        vec![pa("Otrozol", "500", "mg")],
+        "Comprimido",
+        None,
+    );
     assert!(!comparar_equivalencia(&original(), &s).equivalente);
 }
 
@@ -101,7 +111,12 @@ fn otra_forma_no_es_equivalente() {
 
 #[test]
 fn sin_dosis_en_el_catalogo_no_se_puede_comprobar_y_no_es_equivalente() {
-    let mut s = med("700002", vec![pa("Inventadol", "500", "mg")], "Comprimido", None);
+    let mut s = med(
+        "700002",
+        vec![pa("Inventadol", "500", "mg")],
+        "Comprimido",
+        None,
+    );
     s.principios = Some(vec![PrincipioDosis {
         nombre: "Inventadol".into(),
         cantidad: None,
@@ -118,7 +133,12 @@ fn sin_principios_o_sin_forma_no_se_puede_comprobar() {
     assert!(!comparar_equivalencia(&original(), &s).equivalente);
     s.principios = None;
     assert!(!comparar_equivalencia(&original(), &s).equivalente);
-    let mut s2 = med("700002", vec![pa("Inventadol", "500", "mg")], "Comprimido", None);
+    let mut s2 = med(
+        "700002",
+        vec![pa("Inventadol", "500", "mg")],
+        "Comprimido",
+        None,
+    );
     s2.forma = None;
     assert!(!comparar_equivalencia(&original(), &s2).equivalente);
     s2.forma = Some("  ".into());
@@ -165,18 +185,29 @@ fn sustitucion(rol: Option<Rol>, motivo: &str, confirmada: bool) -> SustitucionP
 
 #[test]
 fn sustituir_exige_farmaceutico_motivo_y_confirmar_apariencia() {
-    let ok = sustitucion(Some(Rol::Farmaceutico), "sin existencias del habitual", true);
+    let ok = sustitucion(
+        Some(Rol::Farmaceutico),
+        "sin existencias del habitual",
+        true,
+    );
     assert!(problemas_sustitucion(&ok).1.is_empty());
-    assert!(problemas_sustitucion(&sustitucion(Some(Rol::Titular), "sin existencias", true))
-        .1
-        .is_empty());
+    assert!(
+        problemas_sustitucion(&sustitucion(Some(Rol::Titular), "sin existencias", true))
+            .1
+            .is_empty()
+    );
     for rol in [None, Some(Rol::Tecnico), Some(Rol::Administrativo)] {
         let p = problemas_sustitucion(&sustitucion(rol, "sin existencias", true)).1;
         assert!(p.iter().any(|x| x.contains("farmacéutico")), "{rol:?}");
     }
     let p = problemas_sustitucion(&sustitucion(Some(Rol::Farmaceutico), "  sin ", true)).1;
     assert!(p.iter().any(|x| x.contains("motivo")));
-    let p = problemas_sustitucion(&sustitucion(Some(Rol::Farmaceutico), "sin existencias", false)).1;
+    let p = problemas_sustitucion(&sustitucion(
+        Some(Rol::Farmaceutico),
+        "sin existencias",
+        false,
+    ))
+    .1;
     assert!(p.iter().any(|x| x.contains("descripción física")));
 }
 
@@ -371,7 +402,9 @@ fn sin_sustitucion_el_reparto_mezcla_las_cajas_del_tratamiento() {
 
 #[test]
 fn sustitucion_valida_usa_solo_las_cajas_del_sustituto() {
-    let r = evaluar(con_otrozol_omitido(json!({ "sustituciones": sust("farmaceutico", true, "500") })));
+    let r = evaluar(con_otrozol_omitido(
+        json!({ "sustituciones": sust("farmaceutico", true, "500") }),
+    ));
     assert!(r.validable, "{:?}", r.bloqueos);
     assert!(r.lineas_reparto.iter().all(|l| l.envase_id == 12));
     assert_eq!(r.sustituciones.len(), 1);

@@ -11,6 +11,10 @@ use spd_dominio::alergias_atc::{AlergiaGrupoAtc, MedicamentoAtc};
 use spd_dominio::alertas_calidad::{envases_afectados, AlertaCalidad};
 use spd_dominio::caducidad_spd::{puede_validar, ResultadoCaducidad, Rol};
 use spd_dominio::calendario_pauta::pauta_vigente_en;
+use spd_dominio::cambios_blister::{
+    DatosEquivalencia, OmisionPreparacion, Omitido, PrincipioDosis, SustitucionAplicada,
+    SustitucionPreparacion,
+};
 use spd_dominio::descripcion_fisica::{analizar_descripcion, resumen_descripcion};
 use spd_dominio::disposicion_blister::{construir_mapas, MapaBlister};
 use spd_dominio::documentos::{
@@ -141,6 +145,143 @@ pub struct OpcionesCarga {
     pub confirmar_alergias: bool,
     /// Preparación que se está re-evaluando: no cuenta como «solapada» consigo misma.
     pub excluir_preparacion_id: Option<i64>,
+    /// Medicamentos omitidos o sustituidos en este blíster.
+    pub cambios: CambiosCarga,
+}
+
+/// Una sustitución tal como se pide (o se guardó): el servicio completa los datos del catálogo.
+#[derive(Debug, Clone, Default)]
+pub struct SustitucionPedida {
+    pub tratamiento_id: i64,
+    pub cn_sustituto: String,
+    pub motivo: String,
+    pub descripcion_confirmada: bool,
+    /// Rol de quien la autoriza (el de la sesión si aún no se ha guardado; el guardado si ya lo está).
+    pub rol_autoriza: Option<Rol>,
+}
+
+/// Omisiones y sustituciones de un blíster.
+#[derive(Debug, Clone, Default)]
+pub struct CambiosCarga {
+    pub omisiones: Vec<OmisionPreparacion>,
+    pub sustituciones: Vec<SustitucionPedida>,
+    /// El farmacéutico que valida acepta las omisiones.
+    pub omisiones_aceptadas: bool,
+}
+
+impl CambiosCarga {
+    pub fn vacio(&self) -> bool {
+        self.omisiones.is_empty() && self.sustituciones.is_empty()
+    }
+}
+
+fn texto_valor(v: &Value) -> Option<String> {
+    match v {
+        Value::String(x) if !trim_js(x).is_empty() => Some(trim_js(x).to_string()),
+        Value::Number(n) => n.as_f64().map(numero_js),
+        _ => None,
+    }
+}
+
+/// Principios activos con su dosis tal como están en el catálogo (`[{nombre, cantidad, unidad}]`). `None` si no hay
+/// o no tienen esa forma: entonces la equivalencia no se puede comprobar.
+pub fn principios_de(raw: Option<&str>) -> Option<Vec<PrincipioDosis>> {
+    let v: Value = serde_json::from_str(raw?).ok()?;
+    let lista = v.as_array()?;
+    let out: Vec<PrincipioDosis> = lista
+        .iter()
+        .filter_map(|p| {
+            let nombre = texto_valor(p.get("nombre")?)?;
+            Some(PrincipioDosis {
+                nombre,
+                cantidad: p.get("cantidad").and_then(texto_valor),
+                unidad: p.get("unidad").and_then(texto_valor),
+            })
+        })
+        .collect();
+    (!out.is_empty() && out.len() == lista.len()).then_some(out)
+}
+
+/// Datos del catálogo para comparar equivalencias. Un CN que no está en el catálogo sale sin datos (no comprobable).
+pub fn datos_equivalencia(bd: &Bd, cn: &str) -> ResultadoSpd<DatosEquivalencia> {
+    let m = una(
+        bd,
+        "SELECT cn, nombre, principios_activos, forma_simplificada, forma_farmaceutica, descripcion_estado, descripcion_fisica, marcas_grabado FROM medicamento WHERE cn = ?",
+        [cn],
+    )?;
+    Ok(match m {
+        None => DatosEquivalencia {
+            cn: cn.to_string(),
+            nombre: if cn.is_empty() {
+                "(sin medicamento de referencia)".to_string()
+            } else {
+                format!("CN {cn}")
+            },
+            ..Default::default()
+        },
+        Some(m) => DatosEquivalencia {
+            cn: cn.to_string(),
+            nombre: js_texto(campo(&m, "nombre")),
+            principios: principios_de(campo(&m, "principios_activos").as_str()),
+            forma: texto_no_vacio(campo(&m, "forma_simplificada"))
+                .or_else(|| texto_no_vacio(campo(&m, "forma_farmaceutica")))
+                .map(str::to_string),
+            descripcion: descripcion_confirmada(Some(&m)),
+        },
+    })
+}
+
+/// CN de referencia de un tratamiento para comparar un sustituto: el CN preferente o, si no hay, el de la última
+/// caja usada en un blíster no anulado. `None` si no hay ninguno (entonces no se puede comprobar).
+pub fn cn_referencia(
+    bd: &Bd,
+    tratamiento_id: i64,
+    cn_preferente: Option<&str>,
+) -> ResultadoSpd<Option<String>> {
+    if let Some(c) = cn_preferente.filter(|c| !c.is_empty()) {
+        return Ok(Some(c.to_string()));
+    }
+    Ok(una(
+        bd,
+        "SELECT e.cn FROM preparacion_linea l JOIN envase e ON e.id = l.envase_id JOIN preparacion p ON p.id = l.preparacion_id
+          WHERE l.tratamiento_id = ? AND p.estado <> 'anulado' ORDER BY p.id DESC, l.id DESC LIMIT 1",
+        [tratamiento_id],
+    )?
+    .map(|r| js_texto(campo(&r, "cn"))))
+}
+
+/// Omisiones y sustituciones guardadas de un blíster.
+pub fn cambios_guardados(bd: &Bd, preparacion_id: i64) -> ResultadoSpd<CambiosCarga> {
+    let omisiones = todas(
+        bd,
+        "SELECT tratamiento_id, motivo FROM preparacion_omision WHERE preparacion_id = ? ORDER BY id",
+        [preparacion_id],
+    )?
+    .iter()
+    .map(|r| OmisionPreparacion {
+        tratamiento_id: js_num(campo(r, "tratamiento_id")) as i64,
+        motivo: js_texto(campo(r, "motivo")),
+    })
+    .collect();
+    let sustituciones = todas(
+        bd,
+        "SELECT tratamiento_id, cn_sustituto, motivo, descripcion_confirmada, rol_autoriza FROM preparacion_sustitucion WHERE preparacion_id = ? ORDER BY id",
+        [preparacion_id],
+    )?
+    .iter()
+    .map(|r| SustitucionPedida {
+        tratamiento_id: js_num(campo(r, "tratamiento_id")) as i64,
+        cn_sustituto: js_texto(campo(r, "cn_sustituto")),
+        motivo: js_texto(campo(r, "motivo")),
+        descripcion_confirmada: js_num(campo(r, "descripcion_confirmada")) == 1.0,
+        rol_autoriza: serde_json::from_value(campo(r, "rol_autoriza").clone()).ok(),
+    })
+    .collect();
+    Ok(CambiosCarga {
+        omisiones,
+        sustituciones,
+        omisiones_aceptadas: false,
+    })
 }
 
 // ───────────────────────── descripción y leyenda ─────────────────────────
@@ -222,6 +363,10 @@ pub struct ItemLeyenda {
     pub nombre: String,
     pub principio_activo: String,
     pub descripcion: Option<String>,
+    /// Motivo, si el medicamento está omitido en este blíster.
+    pub omitido: Option<String>,
+    /// «Nombre (CN …)» del medicamento al que sustituye, si lo hay.
+    pub sustituye_a: Option<String>,
 }
 
 /// A…Z, luego AA, AB…
@@ -253,6 +398,8 @@ pub fn construir_leyenda(mut items: Vec<ItemLeyenda>) -> Vec<ElementoLeyenda> {
             color: format!("var(--med-{})", (i % 8) + 1),
             letra: letra_de(i),
             descripcion: it.descripcion.filter(|d| !d.is_empty()),
+            omitido: it.omitido,
+            sustituye_a: it.sustituye_a,
         })
         .collect()
 }
@@ -784,6 +931,23 @@ pub fn cargar_evaluacion(ctx: &dyn Contexto, o: &OpcionesCarga) -> ResultadoSpd<
     })
     .collect();
 
+    // Sustituciones: los datos de comparación salen del catálogo, nunca de lo que mande la pantalla.
+    let mut sustituciones_dom: Vec<SustitucionPreparacion> = Vec::new();
+    for s in &o.cambios.sustituciones {
+        let pref = trats
+            .iter()
+            .find(|t| t.id == s.tratamiento_id)
+            .and_then(|t| t.cn_preferente.clone());
+        let cn_orig = cn_referencia(bd, s.tratamiento_id, pref.as_deref())?.unwrap_or_default();
+        sustituciones_dom.push(SustitucionPreparacion {
+            tratamiento_id: s.tratamiento_id,
+            original: datos_equivalencia(bd, &cn_orig)?,
+            sustituto: datos_equivalencia(bd, &s.cn_sustituto)?,
+            motivo: s.motivo.clone(),
+            rol_autoriza: s.rol_autoriza,
+            descripcion_confirmada: s.descripcion_confirmada,
+        });
+    }
     let (consentimiento, _) = consentimientos_de(bd, o.paciente_id)?;
     let entrada = EntradaPreparacion {
         desde: o.desde.clone(),
@@ -802,9 +966,9 @@ pub fn cargar_evaluacion(ctx: &dyn Contexto, o: &OpcionesCarga) -> ResultadoSpd<
         alergias: Some(alergias),
         alergias_confirmadas: Some(o.confirmar_alergias && o.rol.is_some_and(puede_validar)),
         alergias_grupo: Some(alergias_grupo),
-        omisiones: None,
-        omisiones_aceptadas: None,
-        sustituciones: None,
+        omisiones: (!o.cambios.omisiones.is_empty()).then(|| o.cambios.omisiones.clone()),
+        omisiones_aceptadas: Some(o.cambios.omisiones_aceptadas),
+        sustituciones: (!sustituciones_dom.is_empty()).then_some(sustituciones_dom),
     };
     let mut res = evaluar_preparacion(&entrada);
     res.avisos.extend(avisos_extra);
@@ -935,9 +1099,12 @@ pub fn cargar_evaluacion(ctx: &dyn Contexto, o: &OpcionesCarga) -> ResultadoSpd<
                 descripcion = descripcion_confirmada(m.as_ref());
             }
         }
+        let sust = res.sustituciones.iter().find(|x| x.tratamiento_id == t.id);
         items.push(ItemLeyenda {
             tratamiento_id: t.id,
-            cn: t.cn_preferente.clone(),
+            cn: sust
+                .map(|x| x.cn_sustituto.clone())
+                .or_else(|| t.cn_preferente.clone()),
             nombre: if t.nombre.is_empty() {
                 format!("Tratamiento {}", t.id)
             } else {
@@ -945,6 +1112,12 @@ pub fn cargar_evaluacion(ctx: &dyn Contexto, o: &OpcionesCarga) -> ResultadoSpd<
             },
             principio_activo: t.principio_activo.clone(),
             descripcion,
+            omitido: res
+                .omitidos
+                .iter()
+                .find(|x| x.tratamiento_id == t.id)
+                .map(|x| x.motivo.clone()),
+            sustituye_a: sust.map(|x| format!("{} (CN {})", x.nombre_original, x.cn_original)),
         });
     }
 
@@ -1165,6 +1338,56 @@ pub fn cargar_instantanea(ctx: &dyn Contexto, prep: &R) -> ResultadoSpd<Cargado>
         }
     }
 
+    // Omisiones y sustituciones guardadas: se enseñan tal como se registraron.
+    let cambios = cambios_guardados(bd, prep_id)?;
+    let mut omitidos: Vec<Omitido> = Vec::new();
+    for o in &cambios.omisiones {
+        let t = una(
+            bd,
+            "SELECT principio_activo, dosis_texto FROM tratamiento WHERE id = ?",
+            [o.tratamiento_id],
+        )?;
+        let nombre = t
+            .as_ref()
+            .map(nombre_de)
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| format!("tratamiento {}", o.tratamiento_id));
+        if !trats.iter().any(|x| x.id == o.tratamiento_id) {
+            trats.push(nuevo_trat(
+                o.tratamiento_id,
+                nombre.clone(),
+                t.as_ref()
+                    .map_or(&Value::Null, |t| campo(t, "principio_activo")),
+                true,
+            ));
+        }
+        omitidos.push(Omitido {
+            tratamiento_id: o.tratamiento_id,
+            nombre,
+            motivo: o.motivo.clone(),
+        });
+    }
+    let mut sustituciones: Vec<SustitucionAplicada> = Vec::new();
+    for x in todas(
+        bd,
+        "SELECT s.*, mo.nombre AS nombre_original, ms.nombre AS nombre_sustituto FROM preparacion_sustitucion s
+           LEFT JOIN medicamento mo ON mo.cn = s.cn_original LEFT JOIN medicamento ms ON ms.cn = s.cn_sustituto
+          WHERE s.preparacion_id = ? ORDER BY s.id",
+        [prep_id],
+    )? {
+        let tid = js_num(campo(&x, "tratamiento_id")) as i64;
+        sustituciones.push(SustitucionAplicada {
+            tratamiento_id: tid,
+            nombre: trats.iter().find(|t| t.id == tid).map_or_else(|| format!("tratamiento {tid}"), |t| t.nombre.clone()),
+            cn_original: js_texto(campo(&x, "cn_original")),
+            nombre_original: js_texto_o_vacio(campo(&x, "nombre_original")),
+            cn_sustituto: js_texto(campo(&x, "cn_sustituto")),
+            nombre_sustituto: js_texto_o_vacio(campo(&x, "nombre_sustituto")),
+            motivo: js_texto(campo(&x, "motivo")),
+            apariencia_cambia: js_num(campo(&x, "apariencia_cambia")) == 1.0,
+        });
+    }
+
     let fecha_inicio = js_texto(campo(prep, "fecha_inicio"));
     let fecha_fin = js_texto(campo(prep, "fecha_fin"));
     let dias = spd_dominio::js::round_js(dias_entre(&fecha_inicio, &fecha_fin)) + 1.0;
@@ -1209,8 +1432,8 @@ pub fn cargar_instantanea(ctx: &dyn Contexto, prep: &R) -> ResultadoSpd<Cargado>
             caducidad_spd: Some(js_texto(campo(prep, "caducidad_spd"))),
             limitada_por: None,
         }),
-        omitidos: Vec::new(),
-        sustituciones: Vec::new(),
+        omitidos,
+        sustituciones,
     };
     let items: Vec<ItemLeyenda> = trats
         .iter()
@@ -1230,6 +1453,16 @@ pub fn cargar_instantanea(ctx: &dyn Contexto, prep: &R) -> ResultadoSpd<Cargado>
                 },
                 principio_activo: t.principio_activo.clone(),
                 descripcion: env.and_then(|e| e.descripcion.clone()),
+                omitido: res
+                    .omitidos
+                    .iter()
+                    .find(|x| x.tratamiento_id == t.id)
+                    .map(|x| x.motivo.clone()),
+                sustituye_a: res
+                    .sustituciones
+                    .iter()
+                    .find(|x| x.tratamiento_id == t.id)
+                    .map(|x| format!("{} (CN {})", x.nombre_original, x.cn_original)),
             }
         })
         .collect();

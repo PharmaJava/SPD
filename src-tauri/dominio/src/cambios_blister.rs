@@ -106,7 +106,11 @@ fn norm_unidad(u: &str) -> String {
 /// Clave «nombre|cantidad|unidad» de un principio; `None` si le falta la dosis (no comprobable).
 fn clave_principio(p: &PrincipioDosis) -> Option<String> {
     let nombre = normalizar(Some(&p.nombre));
-    let cantidad = p.cantidad.as_deref().map(trim_js).filter(|s| !s.is_empty())?;
+    let cantidad = p
+        .cantidad
+        .as_deref()
+        .map(trim_js)
+        .filter(|s| !s.is_empty())?;
     let unidad = p.unidad.as_deref().map(trim_js).filter(|s| !s.is_empty())?;
     if nombre.is_empty() {
         return None;
@@ -267,9 +271,7 @@ pub fn problemas_sustitucion(s: &SustitucionPreparacion) -> (Equivalencia, Vec<S
     let eq = comparar_equivalencia(&s.original, &s.sustituto);
     let mut out: Vec<String> = eq.motivos.clone();
     if !s.rol_autoriza.is_some_and(puede_validar) {
-        out.push(
-            "Sólo un farmacéutico o el titular puede autorizar una sustitución.".to_string(),
-        );
+        out.push("Sólo un farmacéutico o el titular puede autorizar una sustitución.".to_string());
     }
     if !motivo_valido(&s.motivo) {
         out.push("Falta el motivo de la sustitución (5 caracteres o más).".to_string());
