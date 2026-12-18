@@ -1,6 +1,6 @@
 <script lang="ts">
   import { spd } from '../api.ts';
-  import type { PanelHoy, PreparacionDto, TareaHoy } from '../../servicios/api.ts';
+  import type { PanelHoy, PedidoSemanal, PreparacionDto, TareaHoy } from '../../servicios/api.ts';
   import { ir } from '../router.ts';
   import { fecha, fechaLarga } from '../lib/formato.ts';
   import Cargando from '../componentes/Cargando.svelte';
@@ -21,6 +21,11 @@
     else errorCurso = mensajeError(p);
   }
   $effect(() => { cargar(); });
+  // «Qué cajas pedir»: un resumen y el enlace a la lista. Si falla, se dice (no se da por hecho que no falta nada).
+  let pedido = $state<PedidoSemanal | null>(null); let errorPedido = $state<string | null>(null);
+  $effect(() => { spd.necesidadesPedido().then(r => { if (r.ok) pedido = r.datos; else errorPedido = mensajeError(r); }); });
+  const cajasPedido = $derived(pedido ? pedido.medicamentos.reduce((s, l) => s + (l.cajasAprox ?? 0), 0) : 0);
+  const sinTamano = $derived(pedido ? pedido.medicamentos.some(l => l.cajasAprox == null) : false);
 
   const GRUPOS = [
     { g: 'bloqueo', titulo: 'Hay que resolver ya', icono: 'bloqueo', rot: 'Bloquea' },
@@ -131,6 +136,22 @@
       </button>
     {/each}
   </div>
+
+  {#if panel.cifras.pacientesActivos > 0}
+    <section class="tarjeta seccion" aria-labelledby="t-pedido" data-prueba="resumen-pedido">
+      <div class="fila"><h2 id="t-pedido" class="sin-margen"><Icono n="cajas" />Qué cajas pedir</h2><span class="espacio"></span>
+        <a class="btn" href="#/pedido" data-prueba="ir-pedido">Ver la lista<Icono n="flecha" tam={16} /></a></div>
+      {#if errorPedido}<p class="sin-margen">No se ha podido calcular: {errorPedido}</p>
+      {:else if !pedido}<p class="suave sin-margen">Calculando…</p>
+      {:else}
+        <p class="sin-margen">
+          {#if pedido.medicamentos.length}Para los próximos {pedido.dias} días (hasta el {fecha(pedido.hasta)}) faltan <strong>{pedido.medicamentos.length} {pedido.medicamentos.length === 1 ? 'medicamento' : 'medicamentos'}</strong>{cajasPedido ? `, unas ${cajasPedido} cajas` : ''}{sinTamano ? ' (de alguno no se sabe el tamaño de la caja)' : ''}.
+          {:else}Con las pautas y las cajas registradas no falta nada para los próximos {pedido.dias} días.{/if}
+          {#if pedido.revisarAMano.length} <span class="etiqueta info">{pedido.revisarAMano.length} para revisar a mano</span>{/if}
+        </p>
+      {/if}
+    </section>
+  {/if}
 
   {#if panel.cifras.pacientesActivos > 0 || enCurso?.length}
     <section class="seccion" aria-labelledby="t-curso">

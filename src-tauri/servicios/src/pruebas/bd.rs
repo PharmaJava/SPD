@@ -46,7 +46,7 @@ fn base_nueva_esquema_aplicado_version_y_claves_foraneas() {
     let (_d, r) = temp();
     let bd = Bd::crear(&r, &nueva_clave_datos()).unwrap();
     assert_eq!(bd.version().unwrap(), version_esquema());
-    assert_eq!(version_esquema(), 3);
+    assert_eq!(version_esquema(), 4);
     let n: i64 = bd
         .query_row(
             "SELECT count(*) FROM sqlite_master WHERE type='table'",
@@ -140,7 +140,7 @@ fn cerrar_y_reabrir_conserva_los_datos_y_no_vuelve_a_aplicar_el_esquema() {
     bd.cerrar().unwrap();
     let bd = Bd::abrir(&r, &k).unwrap();
     assert_eq!(nombres(&bd), ["Z"]);
-    assert_eq!(bd.version().unwrap(), 3);
+    assert_eq!(bd.version().unwrap(), version_esquema());
 }
 
 #[test]
@@ -283,7 +283,7 @@ fn migraciones_numeradas_se_aplican_en_orden_a_una_base_nueva_y_a_una_existente(
     bd.exec("INSERT INTO prueba_v4(x,y) VALUES (1,'a')")
         .unwrap();
     // base existente en v3 → se pone al día al abrir
-    Bd::crear(&r, &k).unwrap().cerrar().unwrap();
+    Bd::crear_con(&r, &k, &[]).unwrap().cerrar().unwrap();
     let bd = Bd::abrir_con(&r, &k, &[V4]).unwrap();
     assert_eq!(bd.version().unwrap(), 4);
     bd.cerrar().unwrap();
@@ -321,5 +321,6 @@ fn una_migracion_que_falla_no_deja_nada_a_medias() {
 fn migraciones_no_consecutivas_se_rechazan() {
     let bd = Bd::en_memoria().unwrap();
     assert_eq!(codigo(migrar_con(&bd, &[V5])), COD_ERROR_INTERNO);
-    assert!(MIGRACIONES.is_empty());
+    assert_eq!(MIGRACIONES.len(), 1);
+    assert_eq!(version_esquema(), 4);
 }

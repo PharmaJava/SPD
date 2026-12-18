@@ -44,6 +44,8 @@
   let evalLocal = $state<EvaluacionPreparacion | null>(null);
   const ev = $derived(evalLocal ?? evaluacion);
   const alergias = $derived(ev.avisos.filter(a => a.codigo === 'POSIBLE_ALERGIA'));
+  // Alergias por grupo ATC que no se pueden comprobar (falta el ATC confirmado): siempre a la vista, no se ocultan.
+  const noComprobables = $derived(ev.avisos.filter(a => a.codigo === 'ALERGIA_GRUPO_NO_COMPROBABLE'));
   const alergiaSinConfirmar = $derived(ev.bloqueos.some(b => b.codigo === 'ALERGIA_SIN_CONFIRMAR'));
   let alergiaRevisada = $state(false);
   const OCULTOS = ['ROL_NO_PUEDE_VALIDAR', 'ALERGIA_SIN_CONFIRMAR'];   // el de rol ya tiene su aviso; la alergia, su tarjeta
@@ -143,6 +145,16 @@
           <Nota gravedad="info">Esta posible alergia la tiene que revisar un farmacéutico (o el titular) antes de validar el blíster.</Nota>
         {/if}
       {/if}
+    </section>
+  {/if}
+
+  {#if noComprobables.length}
+    <section class="tarjeta" aria-labelledby="t-alergia-grupo" data-prueba="alergia-grupo-no-comprobable">
+      <h2 id="t-alergia-grupo">Alergia por grupo sin poder comprobar</h2>
+      <Nota gravedad="atencion">
+        El paciente tiene alergias registradas por grupo ATC y de algún medicamento no hay código ATC confirmado: el programa no puede decir si pertenece al grupo. Compruébalo tú.
+        <ul class="margen-s">{#each noComprobables as a (a.texto)}<li>{a.texto}</li>{/each}</ul>
+      </Nota>
     </section>
   {/if}
 

@@ -34,6 +34,10 @@ use chrono::{Datelike, Duration, NaiveDate};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
+use crate::alergias_atc::{
+    cruzar_alergias_grupo, texto_no_comprobable, texto_posible_alergia_grupo,
+    texto_prefijo_no_valido, AlergiaGrupoAtc, MedicamentoAtc, TratamientoAtc,
+};
 use crate::alergias_medicacion::{cruzar_alergias, texto_posible_alergia, TratamientoParaAlergia};
 use crate::alertas_calidad::{envases_afectados, AlertaCalidad};
 use crate::caducidad_spd::{
@@ -72,6 +76,10 @@ pub struct TratamientoPreparacion {
     pub versiones: Vec<Pauta>,
     /// Cajas custodiadas de ESTE tratamiento (las de otro tratamiento bloquean).
     pub envases: Vec<Envase>,
+    /// Medicamentos (CN) que puede usar este tratamiento, con su ATC confirmado, para las alergias por grupo.
+    /// Ausente = ninguno: si el paciente tiene alergias por grupo, el tratamiento no se puede comprobar.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub medicamentos_atc: Option<Vec<MedicamentoAtc>>,
 }
 
 /// Descripción física de un medicamento (por CN) que puede salir en el reparto.
@@ -136,6 +144,10 @@ pub struct EntradaPreparacion {
     /// Un farmacéutico confirma que ha revisado las posibles alergias detectadas (no quita el aviso).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alergias_confirmadas: Option<bool>,
+    /// Alergias vigentes del paciente registradas contra un grupo ATC (prefijo). Se cruzan con el ATC CONFIRMADO de
+    /// los medicamentos de cada tratamiento (`medicamentos_atc`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alergias_grupo: Option<Vec<AlergiaGrupoAtc>>,
 }
 
 // ───────────────────────── salida ─────────────────────────
@@ -233,6 +245,8 @@ pub enum CodigoAviso {
     PosibleAlergia,
     BorradorSolapado,
     ConsentimientoNoExigido,
+    /// Alergia por grupo que no se puede comprobar (medicamento sin ATC confirmado). De seguridad: no se oculta.
+    AlergiaGrupoNoComprobable,
 }
 
 impl CodigoAviso {
@@ -253,6 +267,7 @@ impl CodigoAviso {
             Self::PosibleAlergia => "POSIBLE_ALERGIA",
             Self::BorradorSolapado => "BORRADOR_SOLAPADO",
             Self::ConsentimientoNoExigido => "CONSENTIMIENTO_NO_EXIGIDO",
+            Self::AlergiaGrupoNoComprobable => "ALERGIA_GRUPO_NO_COMPROBABLE",
         }
     }
 }
@@ -906,7 +921,8 @@ fn evaluar(entrada: &EntradaPreparacion, res: &mut ResultadoPreparacion) -> Resu
         }
     }
 
-    // ── 3.ter Alergias registradas frente al tratamiento (sólo por nombre; aviso fuerte + confirmación) ──
+    // ── 3.ter Alergias registradas frente al tratamiento (por nombre y por grupo ATC; aviso fuerte + confirmación) ──
+    let mut coinc: Vec<crate::alergias_medicacion::CoincidenciaAlergia> = Vec::new();
     if let Some(alergias) = entrada.alergias.as_ref().filter(|a| !a.is_empty()) {
         let para_alergia: Vec<TratamientoParaAlergia> = tratamientos
             .iter()
@@ -919,29 +935,56 @@ fn evaluar(entrada: &EntradaPreparacion, res: &mut ResultadoPreparacion) -> Resu
                     .unwrap_or_else(|| t.nombre.clone()),
             })
             .collect();
-        let coinc = cruzar_alergias(alergias, &para_alergia);
-        for c in &coinc {
-            ev.avisar(CodigoAviso::PosibleAlergia, texto_posible_alergia(c));
+        for c in cruzar_alergias(alergias, &para_alergia) {
+            ev.avisar(CodigoAviso::PosibleAlergia, texto_posible_alergia(&c));
+            coinc.push(c);
         }
-        if !coinc.is_empty() && entrada.alergias_confirmadas != Some(true) {
-            let mut unicas: Vec<String> = Vec::new();
-            for c in &coinc {
-                let x = format!("{}: «{}»", c.nombre, c.alergia);
-                if !unicas.contains(&x) {
-                    unicas.push(x);
-                }
-            }
-            let cuantas = if coinc.len() == 1 {
-                "una posible alergia".to_string()
-            } else {
-                format!("{} posibles alergias", coinc.len())
-            };
-            let texto = format!(
-                "Hay {cuantas} sin confirmar ({}). Un farmacéutico tiene que revisarlo y confirmarlo para validar.",
-                unicas.join("; ")
+    }
+    if let Some(grupos) = entrada.alergias_grupo.as_ref().filter(|a| !a.is_empty()) {
+        let para_grupo: Vec<TratamientoAtc> = tratamientos
+            .iter()
+            .map(|t| TratamientoAtc {
+                tratamiento_id: t.tratamiento_id,
+                nombre: t.nombre.clone(),
+                medicamentos: t.medicamentos_atc.clone().unwrap_or_default(),
+            })
+            .collect();
+        let cruce = cruzar_alergias_grupo(grupos, &para_grupo);
+        for p in &cruce.prefijos_no_validos {
+            ev.avisar(
+                CodigoAviso::AlergiaGrupoNoComprobable,
+                texto_prefijo_no_valido(p),
             );
-            ev.bloquear(CodigoBloqueo::AlergiaSinConfirmar, texto);
         }
+        for s in &cruce.sin_comprobar {
+            ev.avisar(
+                CodigoAviso::AlergiaGrupoNoComprobable,
+                texto_no_comprobable(s),
+            );
+        }
+        for c in cruce.coincidencias {
+            ev.avisar(CodigoAviso::PosibleAlergia, texto_posible_alergia_grupo(&c));
+            coinc.push(c);
+        }
+    }
+    if !coinc.is_empty() && entrada.alergias_confirmadas != Some(true) {
+        let mut unicas: Vec<String> = Vec::new();
+        for c in &coinc {
+            let x = format!("{}: «{}»", c.nombre, c.alergia);
+            if !unicas.contains(&x) {
+                unicas.push(x);
+            }
+        }
+        let cuantas = if coinc.len() == 1 {
+            "una posible alergia".to_string()
+        } else {
+            format!("{} posibles alergias", coinc.len())
+        };
+        let texto = format!(
+            "Hay {cuantas} sin confirmar ({}). Un farmacéutico tiene que revisarlo y confirmarlo para validar.",
+            unicas.join("; ")
+        );
+        ev.bloquear(CodigoBloqueo::AlergiaSinConfirmar, texto);
     }
 
     // ── 4. Caducidad del SPD y encaje del periodo ──

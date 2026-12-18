@@ -339,6 +339,7 @@ fn sin_tauri_escritorio_y_actualizador_no_implementados() {
         ("exportarPdf", json!(["<p>x</p>", "x.pdf"])),
         ("elegirCarpeta", json!(["Elige"])),
         ("copiarAlPortapapeles", json!(["x"])),
+        ("guardarCsv", json!(["a;b", "x.csv"])),
         ("estadoActualizaciones", json!([])),
         ("listarVersiones", json!([])),
     ] {

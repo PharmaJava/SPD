@@ -1,6 +1,9 @@
 //! Farmacia, ajustes y momentos de toma (`obtenerFarmacia`, `guardarFarmacia`, `obtenerAjustes`, `guardarAjustes`,
 //! `listarMomentos`, `guardarMomentos`).
 
+use spd_dominio::pedido::{
+    dias_pedido_valido, DIAS_PEDIDO_MAX, DIAS_PEDIDO_MIN, DIAS_PEDIDO_POR_DEFECTO,
+};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
@@ -244,7 +247,7 @@ pub fn leer_momentos(bd: &Bd) -> ResultadoSpd<Vec<MomentoTomaDto>> {
 // ───────────────────────────── ajustes ─────────────────────────────
 
 /// (campo, clave en `ajuste`).
-pub const CLAVES_AJUSTE: [(&str, &str); 17] = [
+pub const CLAVES_AJUSTE: [(&str, &str); 18] = [
     ("diasValidezSpd", "dias_validez_spd"),
     ("validezExtendidaPermitida", "validez_extendida_permitida"),
     ("exigirConsentimientos", "exigir_consentimientos"),
@@ -262,6 +265,7 @@ pub const CLAVES_AJUSTE: [(&str, &str); 17] = [
     ("pedirPin", "pedir_pin"),
     ("pedirUsuarioAlArrancar", "pedir_usuario_arranque"),
     ("usuarioPredeterminadoId", "usuario_predeterminado_id"),
+    ("diasPedido", "dias_pedido"),
 ];
 
 fn lector_por_defecto() -> AjusteLector {
@@ -336,6 +340,10 @@ pub fn leer_ajustes(bd: &Bd) -> ResultadoSpd<Ajustes> {
         pedir_pin: booleano("pedir_pin", true),
         pedir_usuario_al_arrancar: booleano("pedir_usuario_arranque", true),
         usuario_predeterminado_id: pred,
+        dias_pedido: match entero("dias_pedido", DIAS_PEDIDO_POR_DEFECTO) {
+            d if dias_pedido_valido(d) => d,
+            _ => DIAS_PEDIDO_POR_DEFECTO,
+        },
     })
 }
 
@@ -359,6 +367,7 @@ pub fn ajustes_por_defecto() -> Ajustes {
         pedir_pin: true,
         pedir_usuario_al_arrancar: true,
         usuario_predeterminado_id: None,
+        dias_pedido: DIAS_PEDIDO_POR_DEFECTO,
     }
 }
 
@@ -389,6 +398,14 @@ pub fn validar_ajustes(a: &AjustesParciales) -> ResultadoSpd<()> {
     // 0 = no bloquear solo; hasta 240 min.
     if let Some(v) = a.bloqueo_minutos {
         rango(v, 0.0, 240.0, "El bloqueo por inactividad (minutos)")?;
+    }
+    if let Some(v) = a.dias_pedido {
+        rango(
+            v,
+            DIAS_PEDIDO_MIN,
+            DIAS_PEDIDO_MAX,
+            "Los días de la lista de pedido",
+        )?;
     }
     if let Some(Some(v)) = a.usuario_predeterminado_id {
         rango(v, 1.0, 2_000_000_000.0, "El usuario predeterminado")?;
@@ -547,6 +564,7 @@ impl Sistema<'_> {
         poner!(posicion_inicial);
         poner!(pedir_pin);
         poner!(pedir_usuario_al_arrancar);
+        poner!(dias_pedido);
         if let Some(l) = &a.lector {
             despues.lector = serde_json::from_value(l.clone())
                 .map_err(|_| invalido("El modo del lector debe ser «teclado» o «serie»."))?;

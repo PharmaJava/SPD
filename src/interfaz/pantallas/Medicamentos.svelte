@@ -5,12 +5,15 @@
    */
   import { onMount } from 'svelte';
   import { spd, datos } from '../api.ts';
-  import type { MedicamentoDto, RespuestaCima, UsuarioPublico } from '../../servicios/api.ts';
+  import type { MedicamentoDto, NivelAtc, RespuestaCima, UsuarioPublico } from '../../servicios/api.ts';
   import type { PropuestaDescripcion, Clasificacion } from '../../servicios/api.ts';
   import '../estilos/u2.css';
   import Modal from './preparacion/Modal.svelte';
   import Nota from './preparacion/Nota.svelte';
   import { cargarSesion, mensaje, puedeValidar, tomarPaso } from './preparacion/util.ts';
+
+  const ESTADO_ATC: Record<string, { t: string; c: string }> = { sin_datos: { t: 'Sin código ATC', c: '' }, propuesta: { t: 'ATC sin confirmar', c: 'atencion' }, confirmada: { t: 'ATC confirmado', c: 'ok' } };
+  const ORIGEN_ATC: Record<string, string> = { cima: 'según CIMA', manual: 'escrito a mano' };
 
   let { pacienteId: _p }: { pacienteId?: number } = $props();
 
@@ -43,6 +46,29 @@
   let textoFicha = $state(''); let analizando = $state(false); let errorFicha = $state('');
   let verFicha = $state(false);
 
+  // Código ATC (para las alergias por grupo): lo propone CIMA o se escribe; sólo cuenta cuando lo confirma un farmacéutico.
+  let fa = $state<{ codigos: string; origen: 'cima' | 'manual'; niveles: NivelAtc[] | null }>({ codigos: '', origen: 'manual', niveles: null });
+  let modAtc = $state(false); let guardandoAtc = $state(false); let errorAtc = $state(''); let okAtc = $state('');
+  function cargarAtc(m: MedicamentoDto) {
+    fa = { codigos: m.atc ?? '', origen: m.atcOrigen ?? 'manual', niveles: m.atcNiveles ?? null };
+    modAtc = false; errorAtc = ''; okAtc = '';
+  }
+  function atcAMano() { fa.origen = 'manual'; fa.niveles = null; modAtc = true; okAtc = ''; }
+  function usarAtcCima() {
+    const m = cima?.medicamento; if (!m?.atc) return;
+    fa = { codigos: m.atc, origen: 'cima', niveles: m.atcNiveles ?? null }; modAtc = true; okAtc = '';
+  }
+  async function guardarAtc(confirmar: boolean) {
+    if (!sel) return;
+    guardandoAtc = true; errorAtc = ''; okAtc = '';
+    const r = await spd.guardarAtcMedicamento(sel.cn, { codigos: fa.codigos.trim() || null, origen: fa.origen, niveles: fa.origen === 'cima' ? fa.niveles : null }, confirmar);
+    guardandoAtc = false;
+    if (!r.ok) { errorAtc = r.error; return; }
+    sel = r.datos; cargarAtc(r.datos);
+    okAtc = confirmar ? 'Código ATC confirmado: ya cuenta para las alergias por grupo.' : r.datos.atc ? 'Guardado sin confirmar: hasta que un farmacéutico lo confirme, no cuenta para las alergias.' : 'Código ATC quitado.';
+    lista = lista.map(x => x.cn === r.datos.cn ? r.datos : x);
+  }
+
   // alta manual
   let altaAbierta = $state(false); let alta = $state({ cn: '', nombre: '', forma: 'Comprimido', unidades: '' }); let errorAlta = $state(''); let guardandoAlta = $state(false);
 
@@ -72,7 +98,7 @@
       ranurado: m.ranurado === true ? 'si' : m.ranurado === false ? 'no' : '', marcas: m.marcasGrabado ?? '', descripcion: m.descripcionFisica ?? '', aptitud: m.spdAptitud ?? '', motivo: m.spdMotivo ?? '' };
     modificado = false; propuestaAvisos = []; propuestaRanura = false; errorForm = ''; okForm = ''; cima = null; errorCima = ''; textoFicha = ''; errorFicha = ''; verFicha = false;
   }
-  function elegir(m: MedicamentoDto) { sel = m; cargarForm(m); }
+  function elegir(m: MedicamentoDto) { sel = m; cargarForm(m); cargarAtc(m); }
   const tocar = () => { modificado = true; okForm = ''; };
 
   /** Aplica la propuesta al formulario. La frase la compone el programa: si no llega, no se aplica NADA (ni a medias). */
@@ -244,6 +270,33 @@
           {#if errorFicha}<Nota gravedad="bloqueo">{errorFicha}</Nota>{/if}
           <button class="btn" type="button" onclick={analizarFicha} disabled={analizando || !textoFicha.trim()} data-prueba="analizar">{analizando ? 'Analizando…' : 'Proponer el aspecto'}</button>
         {/if}
+      </section>
+
+      <section class="tarjeta" aria-labelledby="t-atc" data-prueba="ficha-atc">
+        <h2 id="t-atc">Código ATC</h2>
+        <p class="suave pequeno sin-margen">Sirve para avisar de las alergias por grupo (p. ej. penicilinas). Sólo cuenta cuando lo confirma un farmacéutico.</p>
+        <div class="fila margen-s"><span class="etiqueta {ESTADO_ATC[sel.atcEstado ?? 'sin_datos'].c}" data-prueba="estado-atc">{ESTADO_ATC[sel.atcEstado ?? 'sin_datos'].t}</span>
+          {#if sel.atc}<span class="mono">{sel.atc}</span><span class="suave pequeno">{ORIGEN_ATC[sel.atcOrigen ?? ''] ?? ''}</span>{/if}</div>
+        {#if sel.atcNiveles?.length}
+          <ul class="lista-plana pequeno" data-prueba="niveles-atc">{#each sel.atcNiveles as n (n.codigo)}<li><span class="mono">{n.codigo}</span> {n.nombre ?? ''} <span class="suave">(CIMA)</span></li>{/each}</ul>
+        {/if}
+        {#if cima?.disponible && cima.medicamento?.atc && cima.medicamento.atc !== fa.codigos}
+          <Nota gravedad="info" id="cima-atc"><strong>CIMA da el código ATC:</strong> <span class="mono">{cima.medicamento.atc}</span>{#if cima.medicamento.atcNiveles?.length} — {cima.medicamento.atcNiveles.map(n => `${n.codigo} ${n.nombre ?? ''}`.trim()).join(' · ')}{/if}
+            {#snippet accion()}<button class="btn" type="button" onclick={usarAtcCima} data-prueba="usar-atc-cima">Usar el ATC de CIMA</button>{/snippet}</Nota>
+        {/if}
+        <div class="campo"><label for="atc-cod">Códigos ATC (separados por comas)</label>
+          <input id="atc-cod" class="mono" bind:value={fa.codigos} oninput={atcAMano} placeholder="J01CA04" maxlength={90} data-prueba="atc-codigos" />
+          <span class="suave pequeno">{fa.codigos.trim() ? (fa.origen === 'cima' ? 'Tomado de CIMA.' : 'Escrito a mano.') : 'Si no lo sabes, consulta CIMA o déjalo vacío.'}</span></div>
+        {#if errorAtc}<Nota gravedad="bloqueo">{errorAtc}</Nota>{/if}
+        {#if okAtc}<Nota gravedad="ok" id="ok-atc">{okAtc}</Nota>{/if}
+        <div class="barra-acciones">
+          <button class="btn" type="button" onclick={() => guardarAtc(false)} disabled={guardandoAtc || !modAtc} data-prueba="guardar-atc">Guardar sin confirmar</button>
+          {#if farmaceutico}
+            <button class="btn principal" type="button" onclick={() => guardarAtc(true)} disabled={guardandoAtc || !fa.codigos.trim() || (sel.atcEstado === 'confirmada' && !modAtc)} data-prueba="confirmar-atc">Confirmar ATC</button>
+          {:else}
+            <span class="suave pequeno">Confirmar el ATC lo hace un farmacéutico o el titular.</span>
+          {/if}
+        </div>
       </section>
 
       <section class="tarjeta" aria-labelledby="t-aspecto">

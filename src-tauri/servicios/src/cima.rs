@@ -38,9 +38,10 @@ use spd_dominio::js::{
 };
 use unicode_normalization::UnicodeNormalization;
 
-use crate::contrato::{DescripcionEstado, MedicamentoDto, RespuestaCima};
+use crate::contrato::{DescripcionEstado, MedicamentoDto, NivelAtc, RespuestaCima};
 use crate::error::{ErrorSpd, ResultadoSpd};
 use crate::http::{leer_todo, ClienteHttp, ErrorHttp, ErrorLectura};
+use spd_dominio::alergias_atc::normalizar_codigo_atc;
 
 pub const BASE_CIMA: &str = "https://cima.aemps.es/cima/rest/";
 pub const TIEMPO_LIMITE_CIMA_MS: u64 = 8000;
@@ -538,6 +539,8 @@ fn leer_ficha(cn: &str, bruto: &Value) -> Result<FichaLeida, String> {
         avisos.push("Puede afectar a la capacidad de conducir.".into());
     }
 
+    let atc = leer_atcs(b.get("atcs"), &mut avisos);
+
     let (mut url_ficha, mut url_prospecto) = (None, None);
     if let Some(Value::Array(docs)) = b.get("docs") {
         for d in docs.iter().take(20) {
@@ -578,6 +581,16 @@ fn leer_ficha(cn: &str, bruto: &Value) -> Result<FichaLeida, String> {
         url_ficha_tecnica: url_ficha,
         url_prospecto,
         creado_manual: false,
+        atc: atc.as_ref().map(|(c, _)| c.join(",")),
+        atc_niveles: atc.as_ref().map(|(_, n)| n.clone()),
+        atc_origen: atc.as_ref().map(|_| "cima".to_string()),
+        // Propuesta: la confirma un farmacéutico en la ficha (no cuenta para las alergias hasta entonces).
+        atc_estado: if atc.is_some() {
+            DescripcionEstado::Propuesta
+        } else {
+            DescripcionEstado::SinDatos
+        },
+        atc_confirmado_en: None,
     };
     Ok(FichaLeida {
         medicamento,
@@ -586,6 +599,79 @@ fn leer_ficha(cn: &str, bruto: &Value) -> Result<FichaLeida, String> {
         forma,
         pa,
     })
+}
+
+/// Códigos ATC de la ficha de CIMA: `atcs: [{ codigo, nombre, nivel }]`.
+///
+/// ⚠️ La forma del campo está sacada de la documentación pública de la API REST de CIMA (maestra 7 = códigos ATC; la
+/// búsqueda `medicamentos?atc=`) y del modelo de un cliente publicado (`cima-rs` 0.0.7, `AtcCode { codigo, nombre,
+/// nivel }` en `Medicamento.atcs`), NO de una respuesta real: desde aquí no se ha podido llegar a cima.aemps.es. Por eso:
+///  - todo se valida: un código sin la forma ATC se descarta con aviso; nada raro se toma como dato;
+///  - si `atcs` falta o viene vacío se DICE (un 200 sin datos no es un éxito);
+///  - lo que sale es una PROPUESTA que confirma el farmacéutico en la ficha.
+///
+/// Devuelve los códigos MÁS ESPECÍFICOS (los que no son prefijo de otro de la lista) y todos los niveles con nombre.
+pub fn leer_atcs(
+    v: Option<&Value>,
+    avisos: &mut Vec<String>,
+) -> Option<(Vec<String>, Vec<NivelAtc>)> {
+    let lista = match v {
+        Some(Value::Array(l)) if !l.is_empty() => l,
+        Some(Value::Array(_)) | None | Some(Value::Null) => {
+            avisos.push("CIMA no da el código ATC de este medicamento: si el paciente tiene alergias por grupo, escríbelo a mano.".into());
+            return None;
+        }
+        Some(_) => {
+            avisos.push("CIMA devolvió el código ATC en un formato que no se entiende: no se usa. Escríbelo a mano si hace falta.".into());
+            return None;
+        }
+    };
+    let mut niveles: Vec<NivelAtc> = Vec::new();
+    let mut descartados = 0;
+    for x in lista.iter().take(30) {
+        let Value::Object(o) = x else {
+            descartados += 1;
+            continue;
+        };
+        let codigo = match o.get("codigo") {
+            Some(Value::String(c)) => normalizar_codigo_atc(c),
+            _ => None,
+        };
+        let Some(codigo) = codigo else {
+            descartados += 1;
+            continue;
+        };
+        if niveles.iter().any(|n| n.codigo == codigo) {
+            continue;
+        }
+        niveles.push(NivelAtc {
+            nombre: texto_seguro(o.get("nombre"), 200),
+            nivel: o
+                .get("nivel")
+                .and_then(Value::as_f64)
+                .filter(|n| n.is_finite() && (1.0..=5.0).contains(n)),
+            codigo,
+        });
+    }
+    if descartados > 0 {
+        avisos.push(format!(
+            "CIMA devolvió {descartados} código(s) ATC que no tienen la forma de un ATC: no se usan."
+        ));
+    }
+    if niveles.is_empty() {
+        avisos.push("CIMA no da un código ATC utilizable: escríbelo a mano si hace falta.".into());
+        return None;
+    }
+    let especificos: Vec<String> = niveles
+        .iter()
+        .map(|n| n.codigo.clone())
+        .filter(|c| {
+            !niveles
+                .iter()
+                .any(|o| o.codigo != *c && o.codigo.starts_with(c.as_str()))
+        })
+        .collect();
+    Some((especificos, niveles))
 }
 
 /// Texto de la sección 3 a partir de la respuesta (HTML o JSON). `None` si no hay texto utilizable.

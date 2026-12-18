@@ -1,0 +1,14 @@
+/home/user/SPD/.claude/worktrees/agent-a640de1451e577831/src-tauri/dominio/target-agente-pedido/debug/deps/serde-50fcdb757f9363cc.d: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/integer128.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/mod.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/de.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/ser.rs /home/user/SPD/.claude/worktrees/agent-a640de1451e577831/src-tauri/dominio/target-agente-pedido/debug/build/serde-d91e55a40b543483/out/private.rs
+
+/home/user/SPD/.claude/worktrees/agent-a640de1451e577831/src-tauri/dominio/target-agente-pedido/debug/deps/libserde-50fcdb757f9363cc.rlib: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/integer128.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/mod.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/de.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/ser.rs /home/user/SPD/.claude/worktrees/agent-a640de1451e577831/src-tauri/dominio/target-agente-pedido/debug/build/serde-d91e55a40b543483/out/private.rs
+
+/home/user/SPD/.claude/worktrees/agent-a640de1451e577831/src-tauri/dominio/target-agente-pedido/debug/deps/libserde-50fcdb757f9363cc.rmeta: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/integer128.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/mod.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/de.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/ser.rs /home/user/SPD/.claude/worktrees/agent-a640de1451e577831/src-tauri/dominio/target-agente-pedido/debug/build/serde-d91e55a40b543483/out/private.rs
+
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/lib.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/integer128.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/mod.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/de.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/ser.rs:
+/home/user/SPD/.claude/worktrees/agent-a640de1451e577831/src-tauri/dominio/target-agente-pedido/debug/build/serde-d91e55a40b543483/out/private.rs:
+
+# env-dep:OUT_DIR=/home/user/SPD/.claude/worktrees/agent-a640de1451e577831/src-tauri/dominio/target-agente-pedido/debug/build/serde-d91e55a40b543483/out

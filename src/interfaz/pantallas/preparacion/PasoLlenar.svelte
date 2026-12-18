@@ -131,6 +131,7 @@
     if (mia !== lecturas) return;
     if (!r.ok) { pita(); aviso = { g: 'bloqueo', t: `No se ha podido leer el código: ${r.error} Elige el medicamento en la lista y comprueba el lote en la caja.` }; return; }
     const l = r.datos;
+    if (l.gtin === undefined && bruto.trim().startsWith('(')) { pita(); aviso = { g: 'bloqueo', t: `No se puede usar ese texto: ${l.errores.join(' ')} Elige el medicamento en la lista y comprueba el lote en la caja.` }; return; }
     if (l.gtin === undefined) { pita(); aviso = { g: 'atencion', t: 'No he podido leer ese código. Escanea el DataMatrix de la caja o elige el medicamento en la lista.' }; return; }
     if (l.ambiguo || !l.lote) { aviso = { g: 'atencion', t: 'El lector no ha enviado el separador: no puedo saber el lote. Elige el medicamento en la lista y comprueba el lote en la caja.' }; return; }
     // Sin CN no se sabe qué medicamento es: el lote solo no basta (dos laboratorios pueden usar el mismo).
@@ -231,6 +232,7 @@
         <label for="escanear-caja">Escanea la caja que vas a usar</label>
         <input id="escanear-caja" bind:this={campoEscaneo} bind:value={escaneo} placeholder="Pasa el lector…" autocomplete="off"
           onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void leerCaja(); } }} data-prueba="escaneo-llenar" />
+        <span class="ayuda" data-prueba="pista-legible">¿El lector no lee el código? Escribe el texto que va debajo, con los paréntesis.</span>
       </div>
       <Leyenda leyenda={evaluacion.leyenda} {activo} {progreso} seleccionable mostrarDescripcion onElegir={elegir} />
     </section>

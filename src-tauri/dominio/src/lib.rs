@@ -3,6 +3,7 @@
 //! de git); sus pruebas viven en `pruebas/`.
 
 pub mod actualizaciones;
+pub mod alergias_atc;
 pub mod alergias_medicacion;
 pub mod alertas_calidad;
 pub mod aptitud_spd;
@@ -21,6 +22,7 @@ pub mod etiquetas_hoja;
 pub mod gs1;
 pub mod js;
 pub mod origen_paciente;
+pub mod pedido;
 pub mod preparacion;
 pub mod tipos;
 
