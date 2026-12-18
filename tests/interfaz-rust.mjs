@@ -273,6 +273,8 @@ try {
   // ───────── 11. Entrega ─────────
   etapa('entrega');
   await P('registrar-entrega').click(); await pag.waitForSelector('[data-prueba="confirmar-entrega"]');
+  // Recoge el propio paciente: su DNI (obligatorio por defecto; se comprueba la letra y que sea el de su ficha).
+  await P('recoge-documento').fill('12345678Z');
   await foto('18-entrega');
   await P('confirmar-entrega').click(); await pag.waitForSelector('#entregada');
   comprobar(true, 'entrega registrada');
