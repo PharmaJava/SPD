@@ -128,7 +128,21 @@ export interface TipoBlister {
   zonaEtiqueta: ZonaEtiqueta;
   /** Lote del material de la tarjeta en uso (se anota en cada preparación). */
   loteMaterial: string;
+  /** Medidas de la cazoleta, para la mesa de luz (opcional). */
+  cazoleta?: Cazoleta;
 }
+
+/** Medidas de la cazoleta (mm desde la esquina superior izquierda de la tarjeta vista de frente). */
+export interface Cazoleta { xMm: number; yMm: number; anchoAlveoloMm: number; altoAlveoloMm: number; separacionXMm: number; separacionYMm: number }
+
+/** Celda que la mesa de luz enciende: fila (día) y columna (toma) del mapa y la cantidad como se lee («1», «½»). */
+export interface CeldaIluminada { fila: number; columna: number; cantidad: string }
+
+/** Alvéolo de la mesa de luz (mm desde el primer alvéolo). `xEspejoMm`: su posición si se llena por detrás. */
+export interface AlveoloMesa { fila: number; columna: number; xMm: number; xEspejoMm: number; yMm: number; anchoMm: number; altoMm: number; encendido: boolean; cantidad?: string }
+
+/** Lo que dibuja la mesa de luz: sólo la cuadrícula y las cantidades (ningún dato del paciente). */
+export interface DibujoMesa { anchoMm: number; altoMm: number; filas: number; columnas: number; alveolos: AlveoloMesa[]; encendidos: number }
 
 /** Cuánto mover lo impreso (mm, + derecha / + abajo) para que caiga donde debe. */
 export interface Calibracion { dxMm: number; dyMm: number }
@@ -633,6 +647,8 @@ export interface ApiExterna {
   copiarAlPortapapeles(texto: string): Promise<Resultado<null>>;
   /** Guarda un CSV (la lista de pedido) donde elija la persona. null = cancelado. */
   guardarCsv(texto: string, nombreSugerido: string): Promise<Resultado<{ ruta: string } | null>>;
+  /** Abre (o trae al frente) la ventana de la mesa de luz: sin acceso al programa, sólo dibuja la cuadrícula. */
+  abrirMesaLuz(): Promise<Resultado<null>>;
   /** Genera un QR/DataMatrix como SVG (sin red). */
   codigoSvg(texto: string, simbologia: 'qrcode' | 'datamatrix'): Promise<Resultado<string>>;
   estadoActualizaciones(): Promise<Resultado<PreferenciasActualizaciones>>;
@@ -705,6 +721,8 @@ export interface ApiDominio {
   componerEnTarjeta(htmlEtiqueta: string, tipo: TipoBlister, calibracion?: Calibracion): Promise<Resultado<HtmlComponer>>;
   /** Hoja A4 con reglas, cuadrícula y la silueta de la tarjeta para calibrar la impresora. */
   hojaCalibracion(tipo: TipoBlister, calibracion?: Calibracion): Promise<Resultado<HtmlComponer>>;
+  /** Cuadrícula de la mesa de luz a tamaño real con estas celdas encendidas (error = no se enciende nada). */
+  dibujoMesaLuz(tipo: TipoBlister, celdas: CeldaIluminada[]): Promise<Resultado<DibujoMesa>>;
 }
 
 export type ApiSpd = ApiSistema & ApiClinica & ApiExterna & ApiDominio;

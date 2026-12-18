@@ -36,6 +36,7 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
             | "elegirCarpeta"
             | "copiarAlPortapapeles"
             | "guardarCsv"
+            | "abrirMesaLuz"
     ) {
         return None;
     }
@@ -57,6 +58,8 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
         "elegirCarpeta" => externo::elegir_carpeta(d, a(0)),
         // guardarCsv(texto, nombreSugerido) → { ruta } | null
         "guardarCsv" => externo::guardar_csv(d, desbloqueado(), a(0), a(1)),
+        // abrirMesaLuz() → null
+        "abrirMesaLuz" => externo::abrir_mesa_luz(d),
         // copiarAlPortapapeles(texto) → null
         _ => externo::copiar_al_portapapeles(d, a(0)),
     })

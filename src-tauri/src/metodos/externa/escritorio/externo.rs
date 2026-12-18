@@ -74,6 +74,10 @@ pub trait Escritorio: Send + Sync {
     fn crear_carpeta_temporal(&self) -> Result<PathBuf, String>;
     fn escribir(&self, ruta: &Path, datos: &[u8]) -> Result<(), String>;
     fn borrar_carpeta(&self, ruta: &Path) -> Result<(), String>;
+    /// Abre (o trae al frente) la ventana de la mesa de luz. `None` = no hay ventanas aparte en este entorno.
+    fn abrir_mesa_luz(&self) -> Option<Result<(), String>> {
+        None
+    }
 }
 
 /// Carga el HTML en la página oculta, ejecuta `f` y limpia SIEMPRE (página y fichero temporal).
@@ -260,6 +264,21 @@ pub fn elegir_carpeta(d: &dyn Escritorio, titulo: Option<&Value>) -> Value {
         Err(e) => fallo(
             &format!("No se pudo abrir el selector de carpetas: {e}"),
             Some("CARPETA"),
+        ),
+    }
+}
+
+/// `abrirMesaLuz()`: ventana aparte, sin acceso al programa (no puede pedir datos), que dibuja sólo la cuadrícula.
+pub fn abrir_mesa_luz(d: &dyn Escritorio) -> Value {
+    match d.abrir_mesa_luz() {
+        None => fallo(
+            "Aquí no se pueden abrir ventanas aparte: abre la mesa de luz en otra pestaña.",
+            Some("NO_DISPONIBLE"),
+        ),
+        Some(Ok(())) => ok(Value::Null),
+        Some(Err(e)) => fallo(
+            &format!("No se pudo abrir la mesa de luz: {e}"),
+            Some("MESA_LUZ"),
         ),
     }
 }

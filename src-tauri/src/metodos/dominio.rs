@@ -22,6 +22,7 @@ use spd_dominio::etiquetas_hoja::{
     ESCALA_MIN_PCT, MODOS_IMPRESION,
 };
 use spd_dominio::gs1::{normalizar_cn, parsear_gs1, OpcionesGS1, GS};
+use spd_dominio::mesa_luz::{dibujo_mesa, CeldaIluminada};
 use spd_dominio::origen_paciente::{
     buscar_centro_igual, etiqueta_tipo_centro, sugerir_centros, ConIdNombre, ConNombre, TipoCentro,
     MAX_SUGERENCIAS, TIPOS_CENTRO,
@@ -65,6 +66,7 @@ pub const METODOS: &[&str] = &[
     "validarTipoBlister",
     "componerEnTarjeta",
     "hojaCalibracion",
+    "dibujoMesaLuz",
 ];
 
 /// Constantes de regla que la interfaz enseña (topes en la ayuda de un campo, listas de opciones…).
@@ -346,6 +348,23 @@ pub fn despachar(_estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Va
             let cal: Option<Calibracion> = arg_opcional(args, 1)?;
             Ok(hoja_calibracion(&tipo, &cal.unwrap_or_default()))
         }),
+        // dibujoMesaLuz(tipo: TipoBlister, celdas: { fila; columna; cantidad }[]) → DibujoMesa
+        "dibujoMesaLuz" => responder(|| {
+            let tipo = tipo_valido(&valor(args, 0))?;
+            let celdas: Vec<CeldaIluminada> = arg(args, 1)?;
+            let caz = tipo.cazoleta.as_ref().ok_or_else(|| {
+                ErrorSpd::new(
+                    "Faltan las medidas de la cazoleta en el tipo de blíster (Ajustes → Disposición del blíster).",
+                    COD_DOMINIO,
+                )
+            })?;
+            regla(dibujo_mesa(
+                caz,
+                tipo.filas as usize,
+                tipo.columnas as usize,
+                &celdas,
+            ))
+        }),
         _ => return None,
     })
 }
@@ -458,6 +477,31 @@ mod pruebas {
             d["plantillasEtiqueta"],
             serde_json::to_value(plantillas_elegibles()).unwrap()
         );
+    }
+
+    #[test]
+    fn mesa_de_luz() {
+        let t = tipo_blister_de_partida();
+        let tj = serde_json::to_value(&t).unwrap();
+        let celdas = json!([{"fila": 0, "columna": 1, "cantidad": "½"}]);
+        let caz = t.cazoleta.clone().unwrap();
+        let c: Vec<CeldaIluminada> = serde_json::from_value(celdas.clone()).unwrap();
+        igual_que(
+            &llamar("dibujoMesaLuz", json!([tj, celdas])),
+            dibujo_mesa(&caz, 7, 4, &c).unwrap(),
+        );
+        let r = llamar(
+            "dibujoMesaLuz",
+            json!([tj, [{"fila": 9, "columna": 0, "cantidad": "1"}]]),
+        );
+        assert_eq!(
+            (r["ok"].clone(), r["codigo"].clone()),
+            (json!(false), json!(COD_DOMINIO))
+        );
+        let mut sin = tj.clone();
+        sin.as_object_mut().unwrap().remove("cazoleta");
+        let r = llamar("dibujoMesaLuz", json!([sin, []]));
+        assert!(r["error"].as_str().unwrap().contains("cazoleta"), "{r}");
     }
 
     #[test]

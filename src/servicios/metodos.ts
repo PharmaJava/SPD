@@ -39,14 +39,14 @@ export const GRUPO_DE_METODO: Record<NombreMetodo, GrupoMetodo> = {
   vistaHojaLote: 'clinica', vistaJustificanteLote: 'clinica',
   // ApiExterna (escritorio, impresión, CIMA y actualizaciones: sólo el programa)
   consultarCima: 'externa', listarImpresoras: 'externa', imprimirHtml: 'externa', exportarPdf: 'externa',
-  elegirCarpeta: 'externa', codigoSvg: 'externa', copiarAlPortapapeles: 'externa', guardarCsv: 'externa',
+  elegirCarpeta: 'externa', codigoSvg: 'externa', copiarAlPortapapeles: 'externa', guardarCsv: 'externa', abrirMesaLuz: 'externa',
   estadoActualizaciones: 'externa', guardarPreferenciasActualizaciones: 'externa', buscarActualizaciones: 'externa', listarVersiones: 'externa',
   // ApiDominio (reglas puras: en Tauri las sirve spd_dominio)
   constantesDominio: 'dominio', parsearGS1: 'dominio', normalizarCN: 'dominio', tomasDelPeriodo: 'dominio', avisosPauta: 'dominio',
   normalizarConfigImpresion: 'dominio', tamanoDeEtiqueta: 'dominio', componerImpresion: 'dominio', hojaDePrueba: 'dominio',
   bloqueosParaMostrar: 'dominio', ordenLlenado: 'dominio', sugerirCentros: 'dominio', buscarCentroIgual: 'dominio', resumenDescripcion: 'dominio',
   validarRejilla: 'dominio', validarPosicionLibre: 'dominio', validarRollo: 'dominio', validarAjustable: 'dominio', libresDesde: 'dominio',
-  validarTipoBlister: 'dominio', componerEnTarjeta: 'dominio', hojaCalibracion: 'dominio',
+  validarTipoBlister: 'dominio', componerEnTarjeta: 'dominio', hojaCalibracion: 'dominio', dibujoMesaLuz: 'dominio',
 };
 
 /** Nombres de todos los métodos del contrato. */

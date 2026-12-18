@@ -88,6 +88,26 @@ pub fn crear_carpeta_exclusiva_con(carpeta: &Path, prefijo: &str) -> Result<Path
 }
 
 impl Escritorio for EscritorioTauri {
+    fn abrir_mesa_luz(&self) -> Option<Result<(), String>> {
+        // La ventana «mesa-luz» NO está en ninguna capacidad (capabilities/default.json sólo nombra «principal»):
+        // no puede llamar al programa ni pedir datos. Recibe el dibujo de la ventana principal por BroadcastChannel.
+        if let Some(v) = self.app.get_webview_window("mesa-luz") {
+            return Some(v.set_focus().map_err(texto));
+        }
+        Some(
+            tauri::WebviewWindowBuilder::new(
+                &self.app,
+                "mesa-luz",
+                tauri::WebviewUrl::App("index.html#/mesa-luz".into()),
+            )
+            .title("Mesa de luz")
+            .inner_size(1024.0, 768.0)
+            .build()
+            .map(|_| ())
+            .map_err(texto),
+        )
+    }
+
     fn crear_ventana_impresion(&self) -> Result<Box<dyn VentanaImpresion + '_>, String> {
         #[cfg(windows)]
         {

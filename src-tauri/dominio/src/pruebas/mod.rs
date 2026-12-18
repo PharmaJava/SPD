@@ -26,6 +26,7 @@ mod gs1_legible;
 mod integracion;
 mod js;
 mod lote_residencia;
+mod mesa_luz;
 mod origen_paciente;
 mod pedido;
 mod preparacion;

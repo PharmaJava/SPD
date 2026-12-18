@@ -18,6 +18,7 @@ use crate::disposicion_blister::InicioDia;
 use crate::etiquetas::{como_objeto, mm, numero_de, A4_ALTO_MM, A4_ANCHO_MM};
 use crate::etiquetas_hoja::{partes_documento, HtmlComponer};
 use crate::js::{numero_js, trim_js};
+use crate::mesa_luz::{cazoleta_de_partida, validar_cazoleta, Cazoleta};
 
 /// Zona blanca de la tarjeta donde se pega (o se imprime) la etiqueta, medida desde la esquina superior izquierda
 /// de la tarjeta.
@@ -49,6 +50,9 @@ pub struct TipoBlister {
     /// Lote del material de la tarjeta EN USO (trazabilidad): se anota en cada preparación.
     #[serde(default)]
     pub lote_material: String,
+    /// Medidas de la cazoleta (para la mesa de luz). Opcional: sin ellas no hay mesa de luz.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cazoleta: Option<Cazoleta>,
 }
 
 /// Calibración de una impresora: cuánto hay que mover lo impreso (mm, + derecha / + abajo) para que caiga donde debe.
@@ -85,6 +89,7 @@ pub fn tipo_blister_de_partida() -> TipoBlister {
             alto_mm: 88.0,
         },
         lote_material: String::new(),
+        cazoleta: Some(cazoleta_de_partida()),
     }
 }
 
@@ -172,6 +177,16 @@ pub fn validar_tipo_blister(v: &Value) -> Vec<String> {
                 }
             }
         }
+    }
+    match o.get("cazoleta") {
+        None | Some(Value::Null) => {}
+        Some(c) => e.extend(validar_cazoleta(
+            c,
+            FILAS_TARJETA,
+            columnas.unwrap_or(1.0),
+            ancho,
+            alto,
+        )),
     }
     match o.get("loteMaterial") {
         None | Some(Value::Null) => {}
