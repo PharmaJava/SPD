@@ -43,6 +43,13 @@
   let paso = $state<Paso>('revisar');
   let marcando = $state(false); let errorMarcar = $state(''); let codigoMarcar = $state('');
   let listo = $state(false); let errorCarga = $state('');
+  /** Blíster que sustituye al anulado que se ha intentado abrir (si lo corrigió otro). */
+  let sustituto = $state<{ id: number; idPublico: string } | null>(null);
+  /** Se acaba de corregir el blíster abierto: se abre el nuevo (un borrador: empieza en Llenar). */
+  async function abrirCorreccion(n: PreparacionDto) {
+    try { await abrirExistente(n.id); avisar(`Blíster ${corto(n.idPublico)} creado: corrige al anterior, que queda anulado. Llénalo y valídalo.`, 'ok'); }
+    catch (e) { avisar(mensaje(e), 'bloqueo'); }
+  }
   let hojaAbierta = $state(false);
   // Modo Residencia (centro y periodo con los que se viene trabajando): pasar al siguiente sin volver a buscar.
   let lote = $state(leerLote());
@@ -71,7 +78,9 @@
   }
   function salirDeLista() { dejarLista(); lista = null; }
 
-  const claveLlenado = $derived(`spd.llenado.${entrada.paciente?.id ?? 0}.${entrada.desde}.${entrada.dias}`);
+  // Una corrección tiene el mismo paciente y periodo que el blíster al que corrige: su progreso de llenado va aparte
+  // (con su id), para que nunca herede los alvéolos marcados del original.
+  const claveLlenado = $derived(`spd.llenado.${entrada.paciente?.id ?? 0}.${entrada.desde}.${entrada.dias}${preparacion?.corrigeA ? `.p${preparacion.id}` : ''}`);
   const bloqueada = $derived(!!preparacion);
   const pacienteIdPrep = $derived(entrada.paciente?.id);
 
@@ -104,7 +113,13 @@
   async function abrirExistente(id: number, pasoPreferido?: Paso) {
     const r = await datos(spd.obtenerPreparacion(id));
     const p = r.preparacion;
-    if (p.estado === 'anulado') { errorCarga = `El blíster ${p.idPublico} está anulado: no se puede continuar con él.`; borrarLocal(CLAVE_CURSO); return; }
+    if (p.estado === 'anulado') {
+      sustituto = p.corregidoPor ? { id: p.corregidoPor, idPublico: p.corregidoPorIdPublico ?? '' } : null;
+      errorCarga = p.corregidoPor ? `El blíster ${corto(p.idPublico)} está anulado: lo sustituye el blíster ${corto(p.corregidoPorIdPublico ?? '')} (corrección).`
+        : `El blíster ${p.idPublico} está anulado: no se puede continuar con él.`;
+      borrarLocal(CLAVE_CURSO); return;
+    }
+    sustituto = null; errorCarga = '';
     preparacion = p; evaluacion = r.evaluacion;
     entrada = { paciente: { id: p.pacienteId, nombre: p.pacienteNombre }, modoInicio: 'otra', desde: p.fechaInicio,
       dias: ([7, 14, 28].includes(diasHasta(p.fechaInicio, p.fechaFin) + 1) ? diasHasta(p.fechaInicio, p.fechaFin) + 1 : 7) as 7 | 14 | 28, validez: p.validezDias, justificacion: p.justificacionValidez ?? '' };
@@ -243,7 +258,7 @@
 <div class="cabecera-pagina">
   <div>
     <h1>Preparar un blíster</h1>
-    <p class="subtitulo" data-prueba="cabecera-preparar">{entrada.paciente ? entrada.paciente.nombre : 'Revisa, llena y valida, paso a paso.'}{lote ? ` · ${lote.centro}` : ''}{preparacion ? ` · ${corto(preparacion.idPublico)}` : ''}</p>
+    <p class="subtitulo" data-prueba="cabecera-preparar">{entrada.paciente ? entrada.paciente.nombre : 'Revisa, llena y valida, paso a paso.'}{lote ? ` · ${lote.centro}` : ''}{preparacion ? ` · ${corto(preparacion.idPublico)}` : ''}{preparacion?.corrigeA ? ` · corrige a ${corto(preparacion.corrigeAIdPublico ?? '')}` : ''}</p>
   </div>
   <span class="espacio"></span>
   {#if lote && posLote >= 0}
@@ -283,7 +298,8 @@
       <button class="btn enlace" type="button" onclick={salirDeResidencia} title="Dejar el modo Residencia" aria-label="Dejar el modo Residencia"><Icono n="x" tam={16} /></button>
     </span>{/snippet}</Nota>
 {/if}
-{#if errorCarga}<Nota gravedad="atencion">{errorCarga}</Nota>{/if}
+{#if errorCarga}<Nota gravedad="atencion" id="error-carga">{errorCarga}
+  {#snippet accion()}{#if sustituto}{@const s = sustituto}<button class="btn" type="button" onclick={() => abrirExistente(s.id).catch(e => avisar(mensaje(e), 'bloqueo'))} data-prueba="abrir-sustituto">Abrir {corto(s.idPublico)}</button>{/if}{/snippet}</Nota>{/if}
 
 {#if !listo}
   <div class="cargando-linea">Cargando…</div>
@@ -300,7 +316,7 @@
       onCancelar={cancelarPreparacion} onPdfEtiqueta={pdfEtiqueta} onCajaAnadida={cajaAnadida} />
   {/key}
 {:else if paso === 'validar' && evaluacion && preparacion}
-  <PasoValidar {evaluacion} {preparacion} {sesion} {ajustes} onCambio={cambioPreparacion} onAtras={() => (paso = 'llenar')} onNueva={nueva} />
+  <PasoValidar {evaluacion} {preparacion} {sesion} {ajustes} onCambio={cambioPreparacion} onAtras={() => (paso = 'llenar')} onNueva={nueva} onCorregida={abrirCorreccion} />
 {/if}
 
 <Modal titulo="Hoja de trabajo" bind:abierto={hojaAbierta} ancho>

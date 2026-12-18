@@ -5,6 +5,9 @@
 //! demás llevan marca de agua; todo valor que entra en el HTML se escapa.
 
 use serde_json::{json, Value};
+use spd_dominio::correccion_blister::{
+    anotar_en_plantilla, codigo_blister, nota_corrige, problema_sustituido, MARCA_SUSTITUIDO,
+};
 use spd_dominio::etiquetas::{
     escapar_html as esc, formatear_unidades, plantilla_doc07_resumible, renderizar_etiqueta,
     MedicamentoToma, Plantilla, TomaEntrada,
@@ -33,6 +36,56 @@ pub(super) fn marca_agua(estado: &str) -> Option<&'static str> {
         None
     } else {
         Some("SIN VALIDAR")
+    }
+}
+
+/// Lo que una corrección añade a los documentos de un blíster: el código del blíster al que corrige (si es una
+/// corrección) y el del que lo sustituye (si es un original anulado por una corrección).
+pub(super) struct MarcaCorreccion {
+    pub corrige: Option<String>,
+    pub sustituido_por: Option<String>,
+}
+
+pub(super) fn marca_correccion(prep: &R) -> MarcaCorreccion {
+    let estado = js_texto(campo(prep, "estado"));
+    MarcaCorreccion {
+        corrige: opt_texto(campo(prep, "corrige_id_publico")).map(|x| codigo_blister(&x)),
+        sustituido_por: opt_texto(campo(prep, "corregido_por_id_publico"))
+            .filter(|_| estado == "anulado")
+            .map(|x| codigo_blister(&x)),
+    }
+}
+
+/// Lo que el ESTADO del blíster hace con un documento ya compuesto: si no está validado (o entregado), no es
+/// imprimible, se dice por qué y lleva marca de agua («SIN VALIDAR», «ANULADA» o, si lo sustituye una corrección,
+/// «ANULADA · SUSTITUIDA»). Única copia para la etiqueta, la hoja y la etiqueta de la tarjeta.
+pub(super) fn aplicar_estado(
+    prep: &R,
+    html: String,
+    imprimible: &mut bool,
+    problemas: &mut Vec<String>,
+) -> String {
+    let estado = js_texto(campo(prep, "estado"));
+    let sustituido = marca_correccion(prep).sustituido_por;
+    if !imprimible_estado(&estado) {
+        *imprimible = false;
+        problemas.insert(
+            0,
+            match (&sustituido, estado.as_str()) {
+                (Some(c), _) => problema_sustituido(c),
+                (None, "anulado") => "La preparación está anulada: no se imprime.".to_string(),
+                _ => "La preparación no está validada: sólo es un borrador (SIN VALIDAR)."
+                    .to_string(),
+            },
+        );
+    }
+    if html.is_empty() {
+        return html;
+    }
+    match (sustituido.is_some(), marca_agua(&estado)) {
+        (true, Some(_)) => con_marca_agua(&html, MARCA_SUSTITUIDO),
+        (_, Some(m)) => con_marca_agua(&html, m),
+        _ => html,
     }
 }
 
@@ -143,8 +196,12 @@ pub fn etiqueta_html(
     let telefono = f
         .and_then(|f| texto_no_vacio(campo(f, "telefono")))
         .map(str::to_string);
-    let plantilla = plantilla_etiqueta_por_defecto(telefono.is_some(), tamano);
-    let datos = json!({
+    let mut plantilla = plantilla_etiqueta_por_defecto(telefono.is_some(), tamano);
+    // Una corrección lo dice en la etiqueta, en la línea del periodo. Si la plantilla no tiene esa línea, no se
+    // imprime (no sale una corrección sin decirlo).
+    let corrige = marca_correccion(prep).corrige.map(|c| nota_corrige(&c));
+    let sin_hueco = corrige.is_some() && !anotar_en_plantilla(&mut plantilla, "{{periodo.inicio}}");
+    let mut datos = json!({
         "farmacia": { "nombre": o_vacio(f, "nombre"), "direccion": o_vacio(f, "direccion"), "telefono": telefono.clone().unwrap_or_default() },
         "paciente": {
             "nombre_completo": c.paciente.nombre_completo,
@@ -160,32 +217,27 @@ pub fn etiqueta_html(
         // Siempre: sin las unidades que pide la pauta el dominio no da la etiqueta por imprimible.
         "unidadesEsperadas": c.res.unidades_esperadas,
     });
+    if let Some(n) = &corrige {
+        datos["correccion"] = json!({ "nota": n });
+    }
     let r = renderizar_etiqueta(&plantilla, &datos);
     let mut problemas = r.problemas.clone();
-    let estado = js_texto(campo(prep, "estado"));
     let mut imprimible = r.imprimible;
     for a in alertas {
         problemas.push(a.clone());
         imprimible = false;
     }
-    if !imprimible_estado(&estado) {
+    if sin_hueco {
         imprimible = false;
-        problemas.insert(
-            0,
-            if estado == "anulado" {
-                "La preparación está anulada: no se imprime.".to_string()
-            } else {
-                "La preparación no está validada: sólo es un borrador (SIN VALIDAR).".to_string()
-            },
-        );
+        problemas.push(format!(
+            "La plantilla de la etiqueta no tiene la línea del periodo, donde se indica «{}»: no se imprime.",
+            corrige.clone().unwrap_or_default()
+        ));
     }
     if r.html.is_empty() {
         imprimible = false;
     }
-    let html = match marca_agua(&estado) {
-        Some(m) if !r.html.is_empty() => con_marca_agua(&r.html, m),
-        _ => r.html.clone(),
-    };
+    let html = aplicar_estado(prep, r.html.clone(), &mut imprimible, &mut problemas);
     VistaImprimible {
         html,
         imprimible,
@@ -236,7 +288,6 @@ pub fn hoja_html(
     alertas: &[String],
 ) -> VistaImprimible {
     let f = c.aux.farmacia.as_ref();
-    let estado = js_texto(campo(prep, "estado"));
     let mut faltan: Vec<String> = Vec::new();
     let mut problemas: Vec<String> = Vec::new();
 
@@ -401,6 +452,24 @@ pub fn hoja_html(
     }
 
     let id_publico = js_texto(campo(prep, "id_publico"));
+    let mc = marca_correccion(prep);
+    let correccion = [
+        mc.corrige.as_deref().map(|c| {
+            format!(
+                "<p class=\"aviso\" data-correccion=\"corrige\">{}. Sustituye a ese blíster, que queda anulado: no use el anterior.</p>",
+                esc(&nota_corrige(c))
+            )
+        }),
+        mc.sustituido_por.as_deref().map(|c| {
+            format!(
+                "<p class=\"aviso\" data-correccion=\"sustituido\">ANULADO. {}: no use este blíster.</p>",
+                esc(&spd_dominio::correccion_blister::nota_sustituido(c))
+            )
+        }),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<String>();
     let html = format!(
         "<!DOCTYPE html><html lang=\"es\"><head><meta charset=\"utf-8\"><title>Plan de administración</title><style>{CSS_HOJA}</style></head><body><main>\
 <div class=\"cabecera\"><div><h1>Plan de administración del SPD</h1><p>{farmacia_linea}</p>\
@@ -408,7 +477,7 @@ pub fn hoja_html(
 <p><b>Periodo:</b> del {} al {} · <b>Caduca el SPD:</b> {}</p>\
 <p><b>Preparado por:</b> {prep_por} · <b>Validado por:</b> {val_por}</p></div>\
 <div class=\"codigo\" data-codigo=\"{}\" data-simbologia=\"qrcode\"></div></div>\
-{fuera}{mapas_html}\
+{correccion}{fuera}{mapas_html}\
 <h2>Medicamentos</h2><table><thead><tr><th>Letra</th><th>Medicamento</th><th>Descripción física</th><th>Lotes y caducidades</th></tr></thead><tbody>{leyenda_filas}</tbody></table>\
 {}\
 <p class=\"pie\">Identificador del SPD: {}. Consérvelo en lugar seco, protegido de la luz y la humedad, y no lo use pasada la fecha de caducidad del SPD.</p>\
@@ -430,21 +499,7 @@ pub fn hoja_html(
         problemas.push(a.clone());
         imprimible = false;
     }
-    if !imprimible_estado(&estado) {
-        imprimible = false;
-        problemas.insert(
-            0,
-            if estado == "anulado" {
-                "La preparación está anulada: no se imprime.".to_string()
-            } else {
-                "La preparación no está validada: sólo es un borrador (SIN VALIDAR).".to_string()
-            },
-        );
-    }
-    let html = match marca_agua(&estado) {
-        Some(m) => con_marca_agua(&html, m),
-        None => html,
-    };
+    let html = aplicar_estado(prep, html, &mut imprimible, &mut problemas);
     VistaImprimible {
         html,
         imprimible,

@@ -449,7 +449,12 @@ export interface PreparacionDto {
   validezDias: number; fueraDeEstandar: boolean; justificacionValidez?: string | null;
   estado: EstadoPreparacion; preparadoPor?: string | null; preparadoEn?: string | null; validadoPor?: string | null; validadoEn?: string | null;
   temperatura?: number | null; humedad?: number | null; observaciones?: string | null;
+  anuladoEn?: string | null; motivoAnulacion?: string | null;
+  /** Corrección: el blíster al que corrige éste y el que lo corrige (el vigente; si se anularon todas, el último). */
+  corrigeA?: number | null; corrigeAIdPublico?: string | null; corregidoPor?: number | null; corregidoPorIdPublico?: string | null;
 }
+/** Opciones de `corregirPreparacion`. */
+export interface OpcionesCorreccion { motivo: string; /** Obligatoria si el blíster ya se entregó. */ confirmarRetirada?: boolean }
 export interface VistaImprimible { html: string; imprimible: boolean; problemas: string[]; faltan: string[] }
 
 export interface PlantillaDocumentoDto { codigo: string; version: number; titulo: string; obligatorioParaValidar: boolean }
@@ -569,6 +574,14 @@ export interface ApiClinica {
    * Un blíster preparado, validado o entregado tiene el reparto congelado: se rechaza (código ESTADO).
    */
   rehacerRepartoBorrador(id: number, motivo: string): Promise<Resultado<{ preparacion: PreparacionDto; evaluacion: EvaluacionPreparacion }>>;
+  /**
+   * Corrige un blíster VALIDADO (entregado o no): sólo farmacéutico o titular, con motivo. El original se anula (no se borra
+   * ni se modifica nada más) y queda enlazado con un borrador NUEVO del mismo paciente y periodo, que pasa todas las
+   * comprobaciones y su propia validación. Sin entregar, las unidades del original vuelven a las cajas; entregado, NO vuelven
+   * y hay que confirmar que el blíster físico se ha recogido o retirado (`confirmarRetirada`). Devuelve el blíster NUEVO.
+   * Errores: PERMISO, ESTADO (borrador, preparado o anulado), CORRECCION_VIGENTE, VALIDACION (motivo), RETIRADA_SIN_CONFIRMAR.
+   */
+  corregirPreparacion(id: number, p: OpcionesCorreccion): Promise<Resultado<PreparacionDto>>;
   listarPreparaciones(filtro?: { pacienteId?: number; estado?: EstadoPreparacion | 'todas' }): Promise<Resultado<PreparacionDto[]>>;
   obtenerPreparacion(id: number): Promise<Resultado<{ preparacion: PreparacionDto; evaluacion: EvaluacionPreparacion }>>;
   /** `tamano` (mm): para un rollo o una celda de hoja de etiquetas distintos del estándar 100×150; la etiqueta se compone para ese espacio (y no es imprimible si no cabe). */
@@ -651,7 +664,7 @@ export interface FiltroBlisteres {
 export interface FilaBlister {
   id: number; idPublico: string; pacienteId: number; pacienteNombre: string; centroId?: number | null; centroNombre?: string | null;
   estado: EstadoPreparacion; fechaInicio: string; fechaFin: string; preparadoEn?: string | null;
-  corrigeA?: number | null; corregidoPor?: number | null;
+  corrigeA?: number | null; corregidoPor?: number | null; corrigeAIdPublico?: string | null; corregidoPorIdPublico?: string | null;
 }
 export interface PaginaBlisteres { filas: FilaBlister[]; total: number; pagina: number; paginas: number; porPagina: number }
 export interface BlisterEnCola {

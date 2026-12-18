@@ -307,6 +307,8 @@ pub const VARIABLES_PERMITIDAS: &[&str] = &[
     "blister.lote",
     "blister.filas",
     "blister.rotulos",
+    // Blíster que corrige a otro (ver `correccion_blister`).
+    "correccion.nota",
 ];
 
 const TIPOS: &[&str] = &[

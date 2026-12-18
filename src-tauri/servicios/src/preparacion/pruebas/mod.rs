@@ -5,6 +5,7 @@
 mod p_alergias_atc;
 mod p_ciclo;
 mod p_consentimientos;
+mod p_correccion_blister;
 mod p_correcciones;
 mod p_documentos;
 mod p_entrega;

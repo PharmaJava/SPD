@@ -10,15 +10,20 @@
   import Nota from './Nota.svelte';
   import VistaPrevia from './VistaPrevia.svelte';
   import ImpresionEtiqueta from './ImpresionEtiqueta.svelte';
+  import CorregirBlister from './CorregirBlister.svelte';
   import { corto, ir, nombrePdfSugerido, NOMBRE_ROL, puedeValidar } from './util.ts';
   import { QUE_HACER, solucionComun } from './ayuda-bloqueos.ts';
   import { entradasBloqueos, pedidor, vigente, type Pedido } from '../../lib/dominio.ts';
   import { mensajeError } from '../../componentes/util.ts';
 
-  let { evaluacion, preparacion, sesion, ajustes, onCambio, onAtras, onNueva }: {
+  let { evaluacion, preparacion, sesion, ajustes, onCambio, onAtras, onNueva, onCorregida }: {
     evaluacion: EvaluacionPreparacion; preparacion: PreparacionDto; sesion: UsuarioPublico | null; ajustes: Ajustes | null;
     onCambio: (p: PreparacionDto) => void; onAtras: () => void; onNueva: () => void;
+    /** Se ha corregido este blíster: abre el nuevo. */
+    onCorregida: (nueva: PreparacionDto) => void;
   } = $props();
+  // Corregir un blíster validado o entregado: sólo farmacéutico o titular CON SU SESIÓN (el servicio lo vuelve a comprobar).
+  const puedeCorregir = $derived((preparacion.estado === 'validado' || preparacion.estado === 'entregado') && puedeValidar(sesion?.rol));
 
   const validada = $derived(preparacion.estado === 'validado' || preparacion.estado === 'entregado');
   const entregada = $derived(preparacion.estado === 'entregado');
@@ -112,6 +117,9 @@
 </script>
 
 <div class="apilado">
+  {#if preparacion.corrigeA}
+    <Nota gravedad="info" id="corrige-a"><span data-prueba="corrige-a"><strong>Corrige al blíster {corto(preparacion.corrigeAIdPublico ?? '')}</strong>, que quedó anulado. Se llena y se valida como cualquier otro; su etiqueta y su hoja lo dicen.</span></Nota>
+  {/if}
   {#if entregada}
     <Nota gravedad="ok" id="entregada"><strong>Entregado.</strong> {corto(preparacion.idPublico)} · {fechaHora(preparacion.validadoEn)} validado por {preparacion.validadoPor ?? '—'}.
       {#if entrega}<span data-prueba="recogido-por">Lo recogió {entrega.entregadoA}{entrega.documentoEnmascarado ? ` (${entrega.documentoEnmascarado})` : ''} el {fechaHora(entrega.entregadoEn)}{entrega.conFirma ? ', con firma' : ''}{entrega.noAutorizado ? '; no figuraba como autorizado (confirmado al entregar)' : ''}.</span>{/if}
@@ -299,6 +307,7 @@
 <div class="barra-acciones">
   <button class="btn" type="button" onclick={onAtras} disabled={validada}>← Volver a llenar</button>
   <span class="espacio"></span>
+  {#if puedeCorregir}<CorregirBlister {preparacion} {onCorregida} />{/if}
   {#if !validada}
     {#if puede}<button class="btn principal grande" type="button" onclick={validar} disabled={!bloqueosR?.ok || !comparado || validando || (alergiaSinConfirmar && !alergiaRevisada) || (omisionSinAceptar && !omisionesAceptadas) || (sinPin && (validadorId === null || !confirmoIdentidad))} data-prueba="validar">{validando ? 'Validando…' : 'Validar el blíster'}</button>{/if}
   {:else if !entregada}

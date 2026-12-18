@@ -32,7 +32,7 @@ export const GRUPO_DE_METODO: Record<NombreMetodo, GrupoMetodo> = {
   registrarEnvase: 'clinica', cerrarEnvase: 'clinica', ajustarUnidadesEnvase: 'clinica', importarAlertaCalidad: 'clinica',
   guardarAtcMedicamento: 'clinica', nombreGrupoAtc: 'clinica', necesidadesPedido: 'clinica', evaluarPreparacion: 'clinica',
   crearPreparacion: 'clinica', marcarPreparada: 'clinica', validarPreparacion: 'clinica', registrarEntrega: 'clinica',
-  anularPreparacion: 'clinica', rehacerRepartoBorrador: 'clinica', listarPreparaciones: 'clinica', obtenerPreparacion: 'clinica', vistaEtiqueta: 'clinica', vistaEtiquetaTarjeta: 'clinica',
+  anularPreparacion: 'clinica', rehacerRepartoBorrador: 'clinica', corregirPreparacion: 'clinica', listarPreparaciones: 'clinica', obtenerPreparacion: 'clinica', vistaEtiqueta: 'clinica', vistaEtiquetaTarjeta: 'clinica',
   vistaHojaPaciente: 'clinica', listarPlantillasDocumento: 'clinica', vistaDocumento: 'clinica',
   registrarDocumentoFirmado: 'clinica', revocarDocumento: 'clinica', estadoConsentimientos: 'clinica', gestionarDocumentosSinFirma: 'clinica',
   obtenerEntrega: 'clinica', vistaJustificanteEntrega: 'clinica', loteResidencia: 'clinica', entregarLoteResidencia: 'clinica',

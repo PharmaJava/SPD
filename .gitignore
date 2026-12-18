@@ -27,6 +27,7 @@ capturas/rust/llenado-medicamento/
 capturas/rust/tarjeta/
 capturas/rust/mesa-luz/
 capturas/rust/otra-caja/
+capturas/rust/correccion/
 capturas/etiquetas-tarjeta/*.html
 capturas/etiquetas-tarjeta/*.pdf
 capturas/etiquetas-tarjeta/medidas.json

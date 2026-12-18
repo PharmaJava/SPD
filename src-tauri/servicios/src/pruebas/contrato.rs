@@ -291,8 +291,14 @@ fn evaluacion_extiende_el_resultado_del_dominio() {
 #[test]
 fn preparacion_panel_y_documentos() {
     ida_y_vuelta::<PreparacionDto>(
-        r#"{"id":1,"idPublico":"uuid","pacienteId":7,"pacienteNombre":"Pérez, Rosa","fechaInicio":"2026-11-02","fechaFin":"2026-11-08","caducidadSpd":"2026-11-15","validezDias":14,"fueraDeEstandar":false,"justificacionValidez":null,"estado":"borrador","preparadoPor":null,"preparadoEn":null,"validadoPor":null,"validadoEn":null,"temperatura":null,"humedad":null,"observaciones":null}"#,
+        r#"{"id":1,"idPublico":"uuid","pacienteId":7,"pacienteNombre":"Pérez, Rosa","fechaInicio":"2026-11-02","fechaFin":"2026-11-08","caducidadSpd":"2026-11-15","validezDias":14,"fueraDeEstandar":false,"justificacionValidez":null,"estado":"borrador","preparadoPor":null,"preparadoEn":null,"validadoPor":null,"validadoEn":null,"temperatura":null,"humedad":null,"observaciones":null,"anuladoEn":null,"motivoAnulacion":null,"corrigeA":3,"corrigeAIdPublico":"uuid-3","corregidoPor":null,"corregidoPorIdPublico":null}"#,
     );
+    let c = ida_y_vuelta::<OpcionesCorreccion>(
+        r#"{"motivo":"Alvéolo mal llenado","confirmarRetirada":true}"#,
+    );
+    assert_eq!(c.confirmar_retirada, Some(true));
+    let sin: OpcionesCorreccion = serde_json::from_str(r#"{"motivo":"x"}"#).unwrap();
+    assert_eq!(sin.confirmar_retirada, None);
     ida_y_vuelta::<PanelHoy>(
         r#"{"fecha":"2026-11-02","tareas":[{"tipo":"caducidad","gravedad":"atencion","texto":"Caja que caduca","pacienteId":7,"accion":"envases"},{"tipo":"copias","gravedad":"bloqueo","texto":"Sin copia"}],"cifras":{"pacientesActivos":3,"preparacionesPendientes":1,"cajasQueCaducan":2,"pacientesSinCobertura":0,"fichasIncompletas":4},"copias":{"ultima":null,"atrasada":true,"carpeta":null,"total":0}}"#,
     );

@@ -44,7 +44,8 @@ mod pruebas {
     #[test]
     fn la_lista_de_migraciones_lleva_la_7_despues_de_la_6() {
         let v: Vec<i64> = MIGRACIONES.iter().map(|m| m.version).collect();
-        assert_eq!(v, vec![4, 5, 6, 7]);
+        // Las que vengan detrás (8…) no cambian que la 7 vaya justo después de la 6.
+        assert_eq!(v[..4], [4, 5, 6, 7]);
     }
 
     /// Una base de la versión 6 (la del programa anterior) con datos: pasa a la 7 sin perder nada.
@@ -64,7 +65,7 @@ mod pruebas {
         .unwrap();
         bd.cerrar().unwrap();
 
-        let bd = Bd::abrir_con(&ruta, &clave, MIGRACIONES).unwrap();
+        let bd = Bd::abrir_con(&ruta, &clave, &MIGRACIONES[..4]).unwrap();
         assert_eq!(bd.version().unwrap(), 7);
         let (estado, val, planta): (String, i64, String) = bd
             .query_row(
@@ -100,7 +101,7 @@ mod pruebas {
         .unwrap();
         bd.cerrar().unwrap();
         // Volver a abrir no vuelve a migrar (un segundo ALTER fallaría).
-        let bd = Bd::abrir_con(&ruta, &clave, MIGRACIONES).unwrap();
+        let bd = Bd::abrir_con(&ruta, &clave, &MIGRACIONES[..4]).unwrap();
         assert_eq!(bd.version().unwrap(), 7);
     }
 

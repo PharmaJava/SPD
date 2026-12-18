@@ -168,7 +168,8 @@
               {:else}
                 <ul class="lista-plana">
                   {#each ps.slice(0, 6) as p (p.id)}
-                    <li><span class="espacio"><strong>{p.pacienteNombre}</strong><br><span class="suave pequeno">{fecha(p.fechaInicio)} – {fecha(p.fechaFin)} · {corto(p.idPublico)}</span></span>
+                    <li><span class="espacio"><strong>{p.pacienteNombre}</strong><br><span class="suave pequeno">{fecha(p.fechaInicio)} – {fecha(p.fechaFin)} · {corto(p.idPublico)}</span>
+                      {#if p.corrigeA}<br><span class="etiqueta info pequeno" data-prueba="hoy-corrige-a">Corrige a {corto(p.corrigeAIdPublico ?? '')}</span>{/if}</span>
                       <button class="btn mini" type="button" onclick={() => abrirPreparacion(p)} aria-label="{col.accion}: blíster de {p.pacienteNombre}">{col.accion}</button></li>
                   {/each}
                 </ul>

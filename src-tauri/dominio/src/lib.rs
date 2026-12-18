@@ -14,6 +14,7 @@ pub mod cambios_blister;
 pub mod clave_recuperacion;
 pub mod consulta_blisteres;
 pub mod consumo_envases;
+pub mod correccion_blister;
 pub mod descripcion_fisica;
 pub mod disposicion_blister;
 pub mod documento_identidad;

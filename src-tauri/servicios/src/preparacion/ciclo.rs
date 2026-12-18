@@ -42,7 +42,10 @@ const BLOQUEOS_SIN_GUARDAR: [&str; 5] = [
 ];
 
 pub const SQL_PREP: &str = "SELECT p.*, pa.nombre || ' ' || pa.apellido1 || COALESCE(' ' || NULLIF(TRIM(pa.apellido2), ''), '') AS pac_nombre,
-          up.nombre AS prep_nombre, uv.nombre AS val_nombre
+          up.nombre AS prep_nombre, uv.nombre AS val_nombre,
+          (SELECT c.id_publico FROM preparacion c WHERE c.id = p.corrige_preparacion_id) AS corrige_id_publico,
+          (SELECT n.id FROM preparacion n WHERE n.corrige_preparacion_id = p.id ORDER BY n.estado = 'anulado', n.id DESC LIMIT 1) AS corregido_por_id,
+          (SELECT n.id_publico FROM preparacion n WHERE n.corrige_preparacion_id = p.id ORDER BY n.estado = 'anulado', n.id DESC LIMIT 1) AS corregido_por_id_publico
      FROM preparacion p
      JOIN paciente pa ON pa.id = p.paciente_id
      LEFT JOIN usuario up ON up.id = p.preparado_por
@@ -77,6 +80,12 @@ pub fn a_dto(r: &R) -> ResultadoSpd<PreparacionDto> {
         temperatura: opt_num(campo(r, "temperatura")),
         humedad: opt_num(campo(r, "humedad")),
         observaciones: opt_texto(campo(r, "observaciones")),
+        anulado_en: opt_texto(campo(r, "anulado_en")),
+        motivo_anulacion: opt_texto(campo(r, "motivo_anulacion")),
+        corrige_a: opt_num(campo(r, "corrige_preparacion_id")).map(|x| x as i64),
+        corrige_a_id_publico: opt_texto(campo(r, "corrige_id_publico")),
+        corregido_por: opt_num(campo(r, "corregido_por_id")).map(|x| x as i64),
+        corregido_por_id_publico: opt_texto(campo(r, "corregido_por_id_publico")),
     })
 }
 
@@ -570,6 +579,50 @@ pub fn crear_preparacion(
     let params = params.expect("comprobado");
     let cond = validar_condiciones(params)?;
     let bd = bd(ctx)?;
+    let id = crear_borrador(ctx, bd, &u, p, &cond, None)?;
+    ctx.persistir();
+    dto_de(bd, id)
+}
+
+/// Borrador de la corrección de `corrige`: mismo paciente y periodo que el original, preparado hoy, con su misma
+/// validez. Pasa por las mismas comprobaciones que cualquier borrador. No persiste (lo hace quien llama, dentro de
+/// su transacción).
+pub(crate) fn crear_borrador_correccion(
+    ctx: &dyn Contexto,
+    bd: &Bd,
+    u: &UsuarioPublico,
+    original: &R,
+) -> ResultadoSpd<i64> {
+    exigir_preparador(u)?;
+    let p = EvaluarPreparacionParams {
+        paciente_id: js_num(campo(original, "paciente_id")),
+        desde: txt(original, "fecha_inicio"),
+        dias: dias_de(original),
+        fecha_preparacion: hoy_iso(ctx),
+        dias_validez: Some(js_num(campo(original, "validez_dias"))),
+        justificacion: texto_o_null_v(campo(original, "justificacion_validez")),
+        confirmar_alergias: None,
+        omisiones: None,
+        sustituciones: None,
+    };
+    let cond = Condiciones {
+        temperatura: None,
+        humedad: None,
+        observaciones: None,
+    };
+    crear_borrador(ctx, bd, u, &p, &cond, Some(id_de(original)))
+}
+
+/// Evalúa y guarda un borrador (con su reparto, sus cambios y su auditoría). `corrige`: el blíster al que corrige.
+fn crear_borrador(
+    ctx: &dyn Contexto,
+    bd: &Bd,
+    u: &UsuarioPublico,
+    p: &EvaluarPreparacionParams,
+    cond: &Condiciones,
+    corrige: Option<i64>,
+) -> ResultadoSpd<i64> {
+    let u = u.clone();
     if es_fecha_iso(&p.fecha_preparacion) && p.fecha_preparacion > hoy_iso(ctx) {
         return Err(ErrorSpd::new(
             format!(
@@ -642,8 +695,8 @@ pub fn crear_preparacion(
     let id = bd.transaccion(|bd| {
         let nuevo = bd
             .run(
-                "INSERT INTO preparacion(id_publico, paciente_id, fecha_inicio, fecha_fin, caducidad_spd, validez_dias, fuera_de_estandar, justificacion_validez, estado, temperatura, humedad, observaciones)
-                 VALUES (?,?,?,?,?,?,?,?, 'borrador', ?,?,?)",
+                "INSERT INTO preparacion(id_publico, paciente_id, fecha_inicio, fecha_fin, caducidad_spd, validez_dias, fuera_de_estandar, justificacion_validez, estado, temperatura, humedad, observaciones, corrige_preparacion_id)
+                 VALUES (?,?,?,?,?,?,?,?, 'borrador', ?,?,?,?)",
                 params![
                     uuid_v4(),
                     p.paciente_id,
@@ -655,7 +708,8 @@ pub fn crear_preparacion(
                     if cad.fuera_de_estandar { justificacion.clone() } else { None },
                     cond.temperatura,
                     cond.humedad,
-                    cond.observaciones
+                    cond.observaciones,
+                    corrige
                 ],
             )?
             .ultimo_id;
@@ -666,7 +720,7 @@ pub fn crear_preparacion(
             "estado": "borrador", "pacienteId": p.paciente_id, "desde": p.desde, "hasta": fin,
             "fechaPreparacion": p.fecha_preparacion, "caducidadSpd": caducidad, "validezDias": dias_validez,
             "fueraDeEstandar": cad.fuera_de_estandar, "lineas": c.res.lineas_reparto.len(), "aparte": c.res.aparte.len(),
-            "tarjeta": material,
+            "tarjeta": material, "corrigeA": corrige,
         }));
         if cad.fuera_de_estandar {
             d = d.con_motivo(format!(
@@ -678,8 +732,7 @@ pub fn crear_preparacion(
         ctx.auditar(d)?;
         Ok::<_, ErrorSpd>(nuevo)
     })?;
-    ctx.persistir();
-    dto_de(bd, id)
+    Ok(id)
 }
 
 pub fn marcar_preparada(ctx: &dyn Contexto, id: f64) -> ResultadoSpd<PreparacionDto> {
@@ -1107,7 +1160,26 @@ pub fn anular_preparacion(
             "PERMISO",
         ));
     }
-    let pid = id_de(&prep);
+    anular_dentro(ctx, bd, &prep, &m, true)?;
+    ctx.persistir();
+    dto_de(bd, id_de(&prep))
+}
+
+/// Anula `prep` (ya comprobado quién puede y el motivo) en su transacción, o en un savepoint si ya hay una abierta:
+/// si estaba validado devuelve las unidades a las cajas (auditado caja a caja); si estaba entregado NO las devuelve.
+/// Con `anotar_observaciones` la nota (unidades devueltas o no…) se añade a las observaciones del blíster; la
+/// corrección no lo hace (el original sólo cambia su estado y los datos de la anulación: lo demás queda en su
+/// registro de corrección y en la auditoría). No persiste.
+pub(crate) fn anular_dentro(
+    ctx: &dyn Contexto,
+    bd: &Bd,
+    prep: &R,
+    m: &str,
+    anotar_observaciones: bool,
+) -> ResultadoSpd<()> {
+    let estado = txt(prep, "estado");
+    let pid = id_de(prep);
+    let m = m.to_string();
     bd.transaccion(|bd| {
         let mut nota: Vec<String> = Vec::new();
         if estado == "validado" {
@@ -1168,10 +1240,10 @@ pub fn anular_preparacion(
             nota.push("Anulada tras la entrega: las unidades NO se devuelven a las cajas".to_string());
         }
         let mut partes: Vec<String> = Vec::new();
-        if veraz(campo(&prep, "observaciones")) {
-            partes.push(txt(&prep, "observaciones"));
+        if veraz(campo(prep, "observaciones")) {
+            partes.push(txt(prep, "observaciones"));
         }
-        if !nota.is_empty() {
+        if !nota.is_empty() && anotar_observaciones {
             partes.push(format!("[{}] {}.", formato_fecha(&hoy_iso(ctx)), nota.join("; ")));
         }
         let observ = partes.join("\n");
@@ -1189,9 +1261,7 @@ pub fn anular_preparacion(
                 .con_despues(json!({ "estado": "anulado", "unidadesDevueltas": estado == "validado" }))
                 .con_motivo(if estado == "entregado" { format!("{m} (entregada: unidades NO devueltas)") } else { m.clone() }),
         )
-    })?;
-    ctx.persistir();
-    dto_de(bd, pid)
+    })
 }
 
 pub fn listar_preparaciones(

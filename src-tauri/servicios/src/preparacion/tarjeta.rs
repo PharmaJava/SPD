@@ -13,6 +13,7 @@ use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
 use rusqlite::OptionalExtension;
 use serde_json::{json, Value};
+use spd_dominio::correccion_blister::nota_corrige;
 use spd_dominio::disposicion_blister::OpcionesDisposicionParcial;
 use spd_dominio::etiqueta_blister::{
     apellidos_nombre, filas_contenido, indice_tarjeta, plantilla_tarjeta, texto_filas_dias,
@@ -27,7 +28,7 @@ use spd_dominio::tipo_blister::{
 use super::carga::Cargado;
 use super::ciclo::{cargado_de, ids_cajas, leer_prep};
 use super::util::*;
-use super::vistas::{con_marca_agua, imprimible_estado, marca_agua};
+use super::vistas::aplicar_estado;
 use crate::bd::Bd;
 use crate::contexto::{Contexto, DatosAuditoria};
 use crate::contrato::VistaTarjeta;
@@ -263,6 +264,16 @@ fn datos_tarjeta(
         problemas.push("La preparación no tiene anotado el lote de la tarjeta: al crearla no había lote en Ajustes → Disposición del blíster.".into());
     }
     let preparado_en = texto(campo(prep, "preparado_en"));
+    // Una corrección lo dice junto a su ID, con el ID del blíster al que corrige (el que lleva su tarjeta).
+    let propio = if n > 1 {
+        format!("{id}-{}", indice + 1)
+    } else {
+        id.to_string()
+    };
+    let id_blister = match opt_num(campo(prep, "corrige_preparacion_id")) {
+        Some(o) => format!("{propio} · {}", nota_corrige(&(o as i64).to_string())),
+        None => propio,
+    };
     let datos = json!({
         "farmacia": {
             "nombre": f.map(|f| texto(campo(f, "nombre"))).unwrap_or_default(),
@@ -282,7 +293,7 @@ fn datos_tarjeta(
         "preparacion": { "fecha": preparado_en, "id_publico": js_texto(campo(prep, "id_publico")) },
         "val": { "nombre": validador.unwrap_or_default() },
         "blister": {
-            "id": if n > 1 { format!("{id}-{}", indice + 1) } else { id.to_string() },
+            "id": id_blister,
             "indice": indice_tarjeta(indice, n),
             "tipo": tipo_prep,
             "lote": lote_prep,
@@ -336,28 +347,13 @@ pub fn vista_etiqueta_tarjeta(
         }
     }
     let r = renderizar_etiqueta(&def, &datos);
-    let estado = js_texto(campo(&prep, "estado"));
     let mut problemas = r.problemas.clone();
     let mut imprimible = r.imprimible && !r.html.is_empty();
     for p in propios.into_iter().chain(alertas) {
         problemas.push(p);
         imprimible = false;
     }
-    if !imprimible_estado(&estado) {
-        imprimible = false;
-        problemas.insert(
-            0,
-            if estado == "anulado" {
-                "La preparación está anulada: no se imprime.".to_string()
-            } else {
-                "La preparación no está validada: sólo es un borrador (SIN VALIDAR).".to_string()
-            },
-        );
-    }
-    let html = match marca_agua(&estado) {
-        Some(m) if !r.html.is_empty() => con_marca_agua(&r.html, m),
-        _ => r.html.clone(),
-    };
+    let html = aplicar_estado(&prep, r.html.clone(), &mut imprimible, &mut problemas);
     Ok(VistaTarjeta {
         html,
         imprimible,

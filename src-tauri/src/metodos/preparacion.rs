@@ -1,19 +1,21 @@
 //! Grupo «Preparación y documentos» del contrato: `ApiClinica` de `evaluarPreparacion` en adelante: preparaciones,
 //! vistas imprimibles, documentos y consentimientos.
 //!
-//! Los 32 métodos están portados: aquí sólo se leen los argumentos y se llama a `spd_servicios::preparacion`.
+//! Los 33 métodos están portados: aquí sólo se leen los argumentos y se llama a `spd_servicios::preparacion`.
 
 use serde_json::Value;
 use spd_servicios::contrato::{
     CrearPreparacionParams, EntregaEntrada, EvaluarPreparacionParams, FiltroBlisteres,
-    FiltroPreparaciones, OpcionesMarcarPreparada, OpcionesValidacion, PeticionBuscarLote,
-    PeticionCola, PeticionUltimosDatos,
+    FiltroPreparaciones, OpcionesCorreccion, OpcionesMarcarPreparada, OpcionesValidacion,
+    PeticionBuscarLote, PeticionCola, PeticionUltimosDatos,
 };
 use spd_servicios::contrato::{
     FirmanteEntrada, OpcionesRegistroDocumento, PeticionEntregaLote, PeticionGestionSinFirma,
     PeticionLote, TamanoMm,
 };
-use spd_servicios::preparacion::{ciclo, documentos, entrega, flujo, residencia, tarjeta, vistas};
+use spd_servicios::preparacion::{
+    ciclo, correccion, documentos, entrega, flujo, residencia, tarjeta, vistas,
+};
 
 use super::{arg, arg_opcional, con_contexto, responder};
 use crate::estado::EstadoApp;
@@ -27,6 +29,7 @@ pub const METODOS: &[&str] = &[
     "registrarEntrega",
     "anularPreparacion",
     "rehacerRepartoBorrador",
+    "corregirPreparacion",
     "listarPreparaciones",
     "obtenerPreparacion",
     "vistaEtiqueta",
@@ -107,6 +110,14 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
             let motivo: Option<String> = arg_opcional(args, 1)?;
             con_contexto(estado, |ctx| {
                 ciclo::rehacer_reparto_borrador(ctx, id, motivo.as_deref())
+            })
+        }),
+        // corregirPreparacion(id: number, p: { motivo: string; confirmarRetirada?: boolean }) → PreparacionDto (el blíster NUEVO)
+        "corregirPreparacion" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            let o: Option<OpcionesCorreccion> = arg_opcional(args, 1)?;
+            con_contexto(estado, |ctx| {
+                correccion::corregir_preparacion(ctx, id, o.as_ref())
             })
         }),
         // listarPreparaciones(filtro?: { pacienteId?: number; estado?: EstadoPreparacion | 'todas' }) → PreparacionDto[]
