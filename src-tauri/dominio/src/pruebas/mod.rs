@@ -19,6 +19,7 @@ mod etiquetas;
 mod etiquetas_ampliacion;
 mod etiquetas_hoja;
 mod gs1;
+mod gs1_legible;
 mod integracion;
 mod js;
 mod origen_paciente;
