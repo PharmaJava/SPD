@@ -3,6 +3,7 @@
 use super::*;
 use crate::contrato::{
     EntregaEntrada, FiltroEstadoPreparacion, FiltroPreparaciones, OpcionesValidacion,
+    RelacionRecoge,
 };
 
 use RolUsuario::*;
@@ -11,11 +12,24 @@ fn eval(t: &ContextoPruebas, p: &CrearPreparacionParams) -> Value {
     json(&ok(ciclo::evaluar_preparacion(t, Some(&p.evaluacion))))
 }
 
+/// Entrega al propio paciente (con el DNI de su ficha) o a un contacto (con un DNI inventado válido).
 fn entrega(a: &str, contacto: Option<f64>, obs: Option<&str>) -> EntregaEntrada {
     EntregaEntrada {
         entregado_a: a.into(),
         contacto_id: contacto,
         observaciones: obs.map(str::to_string),
+        relacion: contacto.is_none().then_some(RelacionRecoge::Paciente),
+        documento: Some(
+            if contacto.is_none() {
+                "12345678Z"
+            } else {
+                "00000000T"
+            }
+            .into(),
+        ),
+        documento_extranjero: None,
+        firma_png: None,
+        confirmar_no_autorizado: None,
     }
 }
 

@@ -91,6 +91,7 @@ pub fn paciente_dto(r: &Row<'_>) -> rusqlite::Result<PacienteDto> {
         telefono2: r.get("telefono2")?,
         email: r.get("email")?,
         centro_id: r.get("centro_id")?,
+        planta: r.get("planta")?,
         habitacion: r.get("habitacion")?,
         necesita_braille: col_bool(r, "necesita_braille")?,
         letra_grande: col_bool(r, "letra_grande")?,
@@ -210,6 +211,7 @@ struct DatosPaciente {
     telefono2: Option<String>,
     email: Option<String>,
     centro_id: Option<i64>,
+    planta: Option<String>,
     habitacion: Option<String>,
     necesita_braille: bool,
     letra_grande: bool,
@@ -347,6 +349,7 @@ struct FilaLista {
     centro_id: Option<i64>,
     centro_nombre: Option<String>,
     centro_tipo: Option<String>,
+    planta: Option<String>,
     habitacion: Option<String>,
     dni_nie: Option<String>,
     cip_autonomico: Option<String>,
@@ -383,6 +386,7 @@ pub fn listar_pacientes(
                 centro_id: r.get("centro_id")?,
                 centro_nombre: r.get("centro_nombre")?,
                 centro_tipo: r.get("centro_tipo")?,
+                planta: r.get("planta")?,
                 habitacion: r.get("habitacion")?,
                 dni_nie: r.get("dni_nie")?,
                 cip_autonomico: r.get("cip_autonomico")?,
@@ -515,6 +519,7 @@ pub fn listar_pacientes(
                 ]),
                 estado: estado_paciente_desde(&r.estado),
                 centro: r.centro_nombre.clone(),
+                planta: r.planta.clone(),
                 habitacion: r.habitacion.clone(),
                 origen: if r.centro_id.is_none() {
                     OrigenPaciente::Individual
@@ -624,6 +629,11 @@ fn validar_paciente(
         telefono2: texto(p.telefono2.as_deref(), "segundo teléfono", 40)?,
         email,
         centro_id,
+        planta: if centro_id.is_none() {
+            None
+        } else {
+            texto(p.planta.as_deref(), "planta", 40)?
+        },
         habitacion: if centro_id.is_none() {
             None
         } else {
@@ -699,11 +709,11 @@ pub fn guardar_paciente(
             bd.run(
                 "UPDATE paciente SET nombre=?, apellido1=?, apellido2=?, fecha_nacimiento=?, sexo=?, dni_nie=?, cip_autonomico=?, cip_sns=?, nass=?, tsi_ccaa=?,
              aseguradora=?, direccion=?, codigo_postal=?, municipio=?, telefono=?, telefono2=?, email=?, centro_id=?, habitacion=?,
-             necesita_braille=?, letra_grande=?, proxima_revision=?, notas=? WHERE id=?",
+             necesita_braille=?, letra_grande=?, proxima_revision=?, notas=?, planta=? WHERE id=?",
                 params![
                     d.nombre, d.apellido1, d.apellido2, d.fecha_nacimiento, d.sexo, d.dni_nie, d.cip_autonomico, d.cip_sns, d.nass,
                     d.tsi_ccaa, d.aseguradora, d.direccion, d.codigo_postal, d.municipio, d.telefono, d.telefono2, d.email,
-                    d.centro_id, d.habitacion, bool_db(d.necesita_braille), bool_db(d.letra_grande), d.proxima_revision, d.notas, id
+                    d.centro_id, d.habitacion, bool_db(d.necesita_braille), bool_db(d.letra_grande), d.proxima_revision, d.notas, d.planta, id
                 ],
             )?;
             if reactivar {
@@ -750,12 +760,12 @@ pub fn guardar_paciente(
         let nuevo = bd
             .run(
                 "INSERT INTO paciente(id_publico,nombre,apellido1,apellido2,fecha_nacimiento,sexo,dni_nie,cip_autonomico,cip_sns,nass,tsi_ccaa,aseguradora,
-           direccion,codigo_postal,municipio,telefono,telefono2,email,centro_id,habitacion,necesita_braille,letra_grande,estado,alta_en,proxima_revision,notas)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'activo',?,?,?)",
+           direccion,codigo_postal,municipio,telefono,telefono2,email,centro_id,habitacion,necesita_braille,letra_grande,estado,alta_en,proxima_revision,notas,planta)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'activo',?,?,?,?)",
                 params![
                     uuid_v4()?, d.nombre, d.apellido1, d.apellido2, d.fecha_nacimiento, d.sexo, d.dni_nie, d.cip_autonomico, d.cip_sns,
                     d.nass, d.tsi_ccaa, d.aseguradora, d.direccion, d.codigo_postal, d.municipio, d.telefono, d.telefono2, d.email,
-                    d.centro_id, d.habitacion, bool_db(d.necesita_braille), bool_db(d.letra_grande), hoy, revision, d.notas
+                    d.centro_id, d.habitacion, bool_db(d.necesita_braille), bool_db(d.letra_grande), hoy, revision, d.notas, d.planta
                 ],
             )?
             .ultimo_id;
@@ -832,7 +842,7 @@ fn centro_dto(r: &Row<'_>) -> rusqlite::Result<CentroDto> {
     })
 }
 
-fn leer_centro(bd: &Bd, id: i64) -> ResultadoSpd<Option<CentroDto>> {
+pub fn leer_centro(bd: &Bd, id: i64) -> ResultadoSpd<Option<CentroDto>> {
     una(bd, "SELECT * FROM centro WHERE id = ?", [id], centro_dto)
 }
 

@@ -128,7 +128,7 @@ fn estado_sistema_con_y_sin_aviso() {
 #[test]
 fn paciente_dto_sale_con_null_y_admite_ausente() {
     let p = ida_y_vuelta::<PacienteDto>(
-        r#"{"id":7,"idPublico":"b1c2","nombre":"Rosa","apellido1":"Pérez","apellido2":null,"fechaNacimiento":"1940-02-03","sexo":"M","dniNie":null,"cipAutonomico":null,"cipSns":null,"nass":null,"tsiCcaa":null,"aseguradora":null,"direccion":null,"codigoPostal":null,"municipio":null,"telefono":null,"telefono2":null,"email":null,"centroId":2,"habitacion":"12B","necesitaBraille":false,"letraGrande":true,"estado":"activo","motivoEstado":null,"altaEn":"2026-10-01","bajaEn":null,"proximaRevision":null,"notas":null}"#,
+        r#"{"id":7,"idPublico":"b1c2","nombre":"Rosa","apellido1":"Pérez","apellido2":null,"fechaNacimiento":"1940-02-03","sexo":"M","dniNie":null,"cipAutonomico":null,"cipSns":null,"nass":null,"tsiCcaa":null,"aseguradora":null,"direccion":null,"codigoPostal":null,"municipio":null,"telefono":null,"telefono2":null,"email":null,"centroId":2,"planta":"1","habitacion":"12B","necesitaBraille":false,"letraGrande":true,"estado":"activo","motivoEstado":null,"altaEn":"2026-10-01","bajaEn":null,"proximaRevision":null,"notas":null}"#,
     );
     assert_eq!(p.centro_id, Some(2));
     // Un `x?: T | null` puede faltar: se lee como None (y sale `null`).
@@ -304,7 +304,7 @@ fn preparacion_panel_y_documentos() {
 #[test]
 fn sistema_copias_y_primer_uso() {
     ida_y_vuelta::<Ajustes>(
-        r#"{"diasValidezSpd":14,"validezExtendidaPermitida":false,"exigirConsentimientos":true,"conservacionAniosTrasBaja":2,"bloqueoMinutos":5,"inicioDia":"convencional","rotar180":false,"sentidoTomas":"izquierda_derecha","posicionInicial":"izquierda","lector":{"modo":"teclado","separadorGs":""},"impresoraEtiquetas":null,"impresoraDocumentos":null,"carpetaCopias":null,"pedirPin":true,"pedirUsuarioAlArrancar":true,"usuarioPredeterminadoId":null}"#,
+        r#"{"diasValidezSpd":14,"validezExtendidaPermitida":false,"exigirConsentimientos":true,"conservacionAniosTrasBaja":2,"bloqueoMinutos":5,"inicioDia":"convencional","rotar180":false,"sentidoTomas":"izquierda_derecha","posicionInicial":"izquierda","lector":{"modo":"teclado","separadorGs":""},"impresoraEtiquetas":null,"impresoraDocumentos":null,"carpetaCopias":null,"pedirPin":true,"pedirUsuarioAlArrancar":true,"usuarioPredeterminadoId":null,"documentoOpcionalSiRecogePaciente":false,"admiteDocumentoExtranjero":true}"#,
     );
     ida_y_vuelta::<CopiaDto>(
         r#"{"nombre":"spd-2026.spdcopia","fecha":"2026-11-02T09:00:00.000Z","tamano":40960,"origen":"antes_restaurar","motivo":null,"versionApp":"1.0.5","esquema":3,"restaurable":true,"avisoRestauracion":null}"#,

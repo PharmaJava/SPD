@@ -235,6 +235,11 @@ fn etiqueta_entregada_sigue_siendo_imprimible() {
             entregado_a: "Ana".into(),
             contacto_id: None,
             observaciones: None,
+            relacion: Some(crate::contrato::RelacionRecoge::Paciente),
+            documento: Some("12345678Z".into()),
+            documento_extranjero: None,
+            firma_png: None,
+            confirmar_no_autorizado: None,
         }),
     ));
     assert!(etiqueta(&t, val.id).imprimible);

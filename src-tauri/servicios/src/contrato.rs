@@ -22,9 +22,12 @@ pub use spd_dominio::actualizaciones::VersionPublicada;
 pub use spd_dominio::alertas_calidad::TrazabilidadAlerta;
 pub use spd_dominio::aptitud_spd::Clasificacion;
 pub use spd_dominio::descripcion_fisica::PropuestaDescripcion;
+pub use spd_dominio::documento_identidad::TipoDocumento;
 pub use spd_dominio::entrada_envase::Aviso;
 pub use spd_dominio::etiquetas_hoja::ConfigImpresion;
+pub use spd_dominio::lote_residencia::{EstadoBlisterLote, FilaLote, FueraDeEntrega, GrupoLote};
 pub use spd_dominio::origen_paciente::{OrigenPaciente, ResumenOrigen, TipoCentro};
+pub use spd_dominio::recogida::RelacionRecoge;
 
 use crate::error::{ResultadoSpd, COD_ERROR_INTERNO};
 
@@ -421,6 +424,12 @@ pub struct Ajustes {
     pub pedir_pin: bool,
     pub pedir_usuario_al_arrancar: bool,
     pub usuario_predeterminado_id: Option<i64>,
+    /// Al entregar: si recoge el propio paciente, ¿se puede registrar sin su DNI/NIE? Por defecto, no. Sólo el titular, con motivo.
+    #[serde(default)]
+    pub documento_opcional_si_recoge_paciente: bool,
+    /// Al entregar: ¿se admite un documento extranjero (u otro) sin validar? Por defecto, no. Sólo el titular, con motivo.
+    #[serde(default)]
+    pub admite_documento_extranjero: bool,
 }
 
 /// `Partial<Ajustes> & { motivo?: string }` (`guardarAjustes`). Lo que el servicio valida con sus propios mensajes
@@ -478,6 +487,10 @@ pub struct AjustesParciales {
         with = "doble_numero"
     )]
     pub usuario_predeterminado_id: Option<Option<f64>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub documento_opcional_si_recoge_paciente: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub admite_documento_extranjero: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub motivo: Option<String>,
 }
@@ -736,6 +749,9 @@ pub struct PacienteDto {
     pub email: Option<String>,
     #[serde(default)]
     pub centro_id: Option<i64>,
+    /// Planta del centro (para agrupar a los residentes). Sólo con centro.
+    #[serde(default)]
+    pub planta: Option<String>,
     #[serde(default)]
     pub habitacion: Option<String>,
     pub necesita_braille: bool,
@@ -799,6 +815,9 @@ pub struct NuevoPaciente {
     pub email: Option<String>,
     #[serde(default, serialize_with = "numero::opcional::serialize")]
     pub centro_id: Option<f64>,
+    /// Planta del centro (para agrupar a los residentes). Sólo con centro.
+    #[serde(default)]
+    pub planta: Option<String>,
     #[serde(default)]
     pub habitacion: Option<String>,
     pub necesita_braille: bool,
@@ -820,6 +839,9 @@ pub struct PacienteResumen {
     pub estado: EstadoPaciente,
     #[serde(default)]
     pub centro: Option<String>,
+    /// Planta del centro (para agrupar a los residentes). Sólo con centro.
+    #[serde(default)]
+    pub planta: Option<String>,
     #[serde(default)]
     pub habitacion: Option<String>,
     pub origen: OrigenPaciente,
@@ -1578,6 +1600,143 @@ pub struct EntregaEntrada {
     pub contacto_id: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub observaciones: Option<String>,
+    /// Relación de quien recoge con el paciente (obligatoria).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relacion: Option<RelacionRecoge>,
+    /// DNI/NIE (o documento extranjero si `documentoExtranjero`) de quien recoge.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub documento: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub documento_extranjero: Option<bool>,
+    /// Firma en pantalla: `data:image/png;base64,…` (opcional). Se guarda en la base cifrada.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub firma_png: Option<String>,
+    /// Se entrega a alguien que no es el paciente ni un autorizado, y se confirma (queda anotado).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirmar_no_autorizado: Option<bool>,
+}
+
+/// Quien recoge en una entrega por lotes (la misma persona para todos los blísteres).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecogeLote {
+    pub nombre: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub documento: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub documento_extranjero: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relacion: Option<RelacionRecoge>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub firma_png: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirmar_no_autorizado: Option<bool>,
+}
+
+/// `loteResidencia` y `vistaHojaLote`: un centro y un periodo.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PeticionLote {
+    #[serde(serialize_with = "numero::serialize")]
+    pub centro_id: f64,
+    pub desde: String,
+    #[serde(serialize_with = "numero::serialize")]
+    pub dias: f64,
+    /// Paciente con el que se acaba de trabajar: `siguientePacienteId` es el siguiente después de él.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub actual_paciente_id: Option<f64>,
+    /// Sólo `vistaHojaLote`: una planta (sin ella, todas, cada una en su hoja).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub planta: Option<String>,
+}
+
+/// Cuántos blísteres hay en cada estado.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResumenLote {
+    pub total: i64,
+    pub sin_empezar: i64,
+    pub bloqueado: i64,
+    pub por_llenar: i64,
+    pub por_validar: i64,
+    pub listo: i64,
+    pub entregado: i64,
+}
+
+/// Resultado de `loteResidencia`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LoteResidenciaDto {
+    pub centro: CentroDto,
+    pub desde: String,
+    pub hasta: String,
+    pub dias: i64,
+    pub grupos: Vec<GrupoLote>,
+    pub resumen: ResumenLote,
+    /// Siguiente paciente con algo que preparar (después de `actualPacienteId`, si se dio).
+    pub siguiente_paciente_id: Option<i64>,
+}
+
+/// `entregarLoteResidencia`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PeticionEntregaLote {
+    #[serde(serialize_with = "numero::serialize")]
+    pub centro_id: f64,
+    pub desde: String,
+    #[serde(serialize_with = "numero::serialize")]
+    pub dias: f64,
+    /// Las preparaciones que la persona ha visto listas y quiere entregar: sólo entran las que SIGAN listas.
+    pub preparacion_ids: Vec<f64>,
+    pub recoge: RecogeLote,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observaciones: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlisterEntregado {
+    pub preparacion_id: i64,
+    pub paciente_id: i64,
+    pub nombre: String,
+    pub entrega_id: i64,
+}
+
+/// Resultado de `entregarLoteResidencia`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResultadoEntregaLote {
+    pub albaran_id: i64,
+    pub id_publico: String,
+    pub entregados: Vec<BlisterEntregado>,
+    /// Los que no entran, con el motivo (no estaban listos o algo los frenó al entregar).
+    pub no_entregados: Vec<FueraDeEntrega>,
+}
+
+/// Entrega registrada de una preparación (para el historial y el justificante).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EntregaDto {
+    pub id: i64,
+    pub preparacion_id: i64,
+    pub entregado_a: String,
+    #[serde(default)]
+    pub relacion: Option<RelacionRecoge>,
+    /// Sólo los 3 últimos caracteres del documento.
+    #[serde(default)]
+    pub documento_enmascarado: Option<String>,
+    #[serde(default)]
+    pub tipo_documento: Option<TipoDocumento>,
+    pub no_autorizado: bool,
+    pub con_firma: bool,
+    pub entregado_por: String,
+    pub entregado_en: String,
+    #[serde(default)]
+    pub albaran_id: Option<i64>,
 }
 
 /// Filtro de `listarPreparaciones`.

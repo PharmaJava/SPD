@@ -121,7 +121,7 @@ fn id_de(prep: &R) -> i64 {
 }
 
 /// Otra preparación del mismo paciente ya preparada/validada/entregada que cubre alguno de esos días.
-fn exigir_sin_solape(
+pub(crate) fn exigir_sin_solape(
     bd: &Bd,
     paciente_id: f64,
     id_propio: i64,
@@ -785,91 +785,13 @@ pub fn validar_preparacion(
     dto_de(bd, pid)
 }
 
+/// `registrarEntrega`: ver `entrega::registrar_entrega` (quién recoge, documento, firma y auditoría).
 pub fn registrar_entrega(
     ctx: &dyn Contexto,
     id: f64,
     e: Option<&EntregaEntrada>,
 ) -> ResultadoSpd<PreparacionDto> {
-    let u = exigir_sesion(ctx)?;
-    let bd = bd(ctx)?;
-    let prep = leer_prep(bd, id)?;
-    let estado = txt(&prep, "estado");
-    if estado != "validado" {
-        return Err(ErrorSpd::new(
-            format!("Sólo se entrega una preparación validada (está «{estado}»)."),
-            "ESTADO",
-        ));
-    }
-    let e = e.ok_or_else(|| invalido("Faltan los datos de la entrega."))?;
-    let entregado_a = trim_js(&e.entregado_a).to_string();
-    if entregado_a.is_empty() {
-        return Err(invalido("Indica a quién se entrega."));
-    }
-    let pid = id_de(&prep);
-    let mut contacto_id: Option<i64> = None;
-    if let Some(cid) = e.contacto_id {
-        let ct = una(
-            bd,
-            "SELECT * FROM contacto WHERE id = ? AND paciente_id = ?",
-            params![cid, js_num(campo(&prep, "paciente_id"))],
-        )?
-        .ok_or_else(|| invalido("El contacto indicado no pertenece a este paciente."))?;
-        if veraz(campo(&ct, "baja_en")) {
-            return Err(invalido("El contacto indicado está dado de baja."));
-        }
-        if js_num(campo(&ct, "autorizado_recoger")) != 1.0
-            && campo(&ct, "tipo").as_str() != Some("representante_legal")
-        {
-            return Err(ErrorSpd::new(
-                format!(
-                    "{} no figura como autorizado para recoger el SPD. Registra la autorización a terceros antes de entregar.",
-                    js_texto(campo(&ct, "nombre"))
-                ),
-                "NO_AUTORIZADO",
-            ));
-        }
-        contacto_id = Some(js_num(campo(&ct, "id")) as i64);
-    }
-    // Una alerta de calidad llegada después de validar frena también la entrega.
-    let lineas = todas(
-        bd,
-        "SELECT DISTINCT envase_id FROM preparacion_linea WHERE preparacion_id = ?",
-        [pid],
-    )?;
-    let ids: Vec<i64> = lineas
-        .iter()
-        .map(|l| js_num(campo(l, "envase_id")) as i64)
-        .collect();
-    let alertas = alertas_sobre_cajas(bd, &ids)?;
-    if !alertas.is_empty() {
-        return Err(ErrorSpd::new(
-            format!(
-                "No se puede entregar: {} Rehaz el blíster o anula la preparación.",
-                alertas.join(" ")
-            ),
-            "ALERTA_CALIDAD",
-        ));
-    }
-    bd.transaccion(|bd| {
-        let r = bd.run("UPDATE preparacion SET estado = 'entregado' WHERE id = ? AND estado = 'validado'", [pid])?;
-        if r.cambios != 1 {
-            return Err(ErrorSpd::new("La preparación ya no está pendiente de entrega.", "ESTADO"));
-        }
-        let nueva = bd
-            .run(
-                "INSERT INTO entrega(preparacion_id, entregado_a, contacto_id, entregado_por, entregado_en, observaciones) VALUES (?,?,?,?,?,?)",
-                params![pid, entregado_a, contacto_id, u.id, ahora_iso(ctx), texto_o_null(e.observaciones.as_deref())],
-            )?
-            .ultimo_id;
-        ctx.auditar(
-            DatosAuditoria::new("entregar", "preparacion")
-                .con_id(pid)
-                .con_antes(json!({ "estado": "validado" }))
-                .con_despues(json!({ "estado": "entregado", "entregaId": nueva, "entregadoA": entregado_a, "contactoId": contacto_id })),
-        )
-    })?;
-    ctx.persistir();
-    dto_de(bd, pid)
+    super::entrega::registrar_entrega(ctx, id, e)
 }
 
 pub fn anular_preparacion(

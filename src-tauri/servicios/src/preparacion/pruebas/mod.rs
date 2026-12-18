@@ -6,7 +6,9 @@ mod p_ciclo;
 mod p_consentimientos;
 mod p_correcciones;
 mod p_documentos;
+mod p_entrega;
 mod p_finalizar;
+mod p_residencia;
 mod p_vistas;
 
 use chrono::{DateTime, Utc};

@@ -80,6 +80,7 @@ fn ajustes_por_defecto() {
             "impresoraEtiquetas": null, "impresoraDocumentos": null,
             "impresionEtiquetas": serde_json::to_value(config_impresion_por_defecto()).unwrap(),
             "carpetaCopias": null, "pedirPin": true, "pedirUsuarioAlArrancar": true, "usuarioPredeterminadoId": null,
+            "documentoOpcionalSiRecogePaciente": false, "admiteDocumentoExtranjero": false,
         })
     );
 }
@@ -147,6 +148,44 @@ fn exigir_consentimientos_solo_titular_con_motivo_y_auditado() {
     e.reabrir();
     e.s().desbloqueo(PASS).unwrap();
     assert!(e.s().leer_ajustes().unwrap().exigir_consentimientos);
+}
+
+#[test]
+fn politica_de_recogida_solo_titular_con_motivo() {
+    let mut e = con_primer_uso();
+    for clave in [
+        "documentoOpcionalSiRecogePaciente",
+        "admiteDocumentoExtranjero",
+    ] {
+        mal(
+            e.s().guardar_ajustes(&aj(json!({ clave: true }))),
+            "MOTIVO_OBLIGATORIO",
+        );
+        let a = e
+            .s()
+            .guardar_ajustes(&aj(
+                json!({ clave: true, "motivo": "Lo decide la titular" }),
+            ))
+            .unwrap();
+        let v = serde_json::to_value(&a).unwrap();
+        assert_eq!(v[clave], json!(true), "{clave}");
+        let l = ultima_de(&mut e, "ajustes");
+        assert!(
+            l.resumen.contains(&format!("{clave}: false → true")),
+            "{}",
+            l.resumen
+        );
+    }
+    let a = e.s().leer_ajustes().unwrap();
+    assert!(a.documento_opcional_si_recoge_paciente && a.admite_documento_extranjero);
+    entrar_como(&mut e, RolUsuario::Farmaceutico);
+    mal(
+        e.s().guardar_ajustes(&aj(
+            json!({"admiteDocumentoExtranjero": false, "motivo": "Lo hago yo mismo"}),
+        )),
+        "SIN_PERMISO",
+    );
+    assert!(e.s().leer_ajustes().unwrap().admite_documento_extranjero);
 }
 
 #[test]

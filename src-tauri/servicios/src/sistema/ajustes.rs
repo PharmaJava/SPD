@@ -244,7 +244,7 @@ pub fn leer_momentos(bd: &Bd) -> ResultadoSpd<Vec<MomentoTomaDto>> {
 // ───────────────────────────── ajustes ─────────────────────────────
 
 /// (campo, clave en `ajuste`).
-pub const CLAVES_AJUSTE: [(&str, &str); 17] = [
+pub const CLAVES_AJUSTE: [(&str, &str); 19] = [
     ("diasValidezSpd", "dias_validez_spd"),
     ("validezExtendidaPermitida", "validez_extendida_permitida"),
     ("exigirConsentimientos", "exigir_consentimientos"),
@@ -262,6 +262,14 @@ pub const CLAVES_AJUSTE: [(&str, &str); 17] = [
     ("pedirPin", "pedir_pin"),
     ("pedirUsuarioAlArrancar", "pedir_usuario_arranque"),
     ("usuarioPredeterminadoId", "usuario_predeterminado_id"),
+    (
+        "documentoOpcionalSiRecogePaciente",
+        "entrega_documento_opcional_paciente",
+    ),
+    (
+        "admiteDocumentoExtranjero",
+        "entrega_admite_documento_extranjero",
+    ),
 ];
 
 fn lector_por_defecto() -> AjusteLector {
@@ -336,6 +344,11 @@ pub fn leer_ajustes(bd: &Bd) -> ResultadoSpd<Ajustes> {
         pedir_pin: booleano("pedir_pin", true),
         pedir_usuario_al_arrancar: booleano("pedir_usuario_arranque", true),
         usuario_predeterminado_id: pred,
+        documento_opcional_si_recoge_paciente: booleano(
+            "entrega_documento_opcional_paciente",
+            false,
+        ),
+        admite_documento_extranjero: booleano("entrega_admite_documento_extranjero", false),
     })
 }
 
@@ -359,6 +372,8 @@ pub fn ajustes_por_defecto() -> Ajustes {
         pedir_pin: true,
         pedir_usuario_al_arrancar: true,
         usuario_predeterminado_id: None,
+        documento_opcional_si_recoge_paciente: false,
+        admite_documento_extranjero: false,
     }
 }
 
@@ -547,6 +562,8 @@ impl Sistema<'_> {
         poner!(posicion_inicial);
         poner!(pedir_pin);
         poner!(pedir_usuario_al_arrancar);
+        poner!(documento_opcional_si_recoge_paciente);
+        poner!(admite_documento_extranjero);
         if let Some(l) = &a.lector {
             despues.lector = serde_json::from_value(l.clone())
                 .map_err(|_| invalido("El modo del lector debe ser «teclado» o «serie»."))?;
@@ -602,6 +619,21 @@ impl Sistema<'_> {
             }
             if !motivo_ok {
                 return Err(err("Cambiar cómo se identifica quien trabaja exige un motivo escrito: queda en el historial.", "MOTIVO_OBLIGATORIO"));
+            }
+        }
+        // Cómo se identifica a quien recoge el SPD: relajarlo es decisión del titular y queda motivado.
+        if despues.documento_opcional_si_recoge_paciente
+            != antes.documento_opcional_si_recoge_paciente
+            || despues.admite_documento_extranjero != antes.admite_documento_extranjero
+        {
+            if !es_titular {
+                return Err(err(
+                    "Sólo el titular puede cambiar qué documento se pide a quien recoge el SPD.",
+                    "SIN_PERMISO",
+                ));
+            }
+            if !motivo_ok {
+                return Err(err("Cambiar qué documento se pide a quien recoge exige un motivo escrito: queda en el historial.", "MOTIVO_OBLIGATORIO"));
             }
         }
         if despues.pedir_pin && !despues.pedir_usuario_al_arrancar {
