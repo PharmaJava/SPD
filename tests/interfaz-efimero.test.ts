@@ -16,8 +16,13 @@ test('la interfaz no guarda datos de pacientes en localStorage: sólo el aspecto
   const leer = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap(x => x.isDirectory() ? leer(join(d, x.name)) : /\.(ts|svelte)$/.test(x.name) ? [join(d, x.name)] : []);
   for (const f of leer('src/interfaz')) {
     const t = readFileSync(f, 'utf8');
-    if (/localStorage/.test(t) && !/efimero\.ts$|componentes[\\/]util\.ts$|preparacion[\\/]util\.ts$|App\.svelte$/.test(f)) assert.fail('localStorage en ' + f);
+    if (/localStorage/.test(t) && !/efimero\.ts$|componentes[\\/]util\.ts$|preparacion[\\/]util\.ts$|App\.svelte$|lib[\\/]mesa-luz\.ts$/.test(f)) assert.fail('localStorage en ' + f);
   }
+  // La mesa de luz sólo guarda la calibración de la pantalla (px/mm, desplazamiento, giro, espejo): nada del paciente.
+  const mesa = readFileSync('src/interfaz/lib/mesa-luz.ts', 'utf8');
+  assert.match(mesa, /return `spd\.mesaLuz\.\$\{/);
+  assert.equal((mesa.match(/localStorage\.setItem\(/g) ?? []).length, 1);
+  assert.match(mesa, /localStorage\.setItem\(clave, JSON\.stringify\(c\)\)/);
   const util = readFileSync('src/interfaz/componentes/util.ts', 'utf8');
   assert.match(util, /CLAVE_ASPECTO = 'spd\.aspecto'/);
   assert.doesNotMatch(readFileSync('src/interfaz/pantallas/preparacion/util.ts', 'utf8').replace(/\/\/.*$/gm, ''), /localStorage/);
