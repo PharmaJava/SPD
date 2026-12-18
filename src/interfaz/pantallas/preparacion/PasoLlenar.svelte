@@ -21,6 +21,7 @@
   import Modal from './Modal.svelte';
   import Nota from './Nota.svelte';
   import Ayuda from '../../componentes/Ayuda.svelte';
+  import { guardarModoLlenado, leerModoLlenado, type ModoLlenado } from '../../componentes/util.ts';
   import { colorMed, guardarLocal, ir, leerLocal, pita } from './util.ts';
   import { QUE_HACER, solucionComun } from './ayuda-bloqueos.ts';
 
@@ -40,11 +41,9 @@
     onPdfEtiqueta: (c: Condiciones) => Promise<string>;
   } = $props();
 
-  // Modo de llenado: preferencia de ESTE equipo (no es un dato de nadie).
-  const CLAVE_MODO = 'spd.preferencia.modoLlenado';
-  function leerModo(): 'alveolo' | 'medicamento' { try { return localStorage.getItem(CLAVE_MODO) === 'medicamento' ? 'medicamento' : 'alveolo'; } catch { return 'alveolo'; } }
-  let modoLlenado = $state<'alveolo' | 'medicamento'>(leerModo());
-  function cambiarModo(m: 'alveolo' | 'medicamento') { modoLlenado = m; try { localStorage.setItem(CLAVE_MODO, m); } catch { /* sin almacenamiento */ } }
+  // Modo de llenado: preferencia de ESTE equipo (no es un dato de nadie; se guarda junto al aspecto).
+  let modoLlenado = $state<ModoLlenado>(leerModoLlenado());
+  function cambiarModo(m: ModoLlenado) { modoLlenado = m; guardarModoLlenado(m); }
 
   // ── tareas en orden de llenado (el orden de celdas lo da el programa; aquí sólo se recorre) ──
   // Hasta que llega el orden de ESTOS mapas no hay tareas ni se puede marcar nada (ni dar el blíster por preparado):
