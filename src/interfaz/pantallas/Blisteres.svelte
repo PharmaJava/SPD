@@ -10,12 +10,13 @@
    */
   import { onMount } from 'svelte';
   import { spd, datos } from '../api.ts';
-  import type { AlertaCalidadDto, CentroDto, ColumnaOrden, EstadoPreparacion, FiltroBlisteres, PaginaBlisteres, ResultadoBuscarLote, TarjetaCola } from '../../servicios/api.ts';
+  import type { AlertaCalidadDto, CentroDto, ColumnaOrden, EstadoPreparacion, FilaBlister, FiltroBlisteres, PaginaBlisteres, PreparacionDto, ResultadoBuscarLote, TarjetaCola } from '../../servicios/api.ts';
   import { fecha, fechaHora } from '../lib/formato.ts';
   import '../estilos/u2.css';
   import Pestanas from '../componentes/Pestanas.svelte';
   import Nota from './preparacion/Nota.svelte';
-  import { corto, dejarPaso, ir, rutas, tomarPaso } from './preparacion/util.ts';
+  import { cargarSesion, corto, dejarPaso, ir, puedeValidar, rutas, tomarPaso } from './preparacion/util.ts';
+  import CorregirBlister from './preparacion/CorregirBlister.svelte';
   import { empezarLista } from './preparacion/lista-trabajo.ts';
 
   let { seccion }: { seccion?: string } = $props();
@@ -31,8 +32,14 @@
   };
   function abrir(pacienteId: number, preparacionId: number) { dejarPaso('spd.abrirPreparacion', String(preparacionId)); ir(rutas.preparar(pacienteId)); }
 
+  // Corregir un blíster validado o entregado (farmacéutico o titular): abre el nuevo en Preparar.
+  let puedeCorregir = $state(false);
+  let corrigiendo = $state<FilaBlister | null>(null); let abiertoCorregir = $state(false);
+  function corregida(n: PreparacionDto) { abrir(n.pacienteId, n.id); }
+
   let centros = $state<CentroDto[]>([]);
   onMount(async () => {
+    puedeCorregir = puedeValidar((await cargarSesion())?.rol);
     try { centros = await datos(spd.listarCentros()); } catch { /* sin centros: el filtro sólo ofrece «todos» */ }
     const l = tomarPaso('spd.buscarLote');
     if (l) { activa = 'lote'; lote = l; void buscar(); }
@@ -94,6 +101,8 @@
   <div><h1>Blísteres</h1><p class="subtitulo">Consulta, cola de validación y búsqueda por lote. Aquí sólo se consulta: los blísteres se preparan y validan en Preparar.</p></div>
 </div>
 
+{#if corrigiendo}<CorregirBlister preparacion={corrigiendo} conBoton={false} bind:abierto={abiertoCorregir} onCorregida={corregida} />{/if}
+
 <Pestanas pestanas={PESTANAS.map(p => p.id === 'revision' ? { ...p, contador: totalCola || null } : p)} bind:activa />
 
 {#if activa === 'consulta'}
@@ -132,8 +141,9 @@
                 <td>{f.centroNombre ?? '—'}</td>
                 <td class="mono">{corto(f.idPublico)}</td>
                 <td><span class="etiqueta {e.c}">{e.t}</span>
-                  {#if f.corregidoPor}<br /><span class="suave pequeno">corregido por otro blíster</span>{/if}
-                  {#if f.corrigeA}<br /><span class="suave pequeno">corrige a otro blíster</span>{/if}</td>
+                  {#if f.corregidoPor}<br /><span class="pequeno negrita" data-prueba="sustituido-por">Sustituido por {corto(f.corregidoPorIdPublico ?? '')}</span>{/if}
+                  {#if f.corrigeA}<br /><span class="pequeno negrita" data-prueba="corrige-a">Corrige a {corto(f.corrigeAIdPublico ?? '')}</span>{/if}
+                  {#if puedeCorregir && (f.estado === 'validado' || f.estado === 'entregado')}<br /><button class="btn mini" type="button" onclick={(ev) => { ev.stopPropagation(); corrigiendo = f; abiertoCorregir = true; }} data-prueba="corregir-fila" aria-label="Corregir el blíster {corto(f.idPublico)}">Corregir</button>{/if}</td>
                 <td class="nowrap">{fecha(f.fechaInicio)}</td>
                 <td class="nowrap">{fecha(f.fechaFin)}</td>
                 <td class="nowrap">{f.preparadoEn ? fechaHora(f.preparadoEn) : '—'}</td>
