@@ -1806,6 +1806,31 @@ pub struct PreparacionDto {
     pub humedad: Option<f64>,
     #[serde(default)]
     pub observaciones: Option<String>,
+    #[serde(default)]
+    pub anulado_en: Option<String>,
+    #[serde(default)]
+    pub motivo_anulacion: Option<String>,
+    /// Blíster al que corrige (si es una corrección) y su identificador público.
+    #[serde(default)]
+    pub corrige_a: Option<i64>,
+    #[serde(default)]
+    pub corrige_a_id_publico: Option<String>,
+    /// Blíster que lo corrige (el vigente; si todas sus correcciones se anularon, la última) y su identificador.
+    #[serde(default)]
+    pub corregido_por: Option<i64>,
+    #[serde(default)]
+    pub corregido_por_id_publico: Option<String>,
+}
+
+/// Opciones de `corregirPreparacion`: el motivo (obligatorio) y, si el blíster ya se entregó, la confirmación de que
+/// el blíster físico se ha recogido o retirado.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpcionesCorreccion {
+    #[serde(default)]
+    pub motivo: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirmar_retirada: Option<bool>,
 }
 
 /// Opciones de `validarPreparacion`.
@@ -2405,6 +2430,10 @@ pub struct FilaBlister {
     /// Blíster que lo corrigió (si se anuló para corregirlo).
     #[serde(default)]
     pub corregido_por: Option<i64>,
+    #[serde(default)]
+    pub corrige_a_id_publico: Option<String>,
+    #[serde(default)]
+    pub corregido_por_id_publico: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

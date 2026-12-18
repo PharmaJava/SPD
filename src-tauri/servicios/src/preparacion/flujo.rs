@@ -168,7 +168,9 @@ pub fn listar_alertas_calidad(ctx: &dyn Contexto) -> ResultadoSpd<Vec<AlertaCali
 const SQL_FILA: &str = "SELECT p.id, p.id_publico, p.paciente_id, p.estado, p.fecha_inicio, p.fecha_fin,
         p.preparado_en, p.corrige_preparacion_id, pa.nombre, pa.apellido1, pa.apellido2, pa.centro_id,
         c.nombre AS centro_nombre,
-        (SELECT MIN(n.id) FROM preparacion n WHERE n.corrige_preparacion_id = p.id) AS corregido_por
+        (SELECT o.id_publico FROM preparacion o WHERE o.id = p.corrige_preparacion_id) AS corrige_id_publico,
+        (SELECT n.id FROM preparacion n WHERE n.corrige_preparacion_id = p.id ORDER BY n.estado = 'anulado', n.id DESC LIMIT 1) AS corregido_por,
+        (SELECT n.id_publico FROM preparacion n WHERE n.corrige_preparacion_id = p.id ORDER BY n.estado = 'anulado', n.id DESC LIMIT 1) AS corregido_por_id_publico
    FROM preparacion p JOIN paciente pa ON pa.id = p.paciente_id LEFT JOIN centro c ON c.id = pa.centro_id";
 
 fn fila_blister(r: &R) -> FilaBlister {
@@ -185,6 +187,8 @@ fn fila_blister(r: &R) -> FilaBlister {
         preparado_en: opt_texto(campo(r, "preparado_en")),
         corrige_a: opt_id(campo(r, "corrige_preparacion_id")),
         corregido_por: opt_id(campo(r, "corregido_por")),
+        corrige_a_id_publico: opt_texto(campo(r, "corrige_id_publico")),
+        corregido_por_id_publico: opt_texto(campo(r, "corregido_por_id_publico")),
     }
 }
 
