@@ -5,7 +5,7 @@
    */
   import { onMount } from 'svelte';
   import { spd, datos } from '../api.ts';
-  import type { Ajustes, EvaluacionPreparacion, EvaluarPreparacionParams, PreparacionDto, UsuarioPublico } from '../../servicios/api.ts';
+  import type { Ajustes, EvaluacionPreparacion, EvaluarPreparacionParams, PreparacionDto, SustitucionEntrada, UsuarioPublico, VerificacionCaja } from '../../servicios/api.ts';
   import { diasHasta, fecha, hoyIso, sumarDias } from '../lib/formato.ts';
   import '../estilos/u2.css';
   import { hojaTrabajoHtml } from './preparacion/hoja.ts';
@@ -20,6 +20,8 @@
   import { avisar, mensajeError } from '../componentes/util.ts';
   import Icono from '../componentes/Icono.svelte';
   import { abrirEnPreparar, dejarLote, leerLote, rutaResidencia, siguiente } from './residencia/lote.ts';
+  import { abrirElemento, dejarLista, leerLista, posicion, type ListaTrabajo } from './preparacion/lista-trabajo.ts';
+  import type { FilaLote } from '../../servicios/api.ts';
 
   let { pacienteId }: { pacienteId?: number } = $props();
   type Paso = 'revisar' | 'llenar' | 'validar';
@@ -55,6 +57,19 @@
     } catch (e) { avisar(mensaje(e), 'bloqueo'); } finally { buscandoSiguiente = false; }
   }
   function salirDeResidencia() { dejarLote(); lote = null; }
+  // «Paciente n/N»: lista de trabajo de la que se viene (cola de revisión) o el lote de la residencia, con anterior/siguiente.
+  let lista = $state<ListaTrabajo | null>(leerLista());
+  let filasLote = $state<FilaLote[]>([]);
+  const posLote = $derived(entrada.paciente ? filasLote.findIndex(f => f.pacienteId === entrada.paciente!.id) : -1);
+  const posLista = $derived(lista ? posicion(lista, preparacion?.id, entrada.paciente?.id) : -1);
+  function moverLote(d: -1 | 1) { const f = filasLote[posLote + d]; if (f && lote) abrirEnPreparar(f, lote); }
+  async function moverLista(d: -1 | 1) {
+    if (!lista) return;
+    const e = lista.elementos[posLista + d]; if (!e) return;
+    if (e.pacienteId === entrada.paciente?.id && e.preparacionId) { try { await abrirExistente(e.preparacionId); } catch (x) { avisar(mensaje(x), 'bloqueo'); } return; }
+    abrirElemento(e);
+  }
+  function salirDeLista() { dejarLista(); lista = null; }
 
   const claveLlenado = $derived(`spd.llenado.${entrada.paciente?.id ?? 0}.${entrada.desde}.${entrada.dias}`);
   const bloqueada = $derived(!!preparacion);
@@ -76,8 +91,10 @@
     if (lote) {
       const l = pacienteId ? await spd.loteResidencia({ centroId: lote.centroId, desde: lote.desde, dias: lote.dias }) : null;
       if (!l?.ok || !l.datos.grupos.some(g => g.filas.some(f => f.pacienteId === pacienteId))) lote = null;
+      else filasLote = l.datos.grupos.flatMap(g => g.filas);
     }
     // Un paciente del lote sin blíster aún empieza con las fechas del lote.
+    if (lista && posicion(lista, preparacion?.id, pacienteId) < 0) { lista = null; }
     if (lote && pacienteId && !preparacion) {
       entrada = { ...entrada, desde: lote.desde, dias: lote.dias, modoInicio: lote.desde === proximoLunes() ? 'lunes' : lote.desde === hoy ? 'hoy' : 'otra' };
     }
@@ -105,7 +122,20 @@
   let seq = 0;
   function paramsEval(): EvaluarPreparacionParams | null {
     if (!entrada.paciente || !/^\d{4}-\d{2}-\d{2}$/.test(entrada.desde)) return null;
-    return { pacienteId: entrada.paciente.id, desde: entrada.desde, dias: entrada.dias, fechaPreparacion: hoy, diasValidez: entrada.validez, justificacion: entrada.justificacion.trim() || undefined };
+    return { pacienteId: entrada.paciente.id, desde: entrada.desde, dias: entrada.dias, fechaPreparacion: hoy, diasValidez: entrada.validez, justificacion: entrada.justificacion.trim() || undefined,
+      omisiones: entrada.omisiones?.length ? $state.snapshot(entrada.omisiones) : undefined,
+      sustituciones: entrada.sustituciones?.length ? $state.snapshot(entrada.sustituciones) : undefined };
+  }
+  // Omitir y sustituir: sólo mientras el blíster no está guardado (viajan en la evaluación y se guardan al marcarlo).
+  function omitir(tratamientoId: number, motivo: string) { entrada.omisiones = [...(entrada.omisiones ?? []).filter(o => o.tratamientoId !== tratamientoId), { tratamientoId, motivo }]; }
+  function quitarOmision(tratamientoId: number) { entrada.omisiones = (entrada.omisiones ?? []).filter(o => o.tratamientoId !== tratamientoId); }
+  function sustituir(x: SustitucionEntrada) { entrada.sustituciones = [...(entrada.sustituciones ?? []).filter(o => o.tratamientoId !== x.tratamientoId), x]; }
+  function quitarSustitucion(tratamientoId: number) { entrada.sustituciones = (entrada.sustituciones ?? []).filter(o => o.tratamientoId !== tratamientoId); }
+  // Cómo se comprobó cada caja al llenar (escaneada o con datos reutilizados): viaja al marcar el blíster como preparado.
+  const claveVerif = $derived(claveLlenado + '.verificaciones');
+  function verificar(v: VerificacionCaja) {
+    const l = leerLocal<VerificacionCaja[]>(claveVerif, []);
+    if (!l.some(x => x.envaseId === v.envaseId && x.origen === v.origen)) guardarLocal(claveVerif, [...l, v]);
   }
   $effect(() => {
     const p = paramsEval(); const congelada = bloqueada; const ok = listo;
@@ -121,7 +151,7 @@
     return () => clearTimeout(t);
   });
 
-  async function marcarPreparado(c: { temperatura: number; humedad: number; observaciones?: string }) {
+  async function marcarPreparado(c: { temperatura: number; humedad: number; observaciones?: string }, quedarse = false): Promise<boolean> {
     marcando = true; errorMarcar = ''; codigoMarcar = '';
     try {
       let id = preparacion?.id;
@@ -130,11 +160,41 @@
         const creada = await datos(spd.crearPreparacion({ ...p, temperatura: c.temperatura, humedad: c.humedad, observaciones: c.observaciones }));
         preparacion = creada; id = creada.id;
       }
-      if (preparacion!.estado === 'borrador') preparacion = await datos(spd.marcarPreparada(id));
+      if (preparacion!.estado === 'borrador') {
+        const verificaciones = leerLocal<VerificacionCaja[]>(claveVerif, []);
+        preparacion = await datos(spd.marcarPreparada(id, verificaciones.length ? { verificaciones } : undefined));
+      }
       const r = await datos(spd.obtenerPreparacion(id));
-      preparacion = r.preparacion; evaluacion = r.evaluacion;
-      paso = 'validar';
-    } catch (e) { errorMarcar = mensajeError(e); codigoMarcar = (e as { codigo?: string }).codigo ?? ''; } finally { marcando = false; }
+      preparacion = r.preparacion;
+      if (!quedarse) { evaluacion = r.evaluacion; paso = 'validar'; }
+      return true;
+    } catch (e) { errorMarcar = mensajeError(e); codigoMarcar = (e as { codigo?: string }).codigo ?? ''; return false; } finally { marcando = false; }
+  }
+  /**
+   * Prerrevisión → «Descargar etiqueta en PDF»: guarda el blíster como preparado (sin pasar a Validar) y descarga la etiqueta
+   * con la plantilla y el modo de impresión elegidos en Ajustes. Hasta validar es la etiqueta PROVISIONAL: lleva la marca
+   * «SIN VALIDAR» que pone el programa. Devuelve el texto de error ('' si fue bien).
+   */
+  async function pdfEtiqueta(c: { temperatura: number; humedad: number; observaciones?: string }): Promise<string> {
+    if (!(await marcarPreparado(c, true)) || !preparacion) return errorMarcar || 'No se ha podido guardar el blíster.';
+    try {
+      const config = await datos(spd.normalizarConfigImpresion(ajustes?.impresionEtiquetas ?? null));
+      const tam = await datos(spd.tamanoDeEtiqueta(config));
+      const vista = await datos(spd.vistaEtiqueta(preparacion.id, tam));
+      const comp = await datos(spd.componerImpresion(vista.html, config, config.modo, 1));
+      const r = await datos(spd.exportarPdf(comp.html, nombrePdfSugerido('etiqueta-provisional', preparacion.pacienteNombre), { anchoMm: comp.anchoMm || undefined, altoMm: comp.altoMm || undefined }));
+      if (r) avisar(`Etiqueta provisional guardada en ${r.ruta}.`, 'ok');
+      return '';
+    } catch (e) { return `No se ha podido descargar la etiqueta: ${mensajeError(e)}`; }
+  }
+  /** Cancelar la preparación: si ya está guardada se anula con el motivo; si no, se descarta lo marcado en pantalla. */
+  async function cancelarPreparacion(motivo: string) {
+    try {
+      if (preparacion) await datos(spd.anularPreparacion(preparacion.id, motivo));
+      borrarLocal(claveLlenado); borrarLocal(claveLlenado + '.lineas'); borrarLocal(claveLlenado + '.pila'); borrarLocal(claveVerif);
+      avisar(preparacion ? 'Preparación anulada. Queda en el historial con el motivo.' : 'Preparación cancelada: no se ha guardado nada.', 'ok');
+      nueva();
+    } catch (e) { avisar(mensajeError(e), 'bloqueo'); }
   }
   function cambioPreparacion(p: PreparacionDto) { preparacion = p; }
   function nueva() { borrarLocal(CLAVE_CURSO); preparacion = null; evaluacion = null; entrada = { ...nuevaEntrada(), paciente: null }; paso = 'revisar'; errorMarcar = ''; errorCarga = ''; }
@@ -162,9 +222,24 @@
 <div class="cabecera-pagina">
   <div>
     <h1>Preparar un blíster</h1>
-    <p class="subtitulo">{entrada.paciente ? entrada.paciente.nombre : 'Revisa, llena y valida, paso a paso.'}{preparacion ? ` · ${corto(preparacion.idPublico)}` : ''}</p>
+    <p class="subtitulo" data-prueba="cabecera-preparar">{entrada.paciente ? entrada.paciente.nombre : 'Revisa, llena y valida, paso a paso.'}{lote ? ` · ${lote.centro}` : ''}{preparacion ? ` · ${corto(preparacion.idPublico)}` : ''}</p>
   </div>
   <span class="espacio"></span>
+  {#if lote && posLote >= 0}
+    <span class="fila" style="gap:.3rem" data-prueba="lista-trabajo">
+      <button class="btn mini" type="button" onclick={() => moverLote(-1)} disabled={posLote <= 0} aria-label="Paciente anterior">← Anterior</button>
+      <span class="negrita" data-prueba="posicion-lista">Paciente {posLote + 1}/{filasLote.length}</span>
+      <button class="btn mini" type="button" onclick={() => moverLote(1)} disabled={posLote >= filasLote.length - 1} aria-label="Paciente siguiente">Siguiente →</button>
+    </span>
+  {:else if lista && posLista >= 0}
+    <span class="fila" style="gap:.3rem" data-prueba="lista-trabajo">
+      <span class="suave pequeno">{lista.titulo}</span>
+      <button class="btn mini" type="button" onclick={() => moverLista(-1)} disabled={posLista <= 0}>← Anterior</button>
+      <span class="negrita" data-prueba="posicion-lista">Siguiente paciente ({posLista + 1}/{lista.elementos.length})</span>
+      <button class="btn mini" type="button" onclick={() => moverLista(1)} disabled={posLista >= lista.elementos.length - 1} data-prueba="lista-siguiente">Siguiente →</button>
+      <button class="btn enlace" type="button" onclick={salirDeLista} title="Dejar la lista" aria-label="Dejar la lista"><Icono n="x" tam={16} /></button>
+    </span>
+  {/if}
   {#if preparacion || entrada.paciente}<button class="btn" type="button" onclick={nueva}>Empezar de nuevo</button>{/if}
 </div>
 
@@ -197,7 +272,10 @@
 {:else if paso === 'llenar' && evaluacion}
   {#key claveLlenado}
     <PasoLlenar {evaluacion} claveGuardado={claveLlenado} {ajustes} {marcando} {errorMarcar} {codigoMarcar} {pacienteIdPrep} yaPreparado={preparacion?.estado === 'preparado'}
-      onMarcar={marcarPreparado} onHoja={() => (hojaAbierta = true)} onAtras={() => (paso = 'revisar')} />
+      rol={sesion?.rol} cambiosBloqueados={!!preparacion}
+      onMarcar={(c) => { void marcarPreparado(c); }} onHoja={() => (hojaAbierta = true)} onAtras={() => (paso = 'revisar')}
+      onVerificar={verificar} onOmitir={omitir} onQuitarOmision={quitarOmision} onSustituir={sustituir} onQuitarSustitucion={quitarSustitucion}
+      onCancelar={cancelarPreparacion} onPdfEtiqueta={pdfEtiqueta} />
   {/key}
 {:else if paso === 'validar' && evaluacion && preparacion}
   <PasoValidar {evaluacion} {preparacion} {sesion} {ajustes} onCambio={cambioPreparacion} onAtras={() => (paso = 'llenar')} onNueva={nueva} />

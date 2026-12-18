@@ -6,7 +6,7 @@
    */
   import { onMount } from 'svelte';
   import { spd, datos } from '../api.ts';
-  import type { Ajustes, CentroDto, FilaLote, LoteResidenciaDto, ResultadoEntregaLote, VistaImprimible } from '../../servicios/api.ts';
+  import type { AlbaranResumen, Ajustes, CentroDto, FilaLote, LoteResidenciaDto, ResultadoEntregaLote, VistaImprimible } from '../../servicios/api.ts';
   import { fecha, hoyIso, sumarDias } from '../lib/formato.ts';
   import '../estilos/u2.css';
   import Icono from '../componentes/Icono.svelte';
@@ -112,7 +112,18 @@
     resultado = r.datos;
     const j = await spd.vistaJustificanteLote(r.datos.albaranId);
     if (j.ok) justificante = j.datos;
-    void cargar();
+    void cargar(); void cargarAlbaranes();
+  }
+
+  // Albaranes: entregas por lotes anteriores del centro, con su albarán imprimible (firma y sello del centro).
+  let albaranes = $state<AlbaranResumen[]>([]);
+  async function cargarAlbaranes() { if (centroId == null) { albaranes = []; return; } const r = await spd.listarAlbaranes(centroId); albaranes = r.ok ? r.datos : []; }
+  $effect(() => { void centroId; if (listoInicio) void cargarAlbaranes(); });
+  let albaranAbierto = $state(false); let albaran = $state<VistaImprimible | null>(null); let errorAlbaran = $state(''); let albaranNumero = $state('');
+  async function verAlbaran(id: number, numero: string) {
+    albaran = null; errorAlbaran = ''; albaranNumero = numero; albaranAbierto = true;
+    const r = await spd.vistaAlbaranEntrega(id);
+    if (r.ok) albaran = r.datos; else errorAlbaran = r.error;
   }
 </script>
 
@@ -202,6 +213,24 @@
   {/each}
 {/if}
 
+{#if lote && albaranes.length}
+  <section class="tarjeta seccion" aria-labelledby="t-albaranes" data-prueba="albaranes">
+    <h2 id="t-albaranes">Entregas anteriores a este centro</h2>
+    <ul class="lista-plana">
+      {#each albaranes as a (a.id)}
+        <li><span class="espacio"><strong class="mono">{corto(a.idPublico)}</strong> · {fecha(a.fecha)} · {a.blisteres} {a.blisteres === 1 ? 'blíster' : 'blísteres'}{a.recibidoPor ? ` · recogió ${a.recibidoPor}` : ''}</span>
+          <button class="btn mini" type="button" onclick={() => verAlbaran(a.id, a.idPublico)}>Albarán</button></li>
+      {/each}
+    </ul>
+  </section>
+{/if}
+
+<Modal titulo="Albarán de entrega" bind:abierto={albaranAbierto} ancho>
+  {#if errorAlbaran}<Nota gravedad="bloqueo">{errorAlbaran}</Nota>{/if}
+  {#if !albaran && !errorAlbaran}<div class="cargando-linea">Preparando la vista previa…</div>{/if}
+  {#if albaran}<VistaPrevia titulo="Albarán de entrega" vista={albaran} nombreArchivo={`albaran-entrega-${corto(albaranNumero)}.pdf`} impresora={ajustes?.impresoraDocumentos} />{/if}
+</Modal>
+
 <Modal titulo="Hoja de la residencia" bind:abierto={hojaAbierta} ancho>
   {#if errorHoja}<Nota gravedad="bloqueo">{errorHoja}</Nota>{/if}
   {#if !hoja && !errorHoja}<div class="cargando-linea">Preparando la vista previa…</div>{/if}
@@ -215,6 +244,7 @@
       <Nota gravedad="atencion" id="lote-no-entregados"><strong>No se han entregado:</strong>
         <ul class="sin-margen">{#each resultado.noEntregados as n (n.pacienteId)}<li>{n.nombre}: {n.motivo}</li>{/each}</ul></Nota>
     {/if}
+ <div class="fila"><button class="btn" type="button" onclick={() => verAlbaran(resultado!.albaranId, resultado!.idPublico)} data-prueba="ver-albaran">Albarán para el centro (firma y sello)</button></div>
     {#if justificante}<VistaPrevia titulo="Justificante de entrega" vista={justificante} nombreArchivo={`justificante-entrega-residencia-${desde}.pdf`} impresora={ajustes?.impresoraDocumentos} />{/if}
   {:else}
     <p>Marca los blísteres que se llevan. Antes de entregar, el programa vuelve a comprobar cada uno: si alguno ha dejado de estar listo, no entra y se dice por qué.</p>
