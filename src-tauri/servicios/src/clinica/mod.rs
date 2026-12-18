@@ -12,6 +12,7 @@ pub mod medicamentos;
 pub mod pacientes;
 pub mod panel;
 pub mod pautas;
+pub mod pedido;
 pub mod tratamientos;
 
 #[cfg(test)]

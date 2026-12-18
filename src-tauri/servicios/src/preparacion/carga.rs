@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 
 use rusqlite::params_from_iter;
 use serde_json::{json, Value};
+use spd_dominio::alergias_atc::{AlergiaGrupoAtc, MedicamentoAtc};
 use spd_dominio::alertas_calidad::{envases_afectados, AlertaCalidad};
 use spd_dominio::caducidad_spd::{puede_validar, ResultadoCaducidad, Rol};
 use spd_dominio::calendario_pauta::pauta_vigente_en;
@@ -689,6 +690,52 @@ pub fn cargar_evaluacion(ctx: &dyn Contexto, o: &OpcionesCarga) -> ResultadoSpd<
         }
     }
 
+    // Alergias por grupo ATC: cada tratamiento con los medicamentos (CN) que puede usar —sus cajas en uso y su CN
+    // preferente— y el ATC CONFIRMADO de cada uno. Un ATC propuesto y sin confirmar no cuenta.
+    let mut atc_por_cn: HashMap<String, MedicamentoAtc> = HashMap::new();
+    let mut medicamentos_atc: HashMap<i64, Vec<MedicamentoAtc>> = HashMap::new();
+    for t in &trats {
+        let mut cns: Vec<String> = envases_por_trat
+            .get(&t.id)
+            .map(|v| v.iter().map(|e| e.cn.clone()).collect())
+            .unwrap_or_default();
+        if let Some(c) = t.cn_preferente.clone() {
+            cns.push(c);
+        }
+        let mut lista: Vec<MedicamentoAtc> = Vec::new();
+        for cn in cns {
+            if lista.iter().any(|m| m.cn == cn) {
+                continue;
+            }
+            if !atc_por_cn.contains_key(&cn) {
+                let fila = una(
+                    bd,
+                    "SELECT nombre, atc, atc_estado FROM medicamento WHERE cn = ?",
+                    [&cn],
+                )?;
+                let m = MedicamentoAtc {
+                    cn: cn.clone(),
+                    nombre: fila
+                        .as_ref()
+                        .map_or_else(|| format!("CN {cn}"), |f| js_texto(campo(f, "nombre"))),
+                    atc_confirmado: fila
+                        .as_ref()
+                        .filter(|f| campo(f, "atc_estado").as_str() == Some("confirmada"))
+                        .and_then(|f| {
+                            campo(f, "atc")
+                                .as_str()
+                                .map(|a| a.split(',').map(|x| x.trim().to_string()).collect())
+                        }),
+                };
+                atc_por_cn.insert(cn.clone(), m);
+            }
+            if let Some(m) = atc_por_cn.get(&cn) {
+                lista.push(m.clone());
+            }
+        }
+        medicamentos_atc.insert(t.id, lista);
+    }
+
     let tratamientos: Vec<TratamientoPreparacion> = trats
         .iter()
         .map(|t| TratamientoPreparacion {
@@ -702,6 +749,7 @@ pub fn cargar_evaluacion(ctx: &dyn Contexto, o: &OpcionesCarga) -> ResultadoSpd<
             emblistable: Some(t.emblistable),
             versiones: t.versiones.clone(),
             envases: envases_por_trat.get(&t.id).cloned().unwrap_or_default(),
+            medicamentos_atc: Some(medicamentos_atc.get(&t.id).cloned().unwrap_or_default()),
         })
         .collect();
     // Regla 2: lo que llega al blíster se identifica por una descripción física CONFIRMADA.
@@ -724,6 +772,18 @@ pub fn cargar_evaluacion(ctx: &dyn Contexto, o: &OpcionesCarga) -> ResultadoSpd<
     .map(|a| js_texto(campo(a, "descripcion")))
     .collect();
 
+    let alergias_grupo: Vec<AlergiaGrupoAtc> = todas(
+        bd,
+        "SELECT descripcion, atc_prefijo FROM salud_dato WHERE paciente_id = ? AND tipo = 'alergia' AND vigente = 1 AND atc_prefijo IS NOT NULL ORDER BY id",
+        [o.paciente_id],
+    )?
+    .iter()
+    .map(|a| AlergiaGrupoAtc {
+        prefijo: js_texto(campo(a, "atc_prefijo")),
+        descripcion: js_texto(campo(a, "descripcion")),
+    })
+    .collect();
+
     let (consentimiento, _) = consentimientos_de(bd, o.paciente_id)?;
     let entrada = EntradaPreparacion {
         desde: o.desde.clone(),
@@ -741,6 +801,7 @@ pub fn cargar_evaluacion(ctx: &dyn Contexto, o: &OpcionesCarga) -> ResultadoSpd<
         medicamentos: Some(medicamentos),
         alergias: Some(alergias),
         alergias_confirmadas: Some(o.confirmar_alergias && o.rol.is_some_and(puede_validar)),
+        alergias_grupo: Some(alergias_grupo),
     };
     let mut res = evaluar_preparacion(&entrada);
     res.avisos.extend(avisos_extra);

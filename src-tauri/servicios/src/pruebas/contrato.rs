@@ -205,8 +205,18 @@ fn tratamiento_y_envase() {
 #[test]
 fn medicamento_y_su_parcial_distinguen_ausente_de_null() {
     ida_y_vuelta::<MedicamentoDto>(
-        r#"{"cn":"654321","nombre":"Metformina 850","nregistro":null,"principiosActivos":"metformina 850 mg","laboratorio":null,"formaFarmaceutica":"comprimido","unidadesEnvase":60,"receta":true,"estupefaciente":false,"psicotropo":false,"descripcionFisica":null,"color":null,"forma":null,"marcasGrabado":null,"ranurado":null,"descripcionEstado":"sin_datos","spdAptitud":null,"spdMotivo":null,"urlFichaTecnica":null,"urlProspecto":null,"creadoManual":false}"#,
+        r#"{"cn":"654321","nombre":"Metformina 850","nregistro":null,"principiosActivos":"metformina 850 mg","laboratorio":null,"formaFarmaceutica":"comprimido","unidadesEnvase":60,"receta":true,"estupefaciente":false,"psicotropo":false,"descripcionFisica":null,"color":null,"forma":null,"marcasGrabado":null,"ranurado":null,"descripcionEstado":"sin_datos","spdAptitud":null,"spdMotivo":null,"urlFichaTecnica":null,"urlProspecto":null,"creadoManual":false,"atc":null,"atcNiveles":null,"atcOrigen":null,"atcEstado":"sin_datos","atcConfirmadoEn":null}"#,
     );
+    ida_y_vuelta::<MedicamentoDto>(
+        r#"{"cn":"600001","nombre":"Amoxicilina Ejemplo","nregistro":null,"principiosActivos":null,"laboratorio":null,"formaFarmaceutica":null,"unidadesEnvase":null,"receta":null,"estupefaciente":false,"psicotropo":false,"descripcionFisica":null,"color":null,"forma":null,"marcasGrabado":null,"ranurado":null,"descripcionEstado":"sin_datos","spdAptitud":null,"spdMotivo":null,"urlFichaTecnica":null,"urlProspecto":null,"creadoManual":true,"atc":"J01CA04","atcNiveles":[{"codigo":"J01C","nombre":"Grupo de prueba","nivel":3},{"codigo":"J01CA04","nombre":null,"nivel":null}],"atcOrigen":"cima","atcEstado":"propuesta","atcConfirmadoEn":null}"#,
+    );
+    // Un DTO antiguo, sin los campos ATC, se lee como «sin ATC».
+    let viejo: MedicamentoDto = serde_json::from_str(
+        r#"{"cn":"654321","nombre":"X","estupefaciente":false,"psicotropo":false,"descripcionEstado":"sin_datos","creadoManual":false}"#,
+    )
+    .unwrap();
+    assert_eq!(viejo.atc_estado, DescripcionEstado::SinDatos);
+    assert_eq!(viejo.atc, None);
     let m: MedicamentoParcial = serde_json::from_str(
         r#"{"cn":"654321","nombre":"X","color":null,"forma":"redondo","spdAptitud":"no_apto"}"#,
     )
@@ -304,7 +314,7 @@ fn preparacion_panel_y_documentos() {
 #[test]
 fn sistema_copias_y_primer_uso() {
     ida_y_vuelta::<Ajustes>(
-        r#"{"diasValidezSpd":14,"validezExtendidaPermitida":false,"exigirConsentimientos":true,"conservacionAniosTrasBaja":2,"bloqueoMinutos":5,"inicioDia":"convencional","rotar180":false,"sentidoTomas":"izquierda_derecha","posicionInicial":"izquierda","lector":{"modo":"teclado","separadorGs":""},"impresoraEtiquetas":null,"impresoraDocumentos":null,"carpetaCopias":null,"pedirPin":true,"pedirUsuarioAlArrancar":true,"usuarioPredeterminadoId":null,"documentoOpcionalSiRecogePaciente":false,"admiteDocumentoExtranjero":true}"#,
+        r#"{"diasValidezSpd":14,"validezExtendidaPermitida":false,"exigirConsentimientos":true,"conservacionAniosTrasBaja":2,"bloqueoMinutos":5,"inicioDia":"convencional","rotar180":false,"sentidoTomas":"izquierda_derecha","posicionInicial":"izquierda","lector":{"modo":"teclado","separadorGs":""},"impresoraEtiquetas":null,"impresoraDocumentos":null,"carpetaCopias":null,"pedirPin":true,"pedirUsuarioAlArrancar":true,"usuarioPredeterminadoId":null,"diasPedido":14,"documentoOpcionalSiRecogePaciente":false,"admiteDocumentoExtranjero":true}"#,
     );
     ida_y_vuelta::<CopiaDto>(
         r#"{"nombre":"spd-2026.spdcopia","fecha":"2026-11-02T09:00:00.000Z","tamano":40960,"origen":"antes_restaurar","motivo":null,"versionApp":"1.0.5","esquema":3,"restaurable":true,"avisoRestauracion":null}"#,

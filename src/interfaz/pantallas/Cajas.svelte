@@ -168,7 +168,7 @@
 
   // ── lectura del escáner ──
   function pareceDataMatrix(t: string, sep: string): boolean {
-    return t.includes(GS) || t.startsWith(']d2') || (!!sep && t.includes(sep)) || t.replace(/\s/g, '').length > 14;
+    return t.startsWith('(') || t.includes(GS) || t.startsWith(']d2') || (!!sep && t.includes(sep)) || t.replace(/\s/g, '').length > 14;
   }
   function limpiarCaja(conservarNada = true) {
     if (conservarNada) { cn = ''; lote = ''; caducidad = ''; serie = ''; lectura = ''; }
@@ -187,6 +187,8 @@
       if (mio !== escaneos) return;
       if (!rl.ok) { fallaLectura(rl.error); return; }
       const l = rl.datos;
+      // Texto legible con paréntesis mal escrito: se dice por qué y no se intenta otra lectura (no se adivina).
+      if (l.gtin === undefined && t.startsWith('(')) { pita(); errorEscaneo = `No se puede usar ese texto: ${l.errores.join(' ')}`; return; }
       if (l.gtin === undefined) {
         const rc = await spd.normalizarCN(t);
         if (mio !== escaneos) return;
@@ -200,7 +202,8 @@
         if (l.ambiguo) { ambiguas = l.candidatas; lectura = ''; pita(); }
         // Se guarda con el separador ya cambiado por GS: el servidor la vuelve a leer sin conocer el carácter del lector,
         // y con el «~» (u otro) dentro la daba por ambigua y no dejaba guardar ninguna caja.
-        else lectura = sep ? bruto.split(sep).join(GS) : bruto;
+        // El texto legible con paréntesis lo ha escrito una persona: el separador del lector no se le aplica (tampoco en el programa).
+        else lectura = sep && !t.startsWith('(') ? bruto.split(sep).join(GS) : bruto;
         if (!l.cn) errorEscaneo = 'Ese código no es de un envase español: escribe el código nacional a mano.';
       }
     } else {
@@ -319,6 +322,7 @@
         <button class="btn grande" type="button" onclick={() => procesarEscaneo(escaneo)} disabled={!escaneo.trim()}>Leer <span class="atajo">Intro</span></button>
       </div>
       <p class="suave pequeno sin-margen margen-s">Sin lector: escribe el código nacional y pulsa Intro; después el lote y la caducidad.</p>
+      <p class="suave pequeno sin-margen margen-s" data-prueba="pista-legible">¿El lector no lee el código? Escribe el texto que va debajo, con los paréntesis: <span class="mono">(01)…(17)…(10)…(21)…</span></p>
       {#if errorEscaneo}<Nota gravedad="atencion">{errorEscaneo}</Nota>{/if}
       {#if exito}<Nota gravedad="ok" id="exito">{exito}</Nota>{/if}
     </section>

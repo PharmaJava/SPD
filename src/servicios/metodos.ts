@@ -29,7 +29,8 @@ export const GRUPO_DE_METODO: Record<NombreMetodo, GrupoMetodo> = {
   obtenerMedicamento: 'clinica', guardarMedicamento: 'clinica', analizarFichaTecnica: 'clinica',
   fichasIncompletas: 'clinica', listarTratamientos: 'clinica', guardarTratamiento: 'clinica', guardarPauta: 'clinica',
   finalizarTratamiento: 'clinica', listarEnvases: 'clinica', comprobarEntradaEnvase: 'clinica',
-  registrarEnvase: 'clinica', cerrarEnvase: 'clinica', importarAlertaCalidad: 'clinica', evaluarPreparacion: 'clinica',
+  registrarEnvase: 'clinica', cerrarEnvase: 'clinica', importarAlertaCalidad: 'clinica',
+  guardarAtcMedicamento: 'clinica', nombreGrupoAtc: 'clinica', necesidadesPedido: 'clinica', evaluarPreparacion: 'clinica',
   crearPreparacion: 'clinica', marcarPreparada: 'clinica', validarPreparacion: 'clinica', registrarEntrega: 'clinica',
   anularPreparacion: 'clinica', listarPreparaciones: 'clinica', obtenerPreparacion: 'clinica', vistaEtiqueta: 'clinica',
   vistaHojaPaciente: 'clinica', listarPlantillasDocumento: 'clinica', vistaDocumento: 'clinica',
@@ -38,7 +39,7 @@ export const GRUPO_DE_METODO: Record<NombreMetodo, GrupoMetodo> = {
   vistaHojaLote: 'clinica', vistaJustificanteLote: 'clinica',
   // ApiExterna (escritorio, impresión, CIMA y actualizaciones: sólo el programa)
   consultarCima: 'externa', listarImpresoras: 'externa', imprimirHtml: 'externa', exportarPdf: 'externa',
-  elegirCarpeta: 'externa', codigoSvg: 'externa', copiarAlPortapapeles: 'externa',
+  elegirCarpeta: 'externa', codigoSvg: 'externa', copiarAlPortapapeles: 'externa', guardarCsv: 'externa',
   estadoActualizaciones: 'externa', guardarPreferenciasActualizaciones: 'externa', buscarActualizaciones: 'externa', listarVersiones: 'externa',
   // ApiDominio (reglas puras: en Tauri las sirve spd_dominio)
   constantesDominio: 'dominio', parsearGS1: 'dominio', normalizarCN: 'dominio', tomasDelPeriodo: 'dominio', avisosPauta: 'dominio',

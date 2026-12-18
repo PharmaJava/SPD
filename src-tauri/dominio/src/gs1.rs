@@ -243,13 +243,140 @@ fn particiones(t: &[u16]) -> Vec<Particion> {
         .collect()
 }
 
+// ── Texto legible (el que va impreso debajo del DataMatrix) ──────────
+
+/// ¿Es el texto legible GS1 con paréntesis, «(01)08470006543210(17)281231(10)LOTE(21)SERIE»? Basta con que el primer
+/// carácter que no es espacio sea «(»: ningún DataMatrix de medicamento empieza así (empieza por un AI en cifras).
+pub fn es_texto_legible_gs1(entrada: &str) -> bool {
+    entrada
+        .trim_matches(|c: char| c.is_ascii_whitespace())
+        .starts_with('(')
+}
+
+/// Pasa el texto legible con paréntesis a la cadena que mandaría el lector, con el separador GS DESPUÉS DE CADA
+/// CAMPO (así no hay ninguna ambigüedad entre lote y serie). Después se lee con [`parsear_gs1`], que aplica la MISMA
+/// validación que al DataMatrix (GTIN, CN, fecha, lote obligatorio…).
+///
+/// Admite espacios entre bloques y alrededor del valor, y los AI en cualquier orden. NO adivina nada; se rechaza:
+///  - un AI que el programa no conoce (sólo 01, 11, 17, 10, 21, 712 y 714);
+///  - un AI repetido;
+///  - un valor vacío, con espacios por dentro, con paréntesis o con caracteres de control;
+///  - un campo de longitud fija (01, 11, 17) que no tiene exactamente sus cifras, y un lote o serie de más de 20;
+///  - un GTIN con el dígito de control mal o una fecha que no existe (mensaje claro antes de la validación común).
+///
+/// `Err` con el motivo, para que la interfaz lo enseñe y pida volver a escribirlo.
+pub fn texto_legible_a_gs1(entrada: &str, hoy: Option<NaiveDate>) -> Result<String, String> {
+    let t = entrada.trim_matches(|c: char| c.is_ascii_whitespace());
+    let c: Vec<char> = t.chars().collect();
+    let mut i = 0;
+    let mut vistos: HashSet<&'static str> = HashSet::new();
+    let mut partes: Vec<String> = Vec::new();
+    let espacio = |ch: char| ch.is_whitespace();
+    while i < c.len() {
+        while i < c.len() && espacio(c[i]) {
+            i += 1;
+        }
+        if i >= c.len() {
+            break;
+        }
+        if c[i] != '(' {
+            return Err("Falta el paréntesis de apertura de un identificador: escribe el texto tal como va en la caja, por ejemplo (01)…(17)…(10)….".to_string());
+        }
+        let cierre = c[i + 1..]
+            .iter()
+            .position(|&x| x == ')')
+            .map(|p| p + i + 1)
+            .ok_or_else(|| "Falta el paréntesis de cierre de un identificador.".to_string())?;
+        let ai: String = c[i + 1..cierre].iter().collect();
+        if !(2..=4).contains(&ai.len()) || !ai.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(format!(
+                "«({ai})» no es un identificador GS1: entre paréntesis sólo van cifras, como (01) o (17)."
+            ));
+        }
+        let Some(&(ai_conocido, largo, fijo)) = AI_ORDEN.iter().find(|(a, _, _)| *a == ai) else {
+            return Err(format!(
+                "El identificador ({ai}) no lo conoce el programa: no se puede leer con seguridad. Escribe los datos a mano mirando la caja."
+            ));
+        };
+        if !vistos.insert(ai_conocido) {
+            return Err(format!(
+                "El identificador ({ai}) aparece dos veces: revisa el texto."
+            ));
+        }
+        let ini = cierre + 1;
+        let fin = c[ini..]
+            .iter()
+            .position(|&x| x == '(')
+            .map_or(c.len(), |p| p + ini);
+        let valor: String = c[ini..fin].iter().collect::<String>().trim().to_string();
+        if valor.is_empty() {
+            return Err(format!("El identificador ({ai}) no lleva valor."));
+        }
+        if valor.chars().any(|ch| espacio(ch) || ch.is_control()) {
+            return Err(format!(
+                "El valor de ({ai}) «{valor}» tiene espacios o caracteres raros por dentro: no se puede saber qué parte es suya. Revisa el texto con la caja."
+            ));
+        }
+        if valor.contains(')') {
+            return Err(format!(
+                "El valor de ({ai}) tiene un paréntesis suelto: revisa el texto con la caja."
+            ));
+        }
+        let n = valor.chars().count();
+        if fijo {
+            if n != largo || !valor.bytes().all(|b| b.is_ascii_digit()) {
+                return Err(format!(
+                    "({ai}) debe llevar exactamente {largo} cifras y lleva «{valor}»."
+                ));
+            }
+        } else if n > largo {
+            return Err(format!(
+                "({ai}) admite como mucho {largo} caracteres y lleva {n}."
+            ));
+        }
+        match ai_conocido {
+            "01" if !gtin_valido(&valor) => {
+                return Err(format!(
+                    "El GTIN (01) {valor} no es válido (el dígito de control no cuadra): revisa las cifras con la caja."
+                ))
+            }
+            "17" if fecha_gs1(&valor, hoy).is_none() => {
+                return Err(format!(
+                    "La caducidad (17) {valor} no es una fecha válida (AAMMDD): revisa el texto con la caja."
+                ))
+            }
+            _ => {}
+        }
+        partes.push(format!("{ai_conocido}{valor}"));
+        i = fin;
+    }
+    if partes.is_empty() {
+        return Err("El texto no trae ningún identificador GS1.".to_string());
+    }
+    Ok(partes.join(GS))
+}
+
 pub fn parsear_gs1(entrada: &str, op: &OpcionesGS1) -> LecturaGS1 {
     let hoy = op.hoy.unwrap_or_else(|| chrono::Utc::now().date_naive());
     let mut out = LecturaGS1::default();
-    // Espacios, tabuladores e Intro alrededor: los añade el lector (sufijo o prefijo en modo teclado). El GS1 no admite
-    // espacios en sus campos (juego de caracteres 82), así que nunca son parte del lote ni del nº de serie.
-    let mut t = quitar_prefijo(entrada.trim_matches(|c: char| c.is_ascii_whitespace())).to_string();
-    for s in op.separadores.iter().flatten() {
+    // Texto legible con paréntesis (el lector no lee el DataMatrix y se teclea lo impreso): se pasa a la cadena con
+    // separadores y sigue por EL MISMO camino que una lectura del lector. El separador del lector no se aplica: lo
+    // ha escrito una persona.
+    let legible = es_texto_legible_gs1(entrada);
+    let mut t = if legible {
+        match texto_legible_a_gs1(entrada, Some(hoy)) {
+            Ok(s) => s,
+            Err(e) => {
+                out.errores.push(e);
+                return out;
+            }
+        }
+    } else {
+        // Espacios, tabuladores e Intro alrededor: los añade el lector (sufijo o prefijo en modo teclado). El GS1 no
+        // admite espacios en sus campos (juego de caracteres 82), así que nunca son parte del lote ni del nº de serie.
+        quitar_prefijo(entrada.trim_matches(|c: char| c.is_ascii_whitespace())).to_string()
+    };
+    for s in op.separadores.iter().flatten().filter(|_| !legible) {
         if !s.is_empty() {
             t = t.replace(s.as_str(), GS);
         }

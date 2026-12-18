@@ -68,6 +68,14 @@ Tras crearlo verás su ficha, con avisos de lo que falta («Qué hay que hacer»
 
 ![Editor de la pauta](img/pauta.png)
 
+### Alergias por grupo (código ATC)
+
+Una alergia a una familia de medicamentos (por ejemplo, las penicilinas) se puede registrar además contra un **grupo ATC**:
+
+1. En la ficha del paciente → **Datos → Salud**, edita o añade la alergia y escribe el **código del grupo** (por ejemplo `J01C`). El nombre del grupo lo escribes tú o, con **«Buscar el nombre que dio CIMA»**, se toma del que CIMA dio para algún medicamento ya guardado; queda anotado de dónde sale. El programa no tiene una lista propia de grupos.
+2. En **Medicamentos**, cada ficha tiene un apartado **Código ATC**. Al consultar CIMA, si CIMA lo da, aparece **«Usar el ATC de CIMA»**; también se puede escribir a mano. Queda **«sin confirmar»** hasta que un farmacéutico (o el titular) pulsa **«Confirmar ATC»**. Si se cambia, hay que volver a confirmarlo.
+3. Al preparar, si un medicamento del blíster tiene el ATC **confirmado** dentro del grupo de una alergia, sale como **posible alergia** y bloquea la validación hasta que el farmacéutico la revise, igual que la alergia por nombre. Si el paciente tiene alergias por grupo y algún medicamento **no** tiene el ATC confirmado, sale el aviso **«No se puede comprobar…»**, que no se puede ocultar: compruébalo tú y confirma el ATC en su ficha.
+
 ## 6. Registrar las cajas
 
 Cada caja que entra se registra en **Cajas** (o desde la ficha del paciente → *Entrada de cajas*):
@@ -80,6 +88,20 @@ Cada caja que entra se registra en **Cajas** (o desde la ficha del paciente → 
 Ante la duda (código ambiguo, lote ilegible) el programa **bloquea y pregunta**: nunca adivina un lote.
 
 ![Entrada de cajas](img/cajas.png)
+
+### Si el lector no lee el código: el texto con paréntesis
+
+Debajo del DataMatrix la caja trae el mismo contenido en texto, por ejemplo `(01)08470006543214(17)281231(10)MET26A(21)SERIE0001`. Puedes **escribirlo tal cual, con los paréntesis**, en el campo de escaneo de **Cajas** o de **Llenar**: los bloques pueden ir en cualquier orden y con espacios entre ellos. Se comprueba igual que el DataMatrix (dígito de control del GTIN, fecha de caducidad válida, lote y serie); si algo no cuadra, el programa dice qué y no lo usa. Sólo se aceptan los identificadores (01), (17), (10), (21), (11), (712) y (714).
+
+### Qué cajas pedir
+
+En **Hoy** hay un resumen **«Qué cajas pedir»** y el botón **Ver la lista**. La lista calcula, con las pautas activas y las cajas en custodia, lo que falta para los **próximos N días** (14 por defecto; se cambia en **Ajustes → Validez del SPD** y lo decide el farmacéutico):
+
+- Una fila por medicamento (CN, unidades que faltan, unidades por caja y **cajas aproximadas**); con **Ver los pacientes** se despliega lo de cada paciente. Las cajas que caducan antes de usarse **no cuentan**.
+- Lo que no se puede calcular (pautas **«si precisa»**) sale aparte en **«Revisar a mano»**.
+- **Imprimir** saca la lista con los pacientes; **Exportar CSV** guarda sólo CN, nombre, unidades y cajas, **sin datos de pacientes**, para el programa de gestión.
+
+La lista **no pide nada a nadie**: revísala antes de hacer el pedido.
 
 ## 7. Preparar y validar el SPD
 

@@ -708,3 +708,103 @@ fn duda_blister_en_singular_cuenta_como_unidades_como_en_el_ts() {
     );
     assert_eq!(unidades_de_presentacion(Some("Algo, 3 blisteres")), None);
 }
+
+// ─── Código ATC (`atcs` de /medicamento). Forma tomada de la documentación pública y de un cliente publicado, no de
+// una respuesta real: por eso todo se valida y se queda en PROPUESTA. Nombres de grupo inventados. ───
+
+#[test]
+fn atc_de_cima_sale_como_propuesta_con_sus_niveles_y_el_mas_especifico() {
+    let f = con(
+        ficha(),
+        json!({ "atcs": [
+            { "codigo": "A", "nombre": "Nivel uno de prueba", "nivel": 1 },
+            { "codigo": "A10", "nombre": "Nivel dos de prueba", "nivel": 2 },
+            { "codigo": "A10B", "nombre": "Nivel tres de prueba", "nivel": 3 },
+            { "codigo": "A10BA", "nombre": "Nivel cuatro de prueba", "nivel": 4 },
+            { "codigo": "A10BA02", "nombre": "Nivel cinco de prueba", "nivel": 5 },
+        ] }),
+    );
+    let (_, r) = cima_con(json_ok(f), seccion(SECCION3));
+    let m = r.medicamento.clone().unwrap();
+    assert_eq!(m.atc.as_deref(), Some("A10BA02"));
+    assert_eq!(m.atc_origen.as_deref(), Some("cima"));
+    assert_eq!(
+        m.atc_estado,
+        DescripcionEstado::Propuesta,
+        "lo confirma el farmacéutico"
+    );
+    let n = m.atc_niveles.unwrap();
+    assert_eq!(n.len(), 5);
+    assert_eq!(n[2].codigo, "A10B");
+    assert_eq!(n[2].nombre.as_deref(), Some("Nivel tres de prueba"));
+    assert_eq!(n[2].nivel, Some(3.0));
+    assert!(!aviso(&r).contains("ATC"), "{}", aviso(&r));
+}
+
+#[test]
+fn sin_atcs_o_vacio_se_dice_y_no_hay_atc() {
+    for f in [
+        ficha(),
+        con(ficha(), json!({ "atcs": [] })),
+        con(ficha(), json!({ "atcs": null })),
+    ] {
+        let (_, r) = cima_con(json_ok(f), seccion(SECCION3));
+        let m = r.medicamento.as_ref().unwrap();
+        assert_eq!(m.atc, None);
+        assert_eq!(m.atc_estado, DescripcionEstado::SinDatos);
+        assert!(aviso(&r).contains("no da el código ATC"), "{}", aviso(&r));
+    }
+}
+
+#[test]
+fn atcs_raros_no_se_toman_como_dato() {
+    let (_, r) = cima_con(
+        json_ok(con(ficha(), json!({ "atcs": "A10BA02" }))),
+        seccion(SECCION3),
+    );
+    assert_eq!(r.medicamento.as_ref().unwrap().atc, None);
+    assert!(aviso(&r).contains("formato que no se entiende"));
+
+    let raros = json!({ "atcs": [
+        { "codigo": "PENICILINA", "nombre": "x" }, { "codigo": 123 }, "J01", { "nombre": "sin código" },
+        { "codigo": "j01ca04", "nombre": "Código en minúsculas", "nivel": 9 },
+    ] });
+    let (_, r) = cima_con(json_ok(con(ficha(), raros)), seccion(SECCION3));
+    let m = r.medicamento.as_ref().unwrap();
+    assert_eq!(m.atc.as_deref(), Some("J01CA04"));
+    assert_eq!(
+        m.atc_niveles.as_ref().unwrap()[0].nivel,
+        None,
+        "nivel fuera de 1…5"
+    );
+    assert!(aviso(&r).contains("4 código(s) ATC"), "{}", aviso(&r));
+
+    let (_, r) = cima_con(
+        json_ok(con(
+            ficha(),
+            json!({ "atcs": [{ "codigo": "X" }, { "codigo": "11" }] }),
+        )),
+        seccion(SECCION3),
+    );
+    // «X» tiene forma de nivel 1; «11» no.
+    assert_eq!(r.medicamento.as_ref().unwrap().atc.as_deref(), Some("X"));
+    let (_, r) = cima_con(
+        json_ok(con(ficha(), json!({ "atcs": [{ "codigo": "11" }] }))),
+        seccion(SECCION3),
+    );
+    assert_eq!(r.medicamento.as_ref().unwrap().atc, None);
+    assert!(aviso(&r).contains("no da un código ATC utilizable"));
+}
+
+#[test]
+fn dos_principios_dos_codigos_especificos() {
+    let f = con(
+        ficha(),
+        json!({ "atcs": [ { "codigo": "J01CR", "nivel": 4 }, { "codigo": "J01CR02", "nivel": 5 }, { "codigo": "J01CA04", "nivel": 5 } ] }),
+    );
+    let (_, r) = cima_con(json_ok(f), seccion(SECCION3));
+    assert_eq!(
+        r.medicamento.unwrap().atc.as_deref(),
+        Some("J01CR02,J01CA04")
+    );
+}

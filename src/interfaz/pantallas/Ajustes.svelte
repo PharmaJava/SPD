@@ -90,6 +90,17 @@
     if (ok) ext = conExt;
   }
 
+  // ───── Días de la lista «qué cajas pedir» (farmacéutico o titular; por defecto 14) ─────
+  const puedePedido = $derived(rol === 'titular' || rol === 'farmaceutico');
+  let diasPedido = $state<string | number>(14); let dpCargado = false; let errDiasPedido = $state<string | null>(null);
+  $effect(() => { if (aj && !dpCargado) { diasPedido = aj.diasPedido; dpCargado = true; } });
+  async function guardarDiasPedido() {
+    errDiasPedido = null;
+    const n = Number(diasPedido);
+    if (diasPedido === '' || !Number.isInteger(n) || n < 1 || n > 90) { errDiasPedido = 'Escribe un número entero de días entre 1 y 90.'; return; }
+    await guardarAj({ diasPedido: n }, 'Días de la lista de pedido guardados.');
+  }
+
   // ───── Consentimientos: ¿se exigen firmados para validar? (sólo el titular; con motivo; queda auditado) ─────
   let pedirExig = $state<boolean | null>(null);   // valor al que se quiere pasar (null = sin diálogo)
 
@@ -363,6 +374,13 @@
           <label class="marca"><input type="checkbox" checked={ext} disabled={!esTitular} onchange={(e) => { if (e.currentTarget.checked) { e.currentTarget.checked = false; pedirExt = true; } else guardarValidez(false); }} />Permitir preparar hasta 30 días</label>
           {#if ext}<Aviso tipo="atencion" titulo="Desviación asumida por la farmacia">Preparar para más de 14 días <strong>no es lo que recomiendan los documentos de referencia</strong>. Cada preparación de más de 14 días pedirá una justificación escrita y quedará registrada. La responsabilidad es de la farmacia.</Aviso>{/if}
           {#if !esTitular}<Aviso tipo="info">Solo el titular puede cambiar la validez.</Aviso>{:else}<div class="fila fin"><button class="btn principal" onclick={() => guardarValidez()}>Guardar</button></div>{/if}
+        {/if}
+      </div>
+      <div class="tarjeta apilado" data-prueba="ajuste-dias-pedido"><h2>Lista «qué cajas pedir»</h2>
+        {#if !aj}<Cargando />{:else}
+          <Campo etiqueta="Días que tiene que cubrir la lista" tipo="numero" bind:valor={diasPedido} min={1} max={90} step={1} error={errDiasPedido} disabled={!puedePedido}
+            ayuda="Por defecto 14. Es el número de días para los que se calcula qué cajas faltan; decídelo tú según cada cuánto pides." />
+          {#if !puedePedido}<Aviso tipo="info">Solo un farmacéutico o el titular puede cambiarlo.</Aviso>{:else}<div class="fila fin"><button class="btn principal" onclick={guardarDiasPedido} data-prueba="guardar-dias-pedido">Guardar</button></div>{/if}
         {/if}
       </div>
 

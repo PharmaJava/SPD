@@ -80,7 +80,7 @@
           {#if paciente.estado !== 'activo'} <span class="etiqueta atencion">{ESTADOS_PACIENTE[paciente.estado]}</span>{/if}</span>
       </div>
       <div class="dato"><span class="rotulo">Alergias</span>
-        {#if alergias.length}<div class="etiquetas">{#each alergias as a (a.id)}<span class="etiqueta alergia"><Icono n="alerta" tam={13} /> {a.descripcion}</span>{/each}</div>
+        {#if alergias.length}<div class="etiquetas">{#each alergias as a (a.id)}<span class="etiqueta alergia"><Icono n="alerta" tam={13} /> {a.descripcion}{a.atcPrefijo ? ` (grupo ATC ${a.atcPrefijo})` : ''}</span>{/each}</div>
         {:else}<span class="suave">Ninguna registrada</span>{/if}
         {#if otros.length}<div class="etiquetas" style="margin-top:.2rem">{#each otros as o (o.id)}<span class="etiqueta atencion">{SALUD_TIPOS[o.tipo]}: {o.descripcion}</span>{/each}</div>{/if}
       </div>

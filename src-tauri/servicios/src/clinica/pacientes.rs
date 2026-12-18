@@ -6,8 +6,9 @@ use std::sync::Mutex;
 
 use rusqlite::{params, Row};
 use serde_json::{json, Value};
+use spd_dominio::alergias_atc::normalizar_codigo_atc;
 use spd_dominio::aptitud_spd::normalizar;
-use spd_dominio::js::es_espacio_js;
+use spd_dominio::js::{es_espacio_js, trim_js};
 use spd_dominio::origen_paciente::{
     buscar_centro_igual, normalizar_nombre_centro, resumir_origen, CentroBasico, CentroConTipo,
     PacienteOrigen, TIPOS_CENTRO,
@@ -464,12 +465,16 @@ pub fn listar_pacientes(
 
     // Datos agregados en pocas consultas (nada de una consulta por paciente).
     let mut alergias: HashMap<i64, Vec<String>> = HashMap::new();
-    for (pid, d) in todas(
+    for (pid, d, g) in todas(
         bd,
-        "SELECT paciente_id, descripcion FROM salud_dato WHERE tipo = 'alergia' AND vigente = 1 ORDER BY id",
+        "SELECT paciente_id, descripcion, atc_prefijo FROM salud_dato WHERE tipo = 'alergia' AND vigente = 1 ORDER BY id",
         [],
-        |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)),
+        |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?)),
     )? {
+        let d = match g {
+            Some(p) => format!("{d} (grupo ATC {p})"),
+            None => d,
+        };
         alergias.entry(pid).or_default().push(d);
     }
     let con_consentimiento: HashSet<i64> = todas(
@@ -1125,7 +1130,80 @@ fn salud_dto(r: &Row<'_>) -> rusqlite::Result<SaludDatoDto> {
         fecha: r.get("fecha")?,
         fuente: r.get("fuente")?,
         vigente: col_bool(r, "vigente")?,
+        atc_prefijo: r.get("atc_prefijo")?,
+        atc_grupo_nombre: r.get("atc_grupo_nombre")?,
+        atc_grupo_fuente: r.get("atc_grupo_fuente")?,
     })
+}
+
+/// Grupo ATC de una alergia: (prefijo, nombre, fuente). Ausente en la entrada = lo que había. Sólo en alergias; el
+/// prefijo tiene que tener la forma de un código ATC (el programa no sabe qué grupos existen: no lo inventa).
+fn grupo_atc_salud(
+    s: &SaludEntrada,
+    antes: Option<&SaludDatoDto>,
+) -> ResultadoSpd<(Option<String>, Option<String>, Option<String>)> {
+    let elegir = |v: &Option<Option<String>>, previo: Option<String>| match v {
+        None => previo,
+        Some(x) => x.clone(),
+    };
+    let prefijo = elegir(&s.atc_prefijo, antes.and_then(|a| a.atc_prefijo.clone()))
+        .filter(|p| !trim_js(p).is_empty());
+    let Some(prefijo) = prefijo else {
+        return Ok((None, None, None));
+    };
+    if s.tipo != "alergia" {
+        return Err(invalido("Sólo una alergia puede llevar un grupo ATC."));
+    }
+    let Some(p) = normalizar_codigo_atc(&prefijo) else {
+        return Err(invalido(format!(
+            "«{prefijo}» no es un grupo ATC: escribe el código, por ejemplo J01C (letra, dos cifras y letra)."
+        )));
+    };
+    let nombre = texto(
+        elegir(
+            &s.atc_grupo_nombre,
+            antes.and_then(|a| a.atc_grupo_nombre.clone()),
+        )
+        .as_deref(),
+        "nombre del grupo ATC",
+        200,
+    )?;
+    let fuente = match elegir(
+        &s.atc_grupo_fuente,
+        antes.and_then(|a| a.atc_grupo_fuente.clone()),
+    ) {
+        _ if nombre.is_none() => None,
+        None => Some("farmaceutico".to_string()),
+        Some(f) if f == "farmaceutico" || f == "cima" => Some(f),
+        Some(_) => {
+            return Err(invalido(
+                "La fuente del nombre del grupo tiene que ser el farmacéutico o CIMA.",
+            ))
+        }
+    };
+    Ok((Some(p), nombre, fuente))
+}
+
+/// Un nombre de grupo que se dice «de CIMA» tiene que ser el que CIMA dio (guardado en algún medicamento): si no, no
+/// se puede enseñar con esa fuente.
+fn comprobar_nombre_cima(
+    bd: &Bd,
+    prefijo: &Option<String>,
+    nombre: &Option<String>,
+    fuente: &Option<String>,
+) -> ResultadoSpd<()> {
+    if fuente.as_deref() != Some("cima") {
+        return Ok(());
+    }
+    let (Some(p), Some(n)) = (prefijo, nombre) else {
+        return Ok(());
+    };
+    match super::medicamentos::nombre_grupo_cima(bd, p)? {
+        Some(g) if &g.nombre == n => Ok(()),
+        _ => Err(invalido(
+            "Ese nombre de grupo no es el que da CIMA: márcalo como escrito por el farmacéutico.",
+        )),
+    }
 }
 
 pub fn listar_salud(ctx: &dyn Contexto, paciente_id: f64) -> ResultadoSpd<Vec<SaludDatoDto>> {
@@ -1225,9 +1303,15 @@ pub fn guardar_salud(ctx: &dyn Contexto, s: &SaludEntrada) -> ResultadoSpd<Salud
             if antes.paciente_id as f64 != s.paciente_id {
                 return Err(invalido("Ese dato pertenece a otro paciente."));
             }
+            let (prefijo, grupo, fuente_grupo) = grupo_atc_salud(s, Some(&antes))?;
+            if (&prefijo, &grupo, &fuente_grupo)
+                != (&antes.atc_prefijo, &antes.atc_grupo_nombre, &antes.atc_grupo_fuente)
+            {
+                comprobar_nombre_cima(bd, &prefijo, &grupo, &fuente_grupo)?;
+            }
             bd.run(
-                "UPDATE salud_dato SET tipo=?, descripcion=?, valor=?, fecha=?, fuente=?, vigente=? WHERE id=?",
-                params![s.tipo, descripcion, valor, fecha, fuente, vigente, antes.id],
+                "UPDATE salud_dato SET tipo=?, descripcion=?, valor=?, fecha=?, fuente=?, vigente=?, atc_prefijo=?, atc_grupo_nombre=?, atc_grupo_fuente=? WHERE id=?",
+                params![s.tipo, descripcion, valor, fecha, fuente, vigente, prefijo, grupo, fuente_grupo, antes.id],
             )?;
             let despues = una(bd, "SELECT * FROM salud_dato WHERE id = ?", [antes.id], salud_dto)?
                 .ok_or_else(|| no_encontrado("Dato de salud no encontrado."))?;
@@ -1239,10 +1323,12 @@ pub fn guardar_salud(ctx: &dyn Contexto, s: &SaludEntrada) -> ResultadoSpd<Salud
             )?;
             return Ok(despues);
         }
+        let (prefijo, grupo, fuente_grupo) = grupo_atc_salud(s, None)?;
+        comprobar_nombre_cima(bd, &prefijo, &grupo, &fuente_grupo)?;
         let id = bd
             .run(
-                "INSERT INTO salud_dato(paciente_id,tipo,descripcion,valor,fecha,fuente,vigente,registrado_por,registrado_en) VALUES (?,?,?,?,?,?,?,?,?)",
-                params![pac.id, s.tipo, descripcion, valor, fecha, fuente, vigente, u.id, ahora_iso(ctx)],
+                "INSERT INTO salud_dato(paciente_id,tipo,descripcion,valor,fecha,fuente,vigente,registrado_por,registrado_en,atc_prefijo,atc_grupo_nombre,atc_grupo_fuente) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                params![pac.id, s.tipo, descripcion, valor, fecha, fuente, vigente, u.id, ahora_iso(ctx), prefijo, grupo, fuente_grupo],
             )?
             .ultimo_id;
         let despues = una(bd, "SELECT * FROM salud_dato WHERE id = ?", [id], salud_dto)?

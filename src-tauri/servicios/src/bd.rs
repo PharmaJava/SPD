@@ -29,7 +29,10 @@ pub struct Migracion {
 }
 
 /// Migraciones posteriores a la versión 3, en orden y consecutivas (4, 5…). Cada una en su fichero.
-pub static MIGRACIONES: &[Migracion] = &[crate::migracion_v4_residencia::MIGRACION_V4];
+pub static MIGRACIONES: &[Migracion] = &[
+    crate::migracion_v4::MIGRACION_V4,
+    crate::migracion_v5_residencia::MIGRACION_V5,
+];
 
 /// Versión de esquema de este programa.
 pub fn version_esquema() -> i64 {
