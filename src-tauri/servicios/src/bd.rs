@@ -34,6 +34,7 @@ pub static MIGRACIONES: &[Migracion] = &[
     crate::migracion_v5_residencia::MIGRACION_V5,
     crate::migracion_v6_flujo::MIGRACION_V6,
     crate::migracion_v7_tarjeta::MIGRACION_V7,
+    crate::migracion_v8_correccion::MIGRACION_V8,
 ];
 
 /// Versión de esquema de este programa.
