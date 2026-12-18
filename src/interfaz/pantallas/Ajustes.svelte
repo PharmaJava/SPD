@@ -17,6 +17,7 @@
   import CalibracionTarjeta from '../componentes/CalibracionTarjeta.svelte';
   import LogoFarmacia from '../componentes/LogoFarmacia.svelte';
   import { constantes } from '../lib/dominio.ts';
+  import { crearIndicadorPantalla, type IndicadorPantalla } from '../lib/indicador-pantalla.ts';
   import type { TipoBlister } from '../../servicios/api.ts';
   import { avisar, copiarTexto, fortaleza, inicialesDe, mensajeError, nombreRol, type Aspecto, type Tema } from '../componentes/util.ts';
 
@@ -133,6 +134,23 @@
   // Aviso inmediato de la regla de los días impresos (al guardar la vuelve a comprobar el programa).
   const choqueDias = $derived(!!tipoBl?.diasImpresos && (bl.inicioDia !== 'convencional' || bl.rotar180));
   const tipoMal = $derived(!!tipoBl && motivosTipo.length > 0);
+  // Mesa de luz: abrir la ventana y probarla con un ejemplo (la diagonal), sin datos de nadie.
+  let indicador: IndicadorPantalla | null = null;
+  async function abrirMesa() {
+    const r = await spd.abrirMesaLuz();
+    if (!r.ok) window.open('#/mesa-luz', 'spd-mesa-luz');
+  }
+  async function probarMesa(encender: boolean) {
+    const t = aj?.tipoBlister;
+    if (!t) return;
+    indicador?.cerrar();
+    indicador = crearIndicadorPantalla($state.snapshot(t));
+    try {
+      if (encender) await indicador.iluminar(Array.from({ length: Math.min(7, t.columnas) }, (_, i) => ({ mapa: 0, fila: i, columna: i, cantidad: i % 2 ? '½' : '1' })));
+      else await indicador.apagar();
+    } catch (e) { avisar(e instanceof Error ? e.message : String(e), 'bloqueo', 6000); }
+  }
+  $effect(() => () => indicador?.cerrar());
   async function guardarBlister() {
     await guardarAj({
       inicioDia: bl.inicioDia as Ajustes['inicioDia'], rotar180: bl.rotar180, sentidoTomas: bl.sentidoTomas as Ajustes['sentidoTomas'], posicionInicial: bl.posicionInicial as Ajustes['posicionInicial'],
@@ -448,6 +466,13 @@
           {/if}
           {#if choqueDias}<Aviso tipo="bloqueo" titulo="La disposición no encaja con la tarjeta">La tarjeta trae los días de la semana impresos: las filas tienen que ser «Días fijos de la semana» y la tarjeta no puede ir girada, o la fila «Lun» llevaría otro día. Cambia la disposición o desmarca los días impresos.</Aviso>{/if}
           <div class="fila fin"><button class="btn principal" onclick={guardarBlister} disabled={choqueDias || tipoMal} data-prueba="guardar-blister">Guardar</button></div>
+          <h3 style="margin:1rem 0 .2rem">Mesa de luz</h3>
+          <p class="suave sin-margen">Una tableta o un monitor tumbado bajo la cazoleta transparente: dibuja la cuadrícula a tamaño real y, al llenar por medicamento, enciende los alvéolos donde va con su cantidad. Sólo enseña la cuadrícula y las cantidades. Necesita las medidas de la cazoleta guardadas en el tipo de tarjeta; la primera vez, calibra la pantalla con una regla.</p>
+          <div class="fila">
+            <button class="btn" type="button" onclick={abrirMesa} data-prueba="abrir-mesa">Abrir la mesa de luz</button>
+            <button class="btn" type="button" onclick={() => probarMesa(true)} disabled={!aj.tipoBlister?.cazoleta} data-prueba="probar-mesa">Probar con un ejemplo</button>
+            <button class="btn" type="button" onclick={() => probarMesa(false)} disabled={!aj.tipoBlister?.cazoleta} data-prueba="apagar-mesa">Apagar</button>
+          </div>
         {/if}
       </div>
 

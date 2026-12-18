@@ -59,6 +59,20 @@
     <Campo etiqueta="Zona de la etiqueta: ancho" tipo="numero" bind:valor={tipo.zonaEtiqueta.anchoMm} step="0.5" />
     <Campo etiqueta="Zona de la etiqueta: alto" tipo="numero" bind:valor={tipo.zonaEtiqueta.altoMm} step="0.5" />
   </div>
+  <h3 class="sin-margen">Cazoleta (para la mesa de luz)</h3>
+  {#if tipo.cazoleta}
+    <div class="cols-2">
+      <Campo etiqueta="Primer alvéolo: desde el borde izquierdo" tipo="numero" bind:valor={tipo.cazoleta.xMm} step="0.5" />
+      <Campo etiqueta="Primer alvéolo: desde el borde de arriba" tipo="numero" bind:valor={tipo.cazoleta.yMm} step="0.5" />
+      <Campo etiqueta="Ancho de un alvéolo" tipo="numero" bind:valor={tipo.cazoleta.anchoAlveoloMm} step="0.5" />
+      <Campo etiqueta="Alto de un alvéolo" tipo="numero" bind:valor={tipo.cazoleta.altoAlveoloMm} step="0.5" />
+      <Campo etiqueta="Separación entre columnas" tipo="numero" bind:valor={tipo.cazoleta.separacionXMm} step="0.5" />
+      <Campo etiqueta="Separación entre filas" tipo="numero" bind:valor={tipo.cazoleta.separacionYMm} step="0.5" />
+    </div>
+    <div class="fila"><button class="btn" type="button" onclick={() => (tipo.cazoleta = undefined)}>Quitar las medidas de la cazoleta</button></div>
+  {:else if partida.cazoleta}
+    <div class="fila"><button class="btn" type="button" onclick={() => (tipo.cazoleta = structuredClone(partida.cazoleta))}>Añadir las medidas de la cazoleta</button></div>
+  {/if}
   <p class="suave pequeno sin-margen">Mide la tarjeta con una regla. La zona de la etiqueta es el recuadro blanco donde se pega (o se imprime) la cabecera. Valores de partida: {partida.anchoTarjetaMm}×{partida.altoTarjetaMm} mm, zona {partida.zonaEtiqueta.anchoMm}×{partida.zonaEtiqueta.altoMm} mm.</p>
   {#if motivos.length && motivos[0] !== 'Comprobando…'}
     <div class="error-texto" role="alert" data-prueba="motivos-tipo">{motivos.join(' ')}</div>
