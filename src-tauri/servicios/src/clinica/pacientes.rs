@@ -1174,6 +1174,28 @@ fn grupo_atc_salud(
     Ok((Some(p), nombre, fuente))
 }
 
+/// Un nombre de grupo que se dice «de CIMA» tiene que ser el que CIMA dio (guardado en algún medicamento): si no, no
+/// se puede enseñar con esa fuente.
+fn comprobar_nombre_cima(
+    bd: &Bd,
+    prefijo: &Option<String>,
+    nombre: &Option<String>,
+    fuente: &Option<String>,
+) -> ResultadoSpd<()> {
+    if fuente.as_deref() != Some("cima") {
+        return Ok(());
+    }
+    let (Some(p), Some(n)) = (prefijo, nombre) else {
+        return Ok(());
+    };
+    match super::medicamentos::nombre_grupo_cima(bd, p)? {
+        Some(g) if &g.nombre == n => Ok(()),
+        _ => Err(invalido(
+            "Ese nombre de grupo no es el que da CIMA: márcalo como escrito por el farmacéutico.",
+        )),
+    }
+}
+
 pub fn listar_salud(ctx: &dyn Contexto, paciente_id: f64) -> ResultadoSpd<Vec<SaludDatoDto>> {
     exigir_sesion(ctx)?;
     let bd = bd(ctx)?;
@@ -1272,6 +1294,11 @@ pub fn guardar_salud(ctx: &dyn Contexto, s: &SaludEntrada) -> ResultadoSpd<Salud
                 return Err(invalido("Ese dato pertenece a otro paciente."));
             }
             let (prefijo, grupo, fuente_grupo) = grupo_atc_salud(s, Some(&antes))?;
+            if (&prefijo, &grupo, &fuente_grupo)
+                != (&antes.atc_prefijo, &antes.atc_grupo_nombre, &antes.atc_grupo_fuente)
+            {
+                comprobar_nombre_cima(bd, &prefijo, &grupo, &fuente_grupo)?;
+            }
             bd.run(
                 "UPDATE salud_dato SET tipo=?, descripcion=?, valor=?, fecha=?, fuente=?, vigente=?, atc_prefijo=?, atc_grupo_nombre=?, atc_grupo_fuente=? WHERE id=?",
                 params![s.tipo, descripcion, valor, fecha, fuente, vigente, prefijo, grupo, fuente_grupo, antes.id],
@@ -1287,6 +1314,7 @@ pub fn guardar_salud(ctx: &dyn Contexto, s: &SaludEntrada) -> ResultadoSpd<Salud
             return Ok(despues);
         }
         let (prefijo, grupo, fuente_grupo) = grupo_atc_salud(s, None)?;
+        comprobar_nombre_cima(bd, &prefijo, &grupo, &fuente_grupo)?;
         let id = bd
             .run(
                 "INSERT INTO salud_dato(paciente_id,tipo,descripcion,valor,fecha,fuente,vigente,registrado_por,registrado_en,atc_prefijo,atc_grupo_nombre,atc_grupo_fuente) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",

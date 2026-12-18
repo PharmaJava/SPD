@@ -740,6 +740,11 @@ pub fn nombre_grupo_atc(ctx: &dyn Contexto, prefijo: &str) -> ResultadoSpd<Optio
             "Eso no es un código ATC (letra; letra y dos cifras; y así hasta 7 caracteres, como J01CA04).",
         ));
     };
+    nombre_grupo_cima(bd, &p)
+}
+
+/// Lo que CIMA dio como nombre del grupo `p` (ya normalizado) en algún medicamento guardado, o `None`.
+pub(crate) fn nombre_grupo_cima(bd: &Bd, p: &str) -> ResultadoSpd<Option<NombreGrupoAtc>> {
     let filas = todas(
         bd,
         "SELECT cn, nombre, atc_niveles FROM medicamento WHERE atc_niveles IS NOT NULL AND atc_origen = 'cima' ORDER BY cn",
@@ -751,7 +756,7 @@ pub fn nombre_grupo_atc(ctx: &dyn Contexto, prefijo: &str) -> ResultadoSpd<Optio
             if n.codigo == p {
                 if let Some(nombre) = n.nombre.filter(|x| !x.is_empty()) {
                     return Ok(Some(NombreGrupoAtc {
-                        codigo: p,
+                        codigo: p.to_string(),
                         nombre,
                         fuente: "cima".to_string(),
                         cn,

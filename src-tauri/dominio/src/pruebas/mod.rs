@@ -24,6 +24,7 @@ mod gs1_legible;
 mod integracion;
 mod js;
 mod origen_paciente;
+mod pedido;
 mod preparacion;
 mod verif_auditoria_aptitud;
 mod verif_calendario_disposicion;

@@ -6,6 +6,7 @@ mod clinica_base_clinico;
 mod correcciones;
 mod endurecimiento;
 mod origen_paciente;
+mod pedido_atc;
 
 use chrono::{DateTime, Utc};
 use serde::de::DeserializeOwned;
@@ -230,6 +231,21 @@ impl Api<'_> {
                 ))
             }
             "importarAlertaCalidad" => salida(envases::importar_alerta_calidad(ctx, &req(a, 0)?)),
+            "guardarAtcMedicamento" => {
+                let c: Option<bool> = de(a, 2)?;
+                let cn: String = req(a, 0)?;
+                salida(medicamentos::guardar_atc_medicamento(
+                    ctx,
+                    &cn,
+                    &req(a, 1)?,
+                    c.unwrap_or(false),
+                ))
+            }
+            "nombreGrupoAtc" => {
+                let p: String = req(a, 0)?;
+                salida(medicamentos::nombre_grupo_atc(ctx, &p))
+            }
+            "necesidadesPedido" => salida(super::pedido::necesidades_pedido(ctx, de(a, 0)?)),
             "panelHoy" => salida(panel::panel_hoy(ctx)),
             otro => Err(ErrorSpd::new(
                 format!("método no portado: {otro}"),

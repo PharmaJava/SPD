@@ -90,9 +90,15 @@ fn dias_del_pedido_por_defecto_14_rango_1_a_90_y_auditado() {
     let mut e = con_primer_uso();
     assert_eq!(e.s().leer_ajustes().unwrap().dias_pedido, 14.0);
     for malo in [0.0, 91.0, 7.5, -1.0] {
-        mal(e.s().guardar_ajustes(&aj(json!({ "diasPedido": malo }))), "AJUSTE_INVALIDO");
+        mal(
+            e.s().guardar_ajustes(&aj(json!({ "diasPedido": malo }))),
+            "AJUSTE_INVALIDO",
+        );
     }
-    let a = e.s().guardar_ajustes(&aj(json!({ "diasPedido": 21 }))).unwrap();
+    let a = e
+        .s()
+        .guardar_ajustes(&aj(json!({ "diasPedido": 21 })))
+        .unwrap();
     assert_eq!(a.dias_pedido, 21.0);
     assert_eq!(e.s().leer_ajustes().unwrap().dias_pedido, 21.0);
     let r = ultima_de(&mut e, "ajustes").resumen;
