@@ -32,6 +32,7 @@ pub struct Migracion {
 pub static MIGRACIONES: &[Migracion] = &[
     crate::migracion_v4::MIGRACION_V4,
     crate::migracion_v5_residencia::MIGRACION_V5,
+    crate::migracion_v6_flujo::MIGRACION_V6,
 ];
 
 /// Versión de esquema de este programa.
