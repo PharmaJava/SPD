@@ -21,6 +21,8 @@
   let { seccion }: { seccion?: string } = $props();
   const PESTANAS = [{ id: 'consulta', etiqueta: 'Consulta' }, { id: 'revision', etiqueta: 'Por validar' }, { id: 'lote', etiqueta: 'Buscar por lote' }];
   let activa = $state(PESTANAS.some(p => p.id === seccion) ? seccion! : 'consulta');
+  // Un enlace a otra pestaña (#/blisteres/revision) con la pantalla ya abierta la cambia.
+  $effect(() => { const x = seccion; if (x && PESTANAS.some(p => p.id === x)) activa = x; });
   $effect(() => { const h = `#/blisteres/${activa}`; if (location.hash !== h) history.replaceState(null, '', h); });
 
   const ESTADOS: Record<EstadoPreparacion, { t: string; c: string }> = {

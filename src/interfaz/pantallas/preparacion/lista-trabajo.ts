@@ -6,6 +6,7 @@
  */
 import { borrarEfimero, guardarEfimero, leerEfimero } from '../../lib/efimero.ts';
 import { dejarPaso, ir, rutas } from './util.ts';
+import { dejarLote } from '../residencia/lote.ts';
 
 export interface ElementoLista { pacienteId: number; preparacionId?: number }
 export interface ListaTrabajo { titulo: string; elementos: ElementoLista[] }
@@ -32,6 +33,7 @@ export function abrirElemento(e: ElementoLista): void {
 
 /** Empieza a trabajar con una lista: la guarda y abre el elemento `desde`. */
 export function empezarLista(l: ListaTrabajo, desde = 0): void {
+  dejarLote();   // se trabaja con ESTA lista, no con la de la residencia
   guardarLista(l);
   const e = l.elementos[desde];
   if (e) abrirElemento(e);

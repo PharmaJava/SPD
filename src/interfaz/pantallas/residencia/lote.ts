@@ -26,6 +26,7 @@ export const ESTADO_LOTE: Record<EstadoBlisterLote, { clase: string; icono: stri
 
 /** Abre la fila en «Preparar»: su blíster del periodo si ya existe; si no, uno nuevo con las fechas del lote. */
 export function abrirEnPreparar(f: Pick<FilaLote, 'pacienteId' | 'preparacionId'>, lote: LoteEnCurso): void {
+  borrarEfimero('spd.preparar.lista');   // se trabaja con el lote de la residencia, no con otra lista
   guardarLote(lote);
   if (f.preparacionId) dejarPaso('spd.abrirPreparacion', String(f.preparacionId));
   ir(rutas.preparar(f.pacienteId));
