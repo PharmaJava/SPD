@@ -509,6 +509,11 @@ export interface ApiClinica {
   darDeBajaPaciente(id: number, motivo: string, estado: Exclude<EstadoPaciente, 'activo'>): Promise<Resultado<PacienteDto>>;
   /** Vuelve al servicio quien está pausado o de baja (con motivo). De «fallecido» sólo con `fueUnError = true` (se marcó por error). */
   reactivarPaciente(id: number, motivo: string, fueUnError?: boolean): Promise<Resultado<PacienteDto>>;
+  /**
+   * Revisión del tratamiento hecha hoy: guarda la fecha de la próxima (AAAA-MM-DD). La nota queda en la auditoría del paciente.
+   * Sólo farmacéutico o titular.
+   */
+  registrarRevision(r: { pacienteId: number; proxima: string; nota?: string }): Promise<Resultado<PacienteDto>>;
   listarCentros(): Promise<Resultado<CentroDto[]>>;
   guardarCentro(c: Omit<CentroDto, 'id' | 'tipo' | 'activo'> & { id?: number; tipo?: TipoCentro; activo?: boolean }): Promise<Resultado<CentroDto>>;
   /** Devuelve el centro con ese nombre (sin distinguir mayúsculas, tildes ni espacios) o lo crea con el tipo dado. */
@@ -850,6 +855,8 @@ export interface ApiDominio {
   hojaCalibracion(tipo: TipoBlister, calibracion?: Calibracion): Promise<Resultado<HtmlComponer>>;
   /** Cuadrícula de la mesa de luz a tamaño real con estas celdas encendidas (error = no se enciende nada). */
   dibujoMesaLuz(tipo: TipoBlister, celdas: CeldaIluminada[]): Promise<Resultado<DibujoMesa>>;
+  /** Fecha que se propone para la próxima revisión del tratamiento contando desde `hoy` (AAAA-MM-DD). */
+  proponerRevision(hoy: string): Promise<Resultado<string>>;
 }
 
 export type ApiSpd = ApiSistema & ApiClinica & ApiExterna & ApiDominio;

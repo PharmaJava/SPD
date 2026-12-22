@@ -20,10 +20,10 @@
   import FichaBlisteres from './FichaBlisteres.svelte';
   import FichaDocumentos from './FichaDocumentos.svelte';
   import FichaHistorial from './FichaHistorial.svelte';
-  import { coberturaVista, edad, ESTADOS_PACIENTE, mensajeError } from '../componentes/util.ts';
+  import { coberturaVista, edad, ESTADOS_PACIENTE, mensajeError, ROLES_PUEDE_VALIDAR } from '../componentes/util.ts';
   import { SALUD_TIPOS } from './paciente/constantes.ts';
 
-  let { id, pestana }: { id: number; pestana?: string; rol?: RolUsuario } = $props();
+  let { id, pestana, rol }: { id: number; pestana?: string; rol?: RolUsuario } = $props();
 
   let paciente = $state<PacienteDto | null>(null); let error = $state<string | null>(null); let sinConexion = $state(false);
   let salud = $state<SaludDatoDto[]>([]); let contactos = $state<ContactoDto[]>([]); let centros = $state<CentroDto[]>([]);
@@ -116,7 +116,7 @@
       { id: 'resumen', etiqueta: 'Resumen' }, { id: 'datos', etiqueta: 'Datos' }, { id: 'tratamiento', etiqueta: 'Tratamiento', contador },
       { id: 'cajas', etiqueta: 'Cajas' }, { id: 'blisteres', etiqueta: 'Blísteres' }, { id: 'documentos', etiqueta: 'Documentos' }, { id: 'historial', etiqueta: 'Historial' }]} />
     <div role="tabpanel" id="panel-{activa}" aria-labelledby="pest-{activa}">
-      {#if activa === 'resumen'}<Resumen {paciente} tratamientos={tratamientos ?? []} {consent} {contactos} {momentos} {centros} {irA} />
+      {#if activa === 'resumen'}<Resumen {paciente} tratamientos={tratamientos ?? []} {consent} {contactos} {momentos} {centros} {irA} puedeRevisar={!!rol && ROLES_PUEDE_VALIDAR.includes(rol)} alcambiar={cargar} />
       {:else if activa === 'datos'}<Datos {paciente} {centros} {salud} {contactos} alcambiar={cargar} />
       {:else if activa === 'tratamiento'}<Tratamientos pacienteId={id} {tratamientos} {momentos} alcambiar={cargar} />
       {:else if activa === 'cajas'}<FichaCajas pacienteId={id} />

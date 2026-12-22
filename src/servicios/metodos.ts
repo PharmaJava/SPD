@@ -24,7 +24,7 @@ export const GRUPO_DE_METODO: Record<NombreMetodo, GrupoMetodo> = {
   listarCopias: 'sistema', restaurarCopia: 'sistema',
   // ApiClinica
   panelHoy: 'clinica', listarPacientes: 'clinica', obtenerPaciente: 'clinica', guardarPaciente: 'clinica',
-  darDeBajaPaciente: 'clinica', reactivarPaciente: 'clinica', listarCentros: 'clinica', guardarCentro: 'clinica', obtenerOCrearCentro: 'clinica', resumenOrigen: 'clinica', listarContactos: 'clinica',
+  darDeBajaPaciente: 'clinica', reactivarPaciente: 'clinica', registrarRevision: 'clinica', listarCentros: 'clinica', guardarCentro: 'clinica', obtenerOCrearCentro: 'clinica', resumenOrigen: 'clinica', listarContactos: 'clinica',
   guardarContacto: 'clinica', listarSalud: 'clinica', guardarSalud: 'clinica', buscarMedicamentos: 'clinica',
   obtenerMedicamento: 'clinica', guardarMedicamento: 'clinica', analizarFichaTecnica: 'clinica',
   fichasIncompletas: 'clinica', listarTratamientos: 'clinica', guardarTratamiento: 'clinica', guardarPauta: 'clinica',
@@ -49,7 +49,7 @@ export const GRUPO_DE_METODO: Record<NombreMetodo, GrupoMetodo> = {
   bloqueosParaMostrar: 'dominio', ordenLlenado: 'dominio', sugerirCentros: 'dominio', buscarCentroIgual: 'dominio', resumenDescripcion: 'dominio',
   validarRejilla: 'dominio', validarPosicionLibre: 'dominio', validarRollo: 'dominio', validarAjustable: 'dominio', libresDesde: 'dominio',
   comprobarCajaLlenado: 'dominio', conciliarLlenado: 'dominio',
-  validarTipoBlister: 'dominio', componerEnTarjeta: 'dominio', hojaCalibracion: 'dominio', dibujoMesaLuz: 'dominio',
+  validarTipoBlister: 'dominio', componerEnTarjeta: 'dominio', hojaCalibracion: 'dominio', dibujoMesaLuz: 'dominio', proponerRevision: 'dominio',
 };
 
 /** Nombres de todos los métodos del contrato. */
