@@ -354,9 +354,16 @@ impl UrlHttps {
     }
 }
 
-fn url_https(v: Option<&str>) -> Option<UrlHttps> {
+/// Longitud máxima de la dirección de un fichero de la release (es corta: etiqueta y nombre).
+const MAX_URL_DESCARGA: usize = 600;
+
+/// Longitud máxima de un salto. GitHub reenvía a `release-assets.githubusercontent.com` con la firma en la propia
+/// dirección: medidas en diciembre de 2026, 908-914 caracteres. Con el tope de 600 se rechazaba el servidor bueno.
+const MAX_URL_REDIRECCION: usize = 4096;
+
+fn url_https(v: Option<&str>, max: usize) -> Option<UrlHttps> {
     let v = v?;
-    if longitud_js(v) > 600 {
+    if longitud_js(v) > max {
         return None;
     }
     UrlHttps::parsear(v)
@@ -365,7 +372,7 @@ fn url_https(v: Option<&str>) -> Option<UrlHttps> {
 /// Descarga de un fichero de la release: SÓLO https://github.com/PharmaJava/SPD/releases/download/<etiqueta>/<fichero>.
 /// `None` en la entrada = el valor no es texto.
 pub fn es_url_descarga_permitida(url: Option<&str>) -> bool {
-    let Some(u) = url_https(url) else {
+    let Some(u) = url_https(url, MAX_URL_DESCARGA) else {
         return false;
     };
     if u.hostname != "github.com" {
@@ -388,7 +395,7 @@ pub fn es_url_descarga_permitida(url: Option<&str>) -> bool {
 
 /// Saltos de redirección que se aceptan al descargar (GitHub reenvía a su almacén de ficheros). Siempre https.
 pub fn es_url_redireccion_permitida(url: Option<&str>) -> bool {
-    let Some(u) = url_https(url) else {
+    let Some(u) = url_https(url, MAX_URL_REDIRECCION) else {
         return false;
     };
     let h = u.hostname;

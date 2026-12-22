@@ -162,7 +162,9 @@ fn montar(o: Opc) -> Box<Montado> {
                 None => resp(200, inst.clone()),
             };
         }
-        if url.starts_with("https://objects.githubusercontent.com/") {
+        if url.starts_with("https://objects.githubusercontent.com/")
+            || url.starts_with("https://release-assets.githubusercontent.com/")
+        {
             return resp(200, INST);
         }
         resp(404, "")
@@ -301,6 +303,18 @@ fn redirecciones_a_github_se_siguen_a_otro_host_se_cancelan() {
     });
     assert_eq!(
         act(&bien, &o).buscar(true).unwrap().estado,
+        EstadoBusquedaActualizacion::Instalando
+    );
+    // Como la manda GitHub de verdad: otro servidor suyo y más de 900 caracteres de firma.
+    let larga = montar(Opc {
+        redireccion: Some(format!(
+            "https://release-assets.githubusercontent.com/github-production-release-asset/1?jwt={}",
+            "a".repeat(850)
+        )),
+        ..Default::default()
+    });
+    assert_eq!(
+        act(&larga, &o).buscar(true).unwrap().estado,
         EstadoBusquedaActualizacion::Instalando
     );
     for dest in [

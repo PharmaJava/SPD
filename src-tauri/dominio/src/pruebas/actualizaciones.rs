@@ -98,6 +98,23 @@ fn urls_solo_github_pharmajava_spd_releases_download_redirecciones_solo_a_github
 }
 
 #[test]
+fn redireccion_con_firma_larga_de_github_se_acepta_y_el_tope_y_el_host_siguen_mandando() {
+    // Forma real: release-assets.githubusercontent.com con la firma en la consulta (908-914 caracteres).
+    let con = |host: &str, n: usize| {
+        let base = format!("https://{host}/github-production-release-asset/1?sp=r&jwt=");
+        format!("{base}{}", "a".repeat(n - base.len()))
+    };
+    let bueno = "release-assets.githubusercontent.com";
+    assert!(es_url_redireccion_permitida(Some(&con(bueno, 914))));
+    assert!(es_url_redireccion_permitida(Some(&con(bueno, 4096))));
+    assert!(!es_url_redireccion_permitida(Some(&con(bueno, 4097))));
+    assert!(!es_url_redireccion_permitida(Some(&con("evil.com", 914))));
+    // La dirección inicial de descarga conserva su tope.
+    let larga = url("v1.0.0", &format!("{}.exe", "a".repeat(600)));
+    assert!(!es_url_descarga_permitida(Some(&larga)));
+}
+
+#[test]
 fn release_borrador_fuera_assets_de_otra_release_o_url_ajena_descartados_notas_saneadas() {
     assert_eq!(
         interpretar_release(&json!({ "tag_name": "v1.0.0", "draft": true })),
