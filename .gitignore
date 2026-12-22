@@ -31,3 +31,6 @@ capturas/rust/correccion/
 capturas/etiquetas-tarjeta/*.html
 capturas/etiquetas-tarjeta/*.pdf
 capturas/etiquetas-tarjeta/medidas.json
+# Cualquier carpeta de compilación de Rust, también las que crea un agente con CARGO_TARGET_DIR.
+target/
+target-*/

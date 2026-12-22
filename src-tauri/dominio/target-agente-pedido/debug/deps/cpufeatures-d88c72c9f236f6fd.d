@@ -1,8 +1,0 @@
-/home/user/SPD/.claude/worktrees/agent-a640de1451e577831/src-tauri/dominio/target-agente-pedido/debug/deps/cpufeatures-d88c72c9f236f6fd.d: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cpufeatures-0.2.17/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cpufeatures-0.2.17/src/x86.rs
-
-/home/user/SPD/.claude/worktrees/agent-a640de1451e577831/src-tauri/dominio/target-agente-pedido/debug/deps/libcpufeatures-d88c72c9f236f6fd.rlib: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cpufeatures-0.2.17/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cpufeatures-0.2.17/src/x86.rs
-
-/home/user/SPD/.claude/worktrees/agent-a640de1451e577831/src-tauri/dominio/target-agente-pedido/debug/deps/libcpufeatures-d88c72c9f236f6fd.rmeta: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cpufeatures-0.2.17/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cpufeatures-0.2.17/src/x86.rs
-
-/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cpufeatures-0.2.17/src/lib.rs:
-/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cpufeatures-0.2.17/src/x86.rs:
