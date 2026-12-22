@@ -1,4 +1,8 @@
 <script lang="ts">
+  /**
+   * Hoy: qué hay que hacer y por quién empezar. Orden de la pantalla: lo que impide trabajar → a quién le toca blíster →
+   * los que están a medias → el resto de avisos, juntos por tipo.
+   */
   import { spd } from '../api.ts';
   import type { PanelHoy, PedidoSemanal, PreparacionDto, TareaHoy } from '../../servicios/api.ts';
   import { ir } from '../router.ts';
@@ -9,7 +13,10 @@
   import { mensajeError } from '../componentes/util.ts';
   import { aplicarEstado } from '../lib/reglas-avisos.ts';
   import { estadoAvisos, mostrarQuitados, sacarAviso, sacarVistos, verAviso } from '../lib/avisos.ts';
-  import { corto, dejarPaso } from './preparacion/util.ts';
+  import { dejarPaso } from './preparacion/util.ts';
+  import Agenda from './hoy/Agenda.svelte';
+  import EnCurso from './hoy/EnCurso.svelte';
+  import { agruparAvisos, esGrupo, type AvisoHoy } from './hoy/grupos.ts';
 
   let panel = $state<PanelHoy | null>(null); let error = $state<string | null>(null);
   // Blísteres a medias (borrador, preparado o validado sin entregar): lo que ya devuelve listarPreparaciones.
@@ -27,11 +34,6 @@
   const cajasPedido = $derived(pedido ? pedido.medicamentos.reduce((s, l) => s + (l.cajasAprox ?? 0), 0) : 0);
   const sinTamano = $derived(pedido ? pedido.medicamentos.some(l => l.cajasAprox == null) : false);
 
-  const GRUPOS = [
-    { g: 'bloqueo', titulo: 'Hay que resolver ya', icono: 'bloqueo', rot: 'Bloquea' },
-    { g: 'atencion', titulo: 'Conviene revisar', icono: 'alerta', rot: 'Atención' },
-    { g: 'info', titulo: 'Para tener en cuenta', icono: 'info', rot: 'Aviso' },
-  ] as const;
   // Destino de cada tarea: la acción del servicio manda; si no, el tipo.
   function destino(t: TareaHoy): { texto: string; ruta: string; prep?: PreparacionDto } {
     // Blíster a medias: se abre ESE blíster (por su identificador en el texto) en el paso que toca.
@@ -52,31 +54,18 @@
   }
   // Avisos que se pueden marcar como vistos o quitar. Los de seguridad (bloqueos, caducidad, alerta de calidad…) NUNCA: siempre salen.
   const estado = $derived(panel ? aplicarEstado(panel.tareas, $estadoAvisos) : { visibles: [], ocultos: 0 });
-  const hayVistos = $derived(estado.visibles.some(t => t.visto));
-  const cuantos = (g: string) => estado.visibles.filter(t => t.gravedad === g).length;
+  // Un blíster a medias ya está en «A medias», con su botón: no se repite como aviso (salvo que esa lista no haya cargado).
+  const avisos = $derived(estado.visibles.filter(t => !(enCurso && t.tipo.startsWith('preparacion_'))));
+  const hayVistos = $derived(avisos.some(t => t.visto));
+  // Lo que impide trabajar a todos (copias, cajas caducadas, alertas) va arriba; lo de un paciente concreto sin firmar, abajo con los demás.
+  const urgente = (t: AvisoHoy) => t.gravedad === 'bloqueo' && t.tipo !== 'sin_consentimiento';
+  const arriba = $derived(agruparAvisos(avisos.filter(urgente)));
+  const abajo = $derived(agruparAvisos(avisos.filter(t => !urgente(t))));
+  const ICONO = { bloqueo: 'bloqueo', atencion: 'alerta', info: 'info' } as const;
+  const ROTULO = { bloqueo: 'Bloquea', atencion: 'Atención', info: 'Aviso' } as const;
+  let abiertos = $state<string[]>([]);
+  const alternar = (k: string) => { abiertos = abiertos.includes(k) ? abiertos.filter(x => x !== k) : [...abiertos, k]; };
 
-  // Cifras: cada una con icono y un estado en texto (nunca sólo el color).
-  type Tono = 'neutro' | 'ok' | 'atencion' | 'bloqueo';
-  const cifras = $derived(panel ? [
-    { v: panel.cifras.pacientesActivos, t: 'Pacientes activos', ruta: 'pacientes', icono: 'pacientes', tono: 'neutro' as Tono, estado: '' },
-    { v: panel.cifras.preparacionesPendientes, t: 'Preparaciones pendientes', ruta: 'preparar', icono: 'preparar',
-      tono: (panel.cifras.preparacionesPendientes > 0 ? 'atencion' : 'ok') as Tono, estado: panel.cifras.preparacionesPendientes > 0 ? 'Por hacer' : 'Al día' },
-    { v: panel.cifras.cajasQueCaducan, t: 'Cajas que caducan pronto', ruta: 'cajas', icono: 'calendario',
-      tono: (panel.cifras.cajasQueCaducan > 0 ? 'atencion' : 'ok') as Tono, estado: panel.cifras.cajasQueCaducan > 0 ? 'Revisar' : 'Ninguna' },
-    { v: panel.cifras.pacientesSinCobertura, t: 'Pacientes sin cobertura', ruta: 'pacientes', icono: 'cajas',
-      // Con 0 no se afirma «todos cubiertos»: la cobertura de cada paciente se mira en su ficha (no se pinta de verde lo que no se ha comprobado aquí).
-      tono: (panel.cifras.pacientesSinCobertura > 0 ? 'bloqueo' : 'neutro') as Tono, estado: panel.cifras.pacientesSinCobertura > 0 ? 'Faltan cajas' : '' },
-    { v: panel.cifras.fichasIncompletas, t: 'Fichas de medicamento por completar', ruta: 'medicamentos', icono: 'medicamentos',
-      tono: (panel.cifras.fichasIncompletas > 0 ? 'atencion' : 'ok') as Tono, estado: panel.cifras.fichasIncompletas > 0 ? 'Completar' : 'Completas' },
-  ] : []);
-  const ICONO_TONO: Record<Tono, string> = { neutro: '', ok: 'ok', atencion: 'alerta', bloqueo: 'bloqueo' };
-
-  // Tablero de blísteres en curso: del llenado a la entrega.
-  const COLUMNAS = [
-    { estado: 'borrador', titulo: 'Por terminar de llenar', icono: 'preparar', accion: 'Seguir llenando', vacio: 'Ningún blíster a medio llenar.' },
-    { estado: 'preparado', titulo: 'Por validar', icono: 'lupa_ok', accion: 'Validar', vacio: 'Nada esperando validación.' },
-    { estado: 'validado', titulo: 'Listos para entregar', icono: 'entrega', accion: 'Entregar', vacio: 'Nada pendiente de entregar.' },
-  ] as const;
   function abrirPreparacion(p: PreparacionDto) { dejarPaso('spd.abrirPreparacion', String(p.id)); ir(`preparar/${p.pacienteId}`); }
 
   // Primeros pasos: sólo con lo que se sabe de verdad (carpeta y copia, pacientes); el resto se enseña como camino.
@@ -87,6 +76,35 @@
     { hecho: false, texto: 'Registra sus cajas (lote y caducidad) y prepara su primer blíster', ruta: 'cajas', boton: 'Ir a cajas' },
   ] : []);
 </script>
+
+{#snippet avisoSuelto(t: AvisoHoy)}
+  {@const d = destino(t)}
+  <div class="tarea {t.gravedad}" class:visto={t.visto} data-prueba="aviso-hoy">
+    <span class="tarea-icono"><Icono n={ICONO[t.gravedad]} tam={18} /><span class="solo-lectores">{ROTULO[t.gravedad]}:</span></span>
+    <div class="txt">{t.texto}{#if t.visto} <span class="suave pequeno">(visto)</span>{/if}</div>
+    <div class="acciones-aviso">
+      {#if !t.protegido}
+        {#if !t.visto}<button class="btn enlace pequeno" type="button" onclick={() => verAviso(t)} data-prueba="aviso-visto" aria-label="Marcar como visto: {t.texto}">Marcar como visto</button>{/if}
+        <button class="btn enlace pequeno" type="button" onclick={() => sacarAviso(t)} data-prueba="aviso-quitar" aria-label="Quitar este aviso: {t.texto}">Quitar</button>
+      {/if}
+      {#if t.tipo === 'alerta_calidad'}<button class="btn mini" onclick={() => ir('blisteres/lote')} data-prueba="hoy-buscar-lote" aria-label="Buscar por lote: {t.texto}">Buscar por lote</button>{/if}
+      <button class="btn mini" onclick={() => (d.prep ? abrirPreparacion(d.prep) : ir(d.ruta))} aria-label="{d.texto}: {t.texto}">{d.texto}</button>
+    </div>
+  </div>
+{/snippet}
+{#snippet listaAvisos(l: ReturnType<typeof agruparAvisos>)}
+  {#each l as x, i (esGrupo(x) ? 'g' + x.gravedad + x.tipo : i + x.gravedad + x.texto)}
+    {#if esGrupo(x)}
+      {@const k = x.gravedad + x.tipo}
+      <div class="tarea grupo {x.gravedad}" data-prueba="grupo-avisos">
+        <span class="tarea-icono"><Icono n={ICONO[x.gravedad]} tam={18} /><span class="solo-lectores">{ROTULO[x.gravedad]}:</span></span>
+        <div class="txt"><strong>{x.titulo}</strong> <span class="suave">{x.explicacion}</span></div>
+        <button class="btn mini" type="button" onclick={() => alternar(k)} aria-expanded={abiertos.includes(k)}>{abiertos.includes(k) ? 'Ocultar' : 'Ver cuáles'}</button>
+      </div>
+      {#if abiertos.includes(k)}<div class="tareas-grupo">{#each x.avisos as t (t.texto)}{@render avisoSuelto(t)}{/each}</div>{/if}
+    {:else}{@render avisoSuelto(x)}{/if}
+  {/each}
+{/snippet}
 
 <div class="cabecera-pagina">
   <div><h1>Hoy</h1><p class="suave sin-margen">{panel ? fechaLarga(panel.fecha) : ''}</p></div>
@@ -101,15 +119,7 @@
   <button class="btn" type="button" onclick={() => { error = null; cargar(); }}>Reintentar</button>
 {:else if !panel}<Cargando />
 {:else}
-  {#if estado.visibles.length}
-    <!-- Resumen de una línea: lo primero que se lee al llegar. -->
-    <div class="resumen-hoy" role="status" data-prueba="resumen-hoy">
-      {#if cuantos('bloqueo')}<span class="etiqueta bloqueo"><Icono n="bloqueo" tam={14} /> {cuantos('bloqueo')} {cuantos('bloqueo') === 1 ? 'bloqueo' : 'bloqueos'}</span>{/if}
-      {#if cuantos('atencion')}<span class="etiqueta atencion"><Icono n="alerta" tam={14} /> {cuantos('atencion')} para revisar</span>{/if}
-      {#if cuantos('info')}<span class="etiqueta info"><Icono n="info" tam={14} /> {cuantos('info')} {cuantos('info') === 1 ? 'aviso' : 'avisos'}</span>{/if}
-      <span class="suave pequeno">{cuantos('bloqueo') ? 'Empieza por lo marcado en rojo: impide preparar o validar.' : 'Ningún aviso en rojo.'}</span>
-    </div>
-  {/if}
+  {#if arriba.length}<section class="seccion" aria-label="Hay que resolver ya" data-prueba="resumen-hoy">{@render listaAvisos(arriba)}</section>{/if}
 
   {#if panel.cifras.pacientesActivos === 0}
     <section class="tarjeta seccion primeros-pasos" aria-labelledby="t-primeros" data-prueba="primeros-pasos">
@@ -127,92 +137,38 @@
     </section>
   {/if}
 
-  <div class="cifras">
-    {#each cifras as c (c.t)}
-      <button class="tarjeta cifra tono-{c.tono}" class:alerta={c.tono === 'atencion' || c.tono === 'bloqueo'} onclick={() => ir(c.ruta)}>
-        <span class="cifra-icono" aria-hidden="true"><Icono n={c.icono} tam={20} /></span>
-        <span class="valor">{c.v}</span><span class="rotulo">{c.t}</span>
-        {#if c.estado}<span class="cifra-estado">{#if ICONO_TONO[c.tono]}<Icono n={ICONO_TONO[c.tono]} tam={14} />{/if}{c.estado}</span>{/if}
-      </button>
-    {/each}
-  </div>
-
-  {#if panel.cifras.pacientesActivos > 0}
-    <section class="tarjeta seccion" aria-labelledby="t-pedido" data-prueba="resumen-pedido">
-      <div class="fila"><h2 id="t-pedido" class="sin-margen"><Icono n="cajas" />Qué cajas pedir</h2><span class="espacio"></span>
-        <a class="btn" href="#/pedido" data-prueba="ir-pedido">Ver la lista<Icono n="flecha" tam={16} /></a></div>
-      {#if errorPedido}<p class="sin-margen">No se ha podido calcular: {errorPedido}</p>
-      {:else if !pedido}<p class="suave sin-margen">Calculando…</p>
-      {:else}
-        <p class="sin-margen">
-          {#if pedido.medicamentos.length}Para los próximos {pedido.dias} días (hasta el {fecha(pedido.hasta)}) faltan <strong>{pedido.medicamentos.length} {pedido.medicamentos.length === 1 ? 'medicamento' : 'medicamentos'}</strong>{cajasPedido ? `, unas ${cajasPedido} cajas` : ''}{sinTamano ? ' (de alguno no se sabe el tamaño de la caja)' : ''}.
-          {:else}Con las pautas y las cajas registradas no falta nada para los próximos {pedido.dias} días.{/if}
-          {#if pedido.revisarAMano.length} <span class="etiqueta info">{pedido.revisarAMano.length} para revisar a mano</span>{/if}
-        </p>
-      {/if}
-    </section>
-  {/if}
-
   {#if panel.cifras.pacientesActivos > 0 || enCurso?.length}
-    <section class="seccion" aria-labelledby="t-curso">
-      <h2 id="t-curso">Blísteres en curso</h2>
-      {#if errorCurso}<Aviso tipo="atencion" titulo="No se han podido cargar los blísteres en curso">{errorCurso}</Aviso>
-      {:else if !enCurso}<Cargando />
-      {:else}
-        <div class="tablero" data-prueba="tablero-hoy">
-          {#each COLUMNAS as col, ci (col.estado)}
-            {@const ps = enCurso.filter(p => p.estado === col.estado)}
-            <section class="columna-tablero" aria-labelledby="t-col-{col.estado}">
-              <h3 id="t-col-{col.estado}"><span class="paso-n" aria-hidden="true">{ci + 1}</span><Icono n={col.icono} tam={18} />{col.titulo} <span class="contador">{ps.length}</span></h3>
-              {#if !ps.length}<p class="suave pequeno sin-margen">{col.vacio}</p>
-              {:else}
-                <ul class="lista-plana">
-                  {#each ps.slice(0, 6) as p (p.id)}
-                    <li><span class="espacio"><strong>{p.pacienteNombre}</strong><br><span class="suave pequeno">{fecha(p.fechaInicio)} – {fecha(p.fechaFin)} · {corto(p.idPublico)}</span>
-                      {#if p.corrigeA}<br><span class="etiqueta info pequeno" data-prueba="hoy-corrige-a">Corrige a {corto(p.corrigeAIdPublico ?? '')}</span>{/if}</span>
-                      <button class="btn mini" type="button" onclick={() => abrirPreparacion(p)} aria-label="{col.accion}: blíster de {p.pacienteNombre}">{col.accion}</button></li>
-                  {/each}
-                </ul>
-                {#if ps.length > 6}<p class="suave pequeno sin-margen">Y {ps.length - 6} más (en la ficha de cada paciente, pestaña Blísteres).</p>{/if}
-                {#if col.estado === 'preparado'}<button class="btn enlace pequeno" type="button" onclick={() => ir('blisteres/revision')} data-prueba="hoy-cola">Ver la cola de validación</button>{/if}
-              {/if}
-            </section>
-          {/each}
-        </div>
-      {/if}
-    </section>
+    <div class="hoy-cols">
+      <Agenda filas={panel.agenda} />
+      <aside class="hoy-lado">
+        <section class="tarjeta" aria-labelledby="t-curso">
+          <h2 id="t-curso">A medias</h2>
+          {#if errorCurso}<Aviso tipo="atencion" titulo="No se han podido cargar los blísteres a medias">{errorCurso}</Aviso>
+          {:else if !enCurso}<Cargando />
+          {:else}<EnCurso preparaciones={enCurso} abrir={abrirPreparacion} />{/if}
+        </section>
+        <section class="tarjeta" aria-labelledby="t-pedido" data-prueba="resumen-pedido">
+          <h2 id="t-pedido">Qué cajas pedir</h2>
+          {#if errorPedido}<p class="sin-margen">No se ha podido calcular: {errorPedido}</p>
+          {:else if !pedido}<p class="suave sin-margen">Calculando…</p>
+          {:else}
+            <p class="sin-margen">
+              {#if pedido.medicamentos.length}Faltan <strong>{pedido.medicamentos.length} {pedido.medicamentos.length === 1 ? 'medicamento' : 'medicamentos'}</strong>{cajasPedido ? `, unas ${cajasPedido} ${cajasPedido === 1 ? 'caja' : 'cajas'}` : ''}{sinTamano ? ' (de alguno no se sabe el tamaño de la caja)' : ''}, para los próximos {pedido.dias} días (hasta el {fecha(pedido.hasta)}).
+              {:else}No falta nada para los próximos {pedido.dias} días con las pautas y las cajas registradas.{/if}
+              {#if pedido.revisarAMano.length} <span class="etiqueta info">{pedido.revisarAMano.length} para revisar a mano</span>{/if}
+            </p>
+          {/if}
+          <a class="btn enlace" href="#/pedido" data-prueba="ir-pedido">Ver la lista<Icono n="flecha" tam={16} /></a>
+        </section>
+      </aside>
+    </div>
   {/if}
 
-  {#if !estado.visibles.length}
-    <div class="tarjeta todo-al-dia">
-      <div class="gran"><Icono n="check" tam={36} /></div>
-      <h2>Todo al día</h2>
-      <p class="suave">{estado.ocultos ? 'No queda nada por ver (hay avisos que has quitado).' : 'No hay nada pendiente. Buen momento para revisar los pacientes o preparar con adelanto.'}</p>
-      <button class="btn principal" onclick={() => ir('pacientes')}>Ver pacientes</button>
-    </div>
-  {:else}
-    {#each GRUPOS as gr (gr.g)}
-      {@const ts = estado.visibles.filter(t => t.gravedad === gr.g)}
-      {#if ts.length}
-        <section class="seccion" aria-label={gr.titulo}>
-          <h2>{gr.titulo} <span class="etiqueta {gr.g}">{ts.length}</span></h2>
-          {#each ts as t, i (gr.g + i + t.texto)}
-            {@const d = destino(t)}
-            <div class="tarea {t.gravedad}" class:visto={t.visto} data-prueba="aviso-hoy">
-              <div class="txt"><span class="rot"><Icono n={gr.icono} tam={16} />{gr.rot}{#if t.visto} · visto{/if}</span><div>{t.texto}</div></div>
-              <div class="acciones-aviso">
-                <button class="btn" onclick={() => (d.prep ? abrirPreparacion(d.prep) : ir(d.ruta))} aria-label="{d.texto}: {t.texto}">{d.texto}<Icono n="flecha" tam={16} /></button>
-                {#if t.tipo === 'alerta_calidad'}<button class="btn" onclick={() => ir('blisteres/lote')} data-prueba="hoy-buscar-lote" aria-label="Buscar por lote: {t.texto}">Buscar por lote<Icono n="flecha" tam={16} /></button>{/if}
-                {#if !t.protegido}
-                  {#if !t.visto}<button class="btn mini" type="button" onclick={() => verAviso(t)} data-prueba="aviso-visto" aria-label="Marcar como visto: {t.texto}">Marcar como visto</button>{/if}
-                  <button class="btn mini" type="button" onclick={() => sacarAviso(t)} data-prueba="aviso-quitar" aria-label="Quitar este aviso: {t.texto}">Quitar</button>
-                {/if}
-              </div>
-            </div>
-          {/each}
-        </section>
-      {/if}
-    {/each}
+  {#if abajo.length}
+    <section class="seccion" aria-labelledby="t-revisar">
+      <h2 id="t-revisar">Conviene revisar</h2>
+      {@render listaAvisos(abajo)}
+    </section>
   {/if}
   {#if hayVistos || estado.ocultos}
     <div class="fila margen-s suave" data-prueba="avisos-quitados">
@@ -220,4 +176,9 @@
       {#if estado.ocultos}<span>{estado.ocultos} {estado.ocultos === 1 ? 'aviso quitado' : 'avisos quitados'}.</span> <button class="btn mini" type="button" onclick={mostrarQuitados} data-prueba="mostrar-quitados">Mostrar de nuevo</button>{/if}
     </div>
   {/if}
+  <nav class="cifras-linea cifras" aria-label="La farmacia en cifras">
+    <a href="#/pacientes"><strong>{panel.cifras.pacientesActivos}</strong> {panel.cifras.pacientesActivos === 1 ? 'paciente activo' : 'pacientes activos'}</a>
+    <a href="#/cajas"><strong>{panel.cifras.cajasQueCaducan}</strong> {panel.cifras.cajasQueCaducan === 1 ? 'caja caducada o a punto' : 'cajas caducadas o a punto'}</a>
+    <a href="#/medicamentos"><strong>{panel.cifras.fichasIncompletas}</strong> {panel.cifras.fichasIncompletas === 1 ? 'ficha de medicamento por completar' : 'fichas de medicamento por completar'}</a>
+  </nav>
 {/if}

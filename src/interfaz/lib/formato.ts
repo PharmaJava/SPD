@@ -13,6 +13,8 @@ export function fechaLarga(iso?: string | null): string {
   const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
   return `${DIAS[(d.getUTCDay() + 6) % 7]} ${+m[3]} ${MESES[+m[2] - 1]} ${m[1]}`;
 }
+/** «dom 27 dic»: para fechas cercanas, donde el año sobra. */
+export function fechaCorta(iso?: string | null): string { return fechaLarga(iso).replace(/ \d{4}$/, ''); }
 export function mesAnio(iso?: string | null): string {
   const m = iso ? /^(\d{4})-(\d{2})/.exec(iso) : null;
   return m ? `${m[2]}/${m[1]}` : '—';

@@ -23,7 +23,7 @@ export const GRUPO_DE_METODO: Record<NombreMetodo, GrupoMetodo> = {
   verificarAuditoria: 'sistema', estadoCopias: 'sistema', crearCopia: 'sistema', desbloquearConCopia: 'sistema',
   listarCopias: 'sistema', restaurarCopia: 'sistema',
   // ApiClinica
-  panelHoy: 'clinica', listarPacientes: 'clinica', obtenerPaciente: 'clinica', guardarPaciente: 'clinica',
+  panelHoy: 'clinica', sugerirInicio: 'clinica', listarPacientes: 'clinica', obtenerPaciente: 'clinica', guardarPaciente: 'clinica',
   darDeBajaPaciente: 'clinica', listarCentros: 'clinica', guardarCentro: 'clinica', obtenerOCrearCentro: 'clinica', resumenOrigen: 'clinica', listarContactos: 'clinica',
   guardarContacto: 'clinica', listarSalud: 'clinica', guardarSalud: 'clinica', buscarMedicamentos: 'clinica',
   obtenerMedicamento: 'clinica', guardarMedicamento: 'clinica', analizarFichaTecnica: 'clinica',

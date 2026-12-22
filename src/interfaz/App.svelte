@@ -92,6 +92,8 @@
     { id: 'medicamentos', texto: 'Medicamentos', icono: 'medicamentos' }, { id: 'auditoria', texto: 'Auditoría', icono: 'auditoria' },
     { id: 'ajustes', texto: 'Ajustes', icono: 'ajustes' },
   ] as const;
+  // El menú se lee en tres tandas: el trabajo del día, los blísteres y lo que se toca de vez en cuando. Mismo orden, mismos Alt+número.
+  const EMPIEZA_GRUPO = new Set<string>(['preparar', 'medicamentos']);
   const activa = $derived(NAV.some(n => n.id === $ruta.nombre) ? $ruta.nombre : 'hoy');
 
   // ───── Título de la ventana y foco al cambiar de pantalla ─────
@@ -282,6 +284,7 @@
       <div class="marca">SPD</div>
       <nav class="apilado" style="display:flex;flex-direction:column;gap:.25rem">
         {#each NAV as n, i (n.id)}
+          {#if EMPIEZA_GRUPO.has(n.id)}<span class="separa-nav" aria-hidden="true"></span>{/if}
           <a class="nav" class:activo={activa === n.id} href="#/{n.id}" aria-current={activa === n.id ? 'page' : undefined} aria-keyshortcuts="Alt+{i + 1}" title="{n.texto} (Alt+{i + 1})"><Icono n={n.icono} /><span class="espacio">{n.texto}</span><kbd class="tecla-nav" aria-hidden="true">Alt {i + 1}</kbd></a>
         {/each}
       </nav>

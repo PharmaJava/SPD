@@ -300,7 +300,7 @@
 
 <div class="dos-col">
   <div class="apilado">
-    <section class="tarjeta">
+    <section class="tarjeta" class:para-quien={!!paciente}>
       <BuscaPaciente bind:paciente idInicial={pacienteId} enfocar={!pacienteId} etiqueta="¿De quién es la caja?" onElegir={() => setTimeout(() => campoEscaneo?.focus(), 0)} />
       {#if paciente}
         <div class="campo sin-margen">
@@ -321,8 +321,7 @@
           placeholder="Pasa el lector por la caja…" autocomplete="off" spellcheck="false" aria-label="Campo de escaneo: pasa el lector o escribe el código nacional" />
         <button class="btn grande" type="button" onclick={() => procesarEscaneo(escaneo)} disabled={!escaneo.trim()}>Leer <span class="atajo">Intro</span></button>
       </div>
-      <p class="suave pequeno sin-margen margen-s">Sin lector: escribe el código nacional y pulsa Intro; después el lote y la caducidad.</p>
-      <p class="suave pequeno sin-margen margen-s" data-prueba="pista-legible">¿El lector no lee el código? Escribe el texto que va debajo, con los paréntesis: <span class="mono">(01)…(17)…(10)…(21)…</span></p>
+      <p class="suave pequeno sin-margen margen-s" data-prueba="pista-legible">Sin lector, escribe el código nacional y pulsa Intro. Si el lector no lee el código, escribe el texto que va debajo, con los paréntesis: <span class="mono">(01)…(17)…(10)…(21)…</span></p>
       {#if errorEscaneo}<Nota gravedad="atencion">{errorEscaneo}</Nota>{/if}
       {#if exito}<Nota gravedad="ok" id="exito">{exito}</Nota>{/if}
     </section>
@@ -341,18 +340,18 @@
 
     <section class="tarjeta" aria-labelledby="t-datos">
       <h2 id="t-datos">Datos de la caja</h2>
-      <div class="dos-campos">
-        <div class="campo campo-grande"><label for="cn">Código nacional (CN)</label>
+      <div class="campos-caja">
+        <div class="campo"><label for="cn">Código nacional</label>
           <input id="cn" bind:value={cn} inputmode="numeric" autocomplete="off" class="mono" data-prueba="cn" />
           {#if errorCn}<span class="error-texto" role="alert">{errorCn}</span>{/if}</div>
-        <div class="campo campo-grande"><label for="unidades">Unidades de la caja</label>
-          <input id="unidades" bind:this={campoUnidades} value={unidadesTexto} oninput={(e) => { unidadesTxt = e.currentTarget.value; unidadesEditadas = true; }} onkeydown={enterUnidades} inputmode="numeric" autocomplete="off" class="mono" data-prueba="unidades" />
-          <span class="ayuda">Un número entero entre 1 y {maxUnidadesEnvase}.{#if medicamento?.unidadesEnvase}{' '}Del medicamento: {medicamento.unidadesEnvase}.{/if}</span></div>
-        <div class="campo campo-grande"><label for="lote">Lote <span class="suave">(obligatorio)</span></label>
+        <div class="campo"><label for="lote">Lote</label>
           <input id="lote" bind:this={campoLote} bind:value={lote} oninput={alLote} onblur={() => { lote = normalizarLote(lote); }} onkeydown={pasarA(() => campoCaducidad)} autocomplete="off" spellcheck="false" data-prueba="lote" /></div>
-        <div class="campo campo-grande"><label for="caducidad">Caducidad <span class="suave">(obligatoria)</span></label>
+        <div class="campo"><label for="caducidad">Caducidad</label>
           <input id="caducidad" bind:this={campoCaducidad} value={caducidad} oninput={alCaducidad} onkeydown={pasarA(() => campoUnidades)} inputmode="numeric" placeholder="MM/AAAA" autocomplete="off" class="mono" data-prueba="caducidad" />
-          <span class="ayuda">Escribe mes y año (12/2028) o la fecha completa (2028-12-31).</span></div>
+          <span class="ayuda">Mes y año (12/2028) o fecha completa.</span></div>
+        <div class="campo"><label for="unidades">Unidades</label>
+          <input id="unidades" bind:this={campoUnidades} value={unidadesTexto} oninput={(e) => { unidadesTxt = e.currentTarget.value; unidadesEditadas = true; }} onkeydown={enterUnidades} inputmode="numeric" autocomplete="off" class="mono" data-prueba="unidades" />
+          <span class="ayuda">{medicamento?.unidadesEnvase ? `La caja trae ${medicamento.unidadesEnvase}.` : `Entre 1 y ${maxUnidadesEnvase}.`}</span></div>
       </div>
       <details class="margen-s"><summary>Número de serie (sólo si la caja lo trae)</summary>
         <div class="campo margen-s"><input aria-label="Número de serie" bind:value={serie} autocomplete="off" spellcheck="false" data-prueba="serie" /></div>

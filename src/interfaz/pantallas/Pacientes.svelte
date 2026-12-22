@@ -45,11 +45,12 @@
 
 <div class="cabecera-pagina">
   <h1>Pacientes</h1><span class="espacio"></span>
+  <button class="btn enlace" onclick={() => (verResumen = !verResumen)} aria-expanded={verResumen}>{verResumen ? 'Ocultar' : 'Ver'} resumen por origen</button>
   <button class="btn principal" onclick={() => (nuevo = true)}><Icono n="mas" />Nuevo paciente</button>
 </div>
 
 <div class="filtros" role="search" aria-label="Filtros de pacientes">
-  <div class="campo" style="flex:1 1 280px;max-width:420px"><label for="f-pac-texto">Buscar</label>
+  <div class="campo" style="flex:1 1 200px;max-width:420px"><label for="f-pac-texto">Buscar</label>
     <input id="f-pac-texto" type="search" bind:value={texto} oninput={alEscribir} placeholder="Nombre o DNI" autocomplete="off" /></div>
   <div class="campo"><label for="f-pac-estado">Estado</label>
     <select id="f-pac-estado" bind:value={estado}><option value="activo">Activos</option><option value="pausado">Pausados</option><option value="baja">De baja</option><option value="todos">Todos</option></select></div>
@@ -69,7 +70,6 @@
   </div>
 {/if}
 
-<div class="fila" style="margin-bottom:.6rem"><button class="btn enlace" onclick={() => (verResumen = !verResumen)} aria-expanded={verResumen}>{verResumen ? 'Ocultar' : 'Ver'} resumen por origen</button></div>
 {#if verResumen}
   <section class="tarjeta seccion" aria-label="Resumen por origen">
     {#if !resumen}<Cargando />{:else}

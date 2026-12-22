@@ -20,6 +20,7 @@ use crate::estado::EstadoApp;
 /// Métodos del grupo, en el orden de `src/servicios/metodos.ts`.
 pub const METODOS: &[&str] = &[
     "panelHoy",
+    "sugerirInicio",
     "listarPacientes",
     "obtenerPaciente",
     "guardarPaciente",
@@ -80,6 +81,11 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
     Some(match metodo {
         // panelHoy() → PanelHoy
         "panelHoy" => responder(|| con_contexto(estado, panel::panel_hoy)),
+        // sugerirInicio(pacienteId: number) → PlanAgenda
+        "sugerirInicio" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            con_contexto(estado, |ctx| panel::sugerir_inicio(ctx, id))
+        }),
         // listarPacientes(filtro?: { texto?: string; estado?: EstadoPaciente | 'todos'; centroId?: number; origen?: OrigenPaciente; centroTipo?: TipoCentro }) → PacienteResumen[]
         "listarPacientes" => responder(|| {
             let f: Option<FiltroPacientes> = arg_opcional(args, 0)?;

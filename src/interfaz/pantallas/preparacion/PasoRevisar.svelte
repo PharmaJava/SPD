@@ -1,9 +1,9 @@
 <script lang="ts">
   /** Paso 1 · Revisar: periodo, validez y lo que dice el programa (bloqueos, avisos, caducidad del SPD). */
   import { spd } from '../../api.ts';
-  import type { Ajustes, Bloqueo, EvaluacionPreparacion } from '../../../servicios/api.ts';
+  import type { Ajustes, Bloqueo, EvaluacionPreparacion, PlanAgenda } from '../../../servicios/api.ts';
   import { entradasBloqueos, pedidor, vigente, type Pedido } from '../../lib/dominio.ts';
-  import { fecha, fechaLarga, hoyIso, sumarDias } from '../../lib/formato.ts';
+  import { fecha, fechaCorta, fechaLarga, hoyIso, sumarDias } from '../../lib/formato.ts';
   import '../../estilos/u2.css';
   import BuscaPaciente from './BuscaPaciente.svelte';
   import Leyenda from './Leyenda.svelte';
@@ -18,8 +18,8 @@
   import { SOLO_PARA_VALIDAR, type EntradaPreparar } from './tipos.ts';
 
 
-  let { entrada = $bindable(), pacienteIdInicial, ajustes, evaluacion, evaluando, errorEval, bloqueada = false, yaPreparado = false, onSiguiente, onHoja, onCajaAnadida }: {
-    entrada: EntradaPreparar; pacienteIdInicial?: number; ajustes: Ajustes | null; evaluacion: EvaluacionPreparacion | null;
+  let { entrada = $bindable(), pacienteIdInicial, plan = null, ajustes, evaluacion, evaluando, errorEval, bloqueada = false, yaPreparado = false, onSiguiente, onHoja, onCajaAnadida }: {
+    entrada: EntradaPreparar; pacienteIdInicial?: number; /** Hasta cuándo tiene blíster el paciente y desde qué día se propone el siguiente. */ plan?: PlanAgenda | null; ajustes: Ajustes | null; evaluacion: EvaluacionPreparacion | null;
     evaluando: boolean; errorEval: string; bloqueada?: boolean; onSiguiente: () => void; onHoja: () => void;
     /** El blíster ya está guardado como preparado (o más): su reparto no se cambia. */
     yaPreparado?: boolean;
@@ -55,9 +55,12 @@
     return sumarDias(hoy, 8 - dow);
   }
   const lunes = proximoLunes();
-  function modo(m: 'lunes' | 'hoy' | 'otra') {
+  // Con un blíster que aún dura, lo normal es seguir al día siguiente; si ese día es lunes u hoy, no se repite el botón.
+  const seguido = $derived(plan?.desdeSugerido && (plan.dias ?? 0) > 0 ? plan.desdeSugerido : null);
+  function modo(m: EntradaPreparar['modoInicio']) {
     entrada.modoInicio = m;
-    if (m === 'lunes') entrada.desde = lunes; else if (m === 'hoy') entrada.desde = hoy;
+    if (m === 'seguido' && seguido) entrada.desde = seguido;
+    else if (m === 'lunes') entrada.desde = lunes; else if (m === 'hoy') entrada.desde = hoy;
   }
   const estandar = $derived(ajustes?.diasValidezSpd ?? 14);
   const permiteExtendida = $derived(!!ajustes?.validezExtendidaPermitida);
@@ -84,7 +87,7 @@
       case 'CONSENTIMIENTO_NO_VIGENTE': return p ? { texto: 'Ir a Documentos', ruta: rutas.paciente(p, 'documentos') } : null;
       case 'PAUTA_INVALIDA': case 'NADA_QUE_PREPARAR': case 'TOMA_SIN_CELDA': case 'MOMENTO_INEXISTENTE':
         return p ? { texto: 'Revisar el tratamiento', ruta: rutas.paciente(p, 'tratamiento') } : null;
-      case 'PERIODO_NO_CABE': return entrada.modoInicio === 'hoy' ? null : { texto: 'Empezar hoy', hacer: () => modo('hoy') };
+      case 'PERIODO_NO_CABE': return entrada.modoInicio === 'hoy' || seguido ? null : { texto: 'Empezar hoy', hacer: () => modo('hoy') };
       case 'VALIDEZ_EXTENDIDA_NO_ACTIVADA': return { texto: 'Ir a Ajustes', ruta: '#/ajustes' };
       default: return solucionComun(codigo, texto, p);
     }
@@ -126,28 +129,27 @@
   <div class="campo">
     <span class="negrita" style="font-size:.9rem" id="lbl-inicio">Primer día de toma</span>
     <div class="fila" role="group" aria-labelledby="lbl-inicio">
-      <button type="button" class="btn" class:principal={entrada.modoInicio === 'lunes'} aria-pressed={entrada.modoInicio === 'lunes'} disabled={bloqueada} onclick={() => modo('lunes')}>Próximo lunes · {fecha(lunes)}</button>
-      <button type="button" class="btn" class:principal={entrada.modoInicio === 'hoy'} aria-pressed={entrada.modoInicio === 'hoy'} disabled={bloqueada} onclick={() => modo('hoy')}>Hoy · {fecha(hoy)}</button>
-      <button type="button" class="btn" class:principal={entrada.modoInicio === 'otra'} aria-pressed={entrada.modoInicio === 'otra'} disabled={bloqueada} onclick={() => modo('otra')}>Otra fecha</button>
+      {#if seguido}<button type="button" class="btn opcion" class:elegida={entrada.modoInicio === 'seguido'} aria-pressed={entrada.modoInicio === 'seguido'} disabled={bloqueada} onclick={() => modo('seguido')} data-prueba="inicio-seguido">Al acabar el anterior · {fechaCorta(seguido)}</button>{/if}
+      {#if seguido !== lunes}<button type="button" class="btn opcion" class:elegida={entrada.modoInicio === 'lunes'} aria-pressed={entrada.modoInicio === 'lunes'} disabled={bloqueada} onclick={() => modo('lunes')}>Próximo lunes · {fechaCorta(lunes)}</button>{/if}
+      <button type="button" class="btn opcion" class:elegida={entrada.modoInicio === 'hoy'} aria-pressed={entrada.modoInicio === 'hoy'} disabled={bloqueada} onclick={() => modo('hoy')}>Hoy · {fechaCorta(hoy)}</button>
+      <button type="button" class="btn opcion" class:elegida={entrada.modoInicio === 'otra'} aria-pressed={entrada.modoInicio === 'otra'} disabled={bloqueada} onclick={() => modo('otra')}>Otra fecha</button>
       {#if entrada.modoInicio === 'otra'}<input type="date" bind:value={entrada.desde} min={hoy} style="width:auto" aria-label="Primer día de toma" disabled={bloqueada} />{/if}
     </div>
-    <span class="ayuda">Empieza el {fechaLarga(entrada.desde)}.</span>
+    <span class="ayuda" data-prueba="texto-inicio">Empieza el {fechaLarga(entrada.desde)}.{#if plan?.ultimoFin}{' '}{(plan.dias ?? 0) > 0 ? `Tiene blíster hasta el ${fechaCorta(plan.ultimoFin)}.` : `Su último blíster se acabó el ${fechaCorta(plan.ultimoFin)}.`}{#if entrada.desde > (plan.desdeSugerido ?? entrada.desde)}{' '}<strong class="aviso-hueco">Quedan sin blíster del {fechaCorta(plan.desdeSugerido)} al {fechaCorta(sumarDias(entrada.desde, -1))}.</strong>{/if}{/if}</span>
   </div>
+  {#if permiteExtendida}
   <div class="campo">
     <span class="negrita" style="font-size:.9rem" id="lbl-validez">Validez del SPD <Ayuda titulo="Validez del SPD">Plazo máximo, contado desde el día de la preparación, durante el que se puede usar el blíster. El estándar de la farmacia se cambia en Ajustes → Validez del SPD; ampliarlo exige justificarlo.</Ayuda></span>
-    {#if permiteExtendida}
       <div class="fila" role="group" aria-labelledby="lbl-validez">
-        <button type="button" class="btn" class:principal={entrada.validez === estandar} aria-pressed={entrada.validez === estandar} disabled={bloqueada} onclick={() => (entrada.validez = estandar)}>{estandar} días (estándar)</button>
-        <button type="button" class="btn" class:principal={entrada.validez === 30} aria-pressed={entrada.validez === 30} disabled={bloqueada} onclick={() => (entrada.validez = 30)}>30 días (requiere justificación)</button>
+        <button type="button" class="btn opcion" class:elegida={entrada.validez === estandar} aria-pressed={entrada.validez === estandar} disabled={bloqueada} onclick={() => (entrada.validez = estandar)}>{estandar} días (estándar)</button>
+        <button type="button" class="btn opcion" class:elegida={entrada.validez === 30} aria-pressed={entrada.validez === 30} disabled={bloqueada} onclick={() => (entrada.validez = 30)}>30 días (requiere justificación)</button>
       </div>
       {#if entrada.validez > estandar}
         <label for="justif" class="negrita" style="font-size:.9rem">Justificación de la validez ampliada</label>
         <textarea id="justif" bind:value={entrada.justificacion} disabled={bloqueada} placeholder="Por qué se amplía y qué estabilidad se ha comprobado…"></textarea>
       {/if}
-    {:else}
-      <span>{estandar} días desde la preparación (estándar).</span>
-    {/if}
   </div>
+  {/if}
 </section>
 
 <div class="margen-m" aria-live="polite">

@@ -1539,6 +1539,100 @@ fn panel_preparaciones_en_borrador_preparadas_y_validadas_sin_entregar_las_entre
     assert_eq!(p["cifras"]["preparacionesPendientes"], 3);
 }
 
+// Agenda (hoy es 02/11/2026).
+
+fn fila<'a>(p: &'a Value, pid: i64) -> Option<&'a Value> {
+    p["agenda"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["pacienteId"] == pid)
+}
+
+#[test]
+fn agenda_quien_nunca_ha_tenido_blister_sale_como_primero() {
+    let e = escenario();
+    let p = panel(&e.m);
+    let f = fila(&p, id(&e.p)).unwrap();
+    assert_eq!(f["situacion"], "primero");
+    assert_eq!(f["paciente"], "Ana López Ruiz");
+    assert_eq!(f["desdeSugerido"], Value::Null);
+    assert_eq!(f["faltaConsentimiento"], false);
+}
+
+#[test]
+fn agenda_el_siguiente_empieza_al_acabar_el_ultimo_y_los_anulados_no_cuentan() {
+    let e = escenario();
+    let pid = id(&e.p);
+    preparacion(&e.m, pid, "entregado", "2026-10-26", "2026-11-04");
+    preparacion(&e.m, pid, "anulado", "2026-11-05", "2026-12-31");
+    let p = panel(&e.m);
+    let f = fila(&p, pid).unwrap();
+    assert_eq!(f["situacion"], "pronto");
+    assert_eq!(f["ultimoFin"], "2026-11-04");
+    assert_eq!(f["desdeSugerido"], "2026-11-05");
+    assert_eq!(f["sinEntregar"], false);
+    // Lo mismo que se propone al preparar.
+    let s = bien(e.m.api().llamar("sugerirInicio", json!([pid])));
+    assert_eq!(s["desdeSugerido"], "2026-11-05");
+    assert_eq!(s["ultimoFin"], "2026-11-04");
+}
+
+#[test]
+fn agenda_un_blister_hecho_sin_entregar_cuenta_para_la_fecha_pero_se_dice() {
+    let e = escenario();
+    let pid = id(&e.p);
+    preparacion(&e.m, pid, "entregado", "2026-10-26", "2026-11-01");
+    preparacion(&e.m, pid, "validado", "2026-11-02", "2026-11-08");
+    let p = panel(&e.m);
+    let f = fila(&p, pid).unwrap();
+    assert_eq!(f["ultimoFin"], "2026-11-08");
+    assert_eq!(f["sinEntregar"], true);
+}
+
+#[test]
+fn agenda_si_se_acabo_lo_dice_y_propone_hoy() {
+    let e = escenario();
+    preparacion(&e.m, id(&e.p), "entregado", "2026-10-19", "2026-10-25");
+    let p = panel(&e.m);
+    let f = fila(&p, id(&e.p)).unwrap();
+    assert_eq!(f["situacion"], "acabado");
+    assert_eq!(f["desdeSugerido"], "2026-11-02");
+}
+
+#[test]
+fn agenda_solo_pacientes_en_servicio_con_algo_que_emblistar_y_dice_si_falta_el_consentimiento() {
+    let e = escenario();
+    // Sin tratamiento: no hay nada que prepararle.
+    let sin = pac(&e.m, json!({ "nombre": "Blas", "dniNie": "" }));
+    let p = panel(&e.m);
+    assert!(fila(&p, id(&sin)).is_none());
+    e.m.bd()
+        .run(
+            "UPDATE documento_firmado SET revocado_en = '2026-11-01'",
+            [],
+        )
+        .unwrap();
+    assert_eq!(
+        fila(&panel(&e.m), id(&e.p)).unwrap()["faltaConsentimiento"],
+        true
+    );
+    // Pausado: no sale.
+    e.m.bd()
+        .run(
+            "UPDATE paciente SET estado = 'pausado' WHERE id = ?",
+            [id(&e.p)],
+        )
+        .unwrap();
+    assert!(fila(&panel(&e.m), id(&e.p)).is_none());
+}
+
+#[test]
+fn sugerir_inicio_de_un_paciente_que_no_existe_es_un_error() {
+    let m = farma();
+    assert!(m.api().llamar("sugerirInicio", json!([999])).is_err());
+}
+
 #[test]
 fn panel_ficha_de_medicamento_en_uso_sin_confirmar_y_revision_vencida() {
     let e = escenario();

@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 pub use spd_dominio::actualizaciones::VersionPublicada;
+pub use spd_dominio::agenda::PlanAgenda;
 pub use spd_dominio::alertas_calidad::TrazabilidadAlerta;
 pub use spd_dominio::aptitud_spd::Clasificacion;
 pub use spd_dominio::cambios_blister::{OmisionPreparacion, OrigenVerificacion};
@@ -2251,6 +2252,26 @@ pub struct TareaHoy {
     pub accion: Option<String>,
 }
 
+/// Una línea de la agenda de «Hoy»: a quién le toca blíster, desde cuándo y qué le falta para poder prepararlo.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FilaAgenda {
+    pub paciente_id: i64,
+    pub paciente: String,
+    pub centro_id: Option<i64>,
+    pub centro: Option<String>,
+    pub planta: Option<String>,
+    pub habitacion: Option<String>,
+    #[serde(flatten)]
+    pub plan: PlanAgenda,
+    /// El último blíster (el que marca `ultimo_fin`) está hecho o a medias, pero aún no lo tiene el paciente.
+    pub sin_entregar: bool,
+    /// Días que cubren las cajas en custodia (el tratamiento que menos). `None` si no se puede calcular.
+    pub cobertura_dias: Option<i64>,
+    /// Falta el consentimiento del servicio y la farmacia lo exige: se puede preparar, pero no validar.
+    pub falta_consentimiento: bool,
+}
+
 /// `PanelHoy.cifras`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -2269,6 +2290,8 @@ pub struct PanelHoy {
     pub tareas: Vec<TareaHoy>,
     pub cifras: CifrasHoy,
     pub copias: EstadoCopias,
+    /// Pacientes en servicio con algo que emblistar, por orden de urgencia.
+    pub agenda: Vec<FilaAgenda>,
 }
 
 // ───────────────────────────── Externo ─────────────────────────────

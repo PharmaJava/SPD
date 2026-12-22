@@ -15,7 +15,7 @@
   import QuienRecoge from './preparacion/QuienRecoge.svelte';
   import VistaPrevia from './preparacion/VistaPrevia.svelte';
   import type { DatosRecoge } from './preparacion/tipos.ts';
-  import { corto, mensaje, rutas } from './preparacion/util.ts';
+  import { corto, mensaje, rutas, tomarPaso } from './preparacion/util.ts';
   import { abrirEnPreparar, ESTADO_LOTE, guardarLote, leerLote, type LoteEnCurso } from './residencia/lote.ts';
 
   const hoy = hoyIso();
@@ -23,7 +23,11 @@
 
   let centros = $state<CentroDto[]>([]);
   let ajustes = $state<Ajustes | null>(null);
-  const previo = leerLote();
+  // Desde «Hoy» («Preparar el centro»): el centro y el primer día en que alguien se queda sin blíster.
+  function deHoy(): LoteEnCurso | null {
+    try { const x = JSON.parse(tomarPaso('spd.residencia.centro') ?? 'null'); return x?.centroId ? { centroId: Number(x.centroId), centro: '', desde: typeof x.desde === 'string' ? x.desde : proximoLunes(), dias: 7 } : null; } catch { return null; }
+  }
+  const previo = deHoy() ?? leerLote();
   let centroId = $state<number | null>(previo?.centroId ?? null);
   let desde = $state(previo?.desde ?? proximoLunes());
   let dias = $state<7 | 14 | 28>(previo?.dias ?? 7);

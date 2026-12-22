@@ -247,6 +247,7 @@ impl Api<'_> {
             }
             "necesidadesPedido" => salida(super::pedido::necesidades_pedido(ctx, de(a, 0)?)),
             "panelHoy" => salida(panel::panel_hoy(ctx)),
+            "sugerirInicio" => salida(panel::sugerir_inicio(ctx, req(a, 0)?)),
             otro => Err(ErrorSpd::new(
                 format!("método no portado: {otro}"),
                 "NO_IMPLEMENTADO",

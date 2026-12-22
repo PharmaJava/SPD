@@ -5,7 +5,7 @@
    */
   import { onMount } from 'svelte';
   import { spd, datos } from '../api.ts';
-  import type { Ajustes, EvaluacionPreparacion, EvaluarPreparacionParams, PreparacionDto, SustitucionEntrada, UsuarioPublico, VerificacionCaja } from '../../servicios/api.ts';
+  import type { Ajustes, EvaluacionPreparacion, EvaluarPreparacionParams, PlanAgenda, PreparacionDto, SustitucionEntrada, UsuarioPublico, VerificacionCaja } from '../../servicios/api.ts';
   import { diasHasta, fecha, hoyIso, sumarDias } from '../lib/formato.ts';
   import '../estilos/u2.css';
   import { hojaTrabajoHtml } from './preparacion/hoja.ts';
@@ -93,7 +93,8 @@
       else {
         const curso = leerLocal<{ preparacionId?: number; entrada?: EntradaPreparar; paso?: Paso } | null>(CLAVE_CURSO, null);
         if (curso?.preparacionId && (!pacienteId || curso.entrada?.paciente?.id === pacienteId)) await abrirExistente(curso.preparacionId, curso.paso);
-        else if (curso?.entrada && !pacienteId) { entrada = { ...nuevaEntrada(), ...curso.entrada, desde: curso.entrada.desde >= hoy ? curso.entrada.desde : proximoLunes() }; }
+        else if (curso?.entrada && !pacienteId) { entrada = { ...nuevaEntrada(), ...curso.entrada, desde: curso.entrada.desde >= hoy ? curso.entrada.desde : proximoLunes() };
+          fechaDada = curso.entrada.desde >= hoy ? curso.entrada.paciente?.id ?? null : null; }
       }
     } catch (e) { errorCarga = mensaje(e); borrarLocal(CLAVE_CURSO); }
     // Modo Residencia: sólo si este paciente es de ese centro (si no, esta pantalla trabaja como siempre).
@@ -126,6 +127,26 @@
     paso = p.estado === 'borrador' ? (pasoPreferido === 'revisar' ? 'revisar' : 'llenar') : 'validar';
   }
 
+  // Primer día propuesto: el siguiente al último blíster del paciente, para que no haya un hueco ni un solape. Lo calcula el
+  // programa (agenda) y se puede cambiar. No pisa una fecha que ya venga dada: un borrador retomado o el lote de una residencia.
+  let sugerencia = $state<{ id: number; plan: PlanAgenda | null } | null>(null);
+  let fechaDada = $state<number | null>(null);
+  const esperandoFecha = $derived(!!entrada.paciente && !preparacion && sugerencia?.id !== entrada.paciente.id);
+  $effect(() => {
+    const id = entrada.paciente?.id;
+    if (!listo || !id || preparacion || sugerencia?.id === id) return;
+    let vigente = true;
+    spd.sugerirInicio(id).then(r => {
+      if (!vigente) return;
+      const plan = r.ok ? r.datos : null;   // si no se sabe, se queda el día de siempre y se elige a mano
+      sugerencia = { id, plan };
+      if (lote || fechaDada === id || !plan?.desdeSugerido) return;
+      entrada.desde = plan.desdeSugerido;
+      entrada.modoInicio = (plan.dias ?? 0) > 0 ? 'seguido' : 'hoy';
+    });
+    return () => { vigente = false; };
+  });
+
   // Recuerda dónde se quedó (se retoma tras una interrupción)
   $effect(() => {
     if (!listo) return;
@@ -156,6 +177,7 @@
     const p = paramsEval(); const congelada = bloqueada; const ok = listo;
     if (!ok || congelada) return;
     if (!p) { evaluacion = null; errorEval = ''; return; }
+    if (esperandoFecha) { evaluando = true; return; }   // aún no se sabe desde qué día: no se evalúa un periodo que va a cambiar
     const mi = ++seq; evaluando = true;
     const t = setTimeout(async () => {
       const r = await spd.evaluarPreparacion(p);
@@ -255,7 +277,7 @@
   const hojaVista = $derived(evaluacion ? { html: hojaTrabajoHtml(evaluacion, { desde: entrada.desde, dias: entrada.dias }), imprimible: true, problemas: [], faltan: [] } : null);
 </script>
 
-<div class="cabecera-pagina">
+<div class="cabecera-pagina compacta">
   <div>
     <h1>Preparar un blíster</h1>
     <p class="subtitulo" data-prueba="cabecera-preparar">{entrada.paciente ? entrada.paciente.nombre : 'Revisa, llena y valida, paso a paso.'}{lote ? ` · ${lote.centro}` : ''}{preparacion ? ` · ${corto(preparacion.idPublico)}` : ''}{preparacion?.corrigeA ? ` · corrige a ${corto(preparacion.corrigeAIdPublico ?? '')}` : ''}</p>
@@ -284,7 +306,7 @@
     <button type="button" class="paso" class:activo={pasoVisual === p.id && !hecho(i)} class:hecho={hecho(i)} aria-current={pasoVisual === p.id ? 'step' : undefined}
       disabled={!puedeIrVisual(p.id)} onclick={() => (paso = p.id === 'etiqueta' ? 'validar' : p.id)} style="cursor:{puedeIrVisual(p.id) ? 'pointer' : 'default'};font:inherit;text-align:left" data-prueba="paso-{p.id}"
       title={p.ayuda}>
-      <span class="num" aria-hidden="true">{hecho(i) ? '✓' : i + 1}</span><span class="txt">{p.nombre}<small class="ayuda-paso">{p.ayuda}</small></span>
+      <span class="num" aria-hidden="true">{hecho(i) ? '✓' : i + 1}</span><span class="txt">{p.nombre}</span>
       <span class="solo-lectores">{hecho(i) ? '(hecho)' : pasoVisual === p.id ? '(paso actual)' : ''}</span>
     </button>
   {/each}
@@ -304,7 +326,7 @@
 {#if !listo}
   <div class="cargando-linea">Cargando…</div>
 {:else if paso === 'revisar'}
-  <PasoRevisar bind:entrada pacienteIdInicial={pacienteId} {ajustes} {evaluacion} {evaluando} {errorEval} {bloqueada}
+  <PasoRevisar bind:entrada pacienteIdInicial={pacienteId} plan={sugerencia?.id === entrada.paciente?.id ? sugerencia?.plan ?? null : null} {ajustes} {evaluacion} {evaluando} {errorEval} {bloqueada}
     yaPreparado={!!preparacion && preparacion.estado !== 'borrador'} onCajaAnadida={cajaAnadida}
     onSiguiente={() => (paso = 'llenar')} onHoja={() => (hojaAbierta = true)} />
 {:else if paso === 'llenar' && evaluacion}

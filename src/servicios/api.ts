@@ -491,15 +491,37 @@ export interface ResultadoGestionSinFirma {
 }
 
 export interface TareaHoy { tipo: string; gravedad: 'bloqueo' | 'atencion' | 'info'; texto: string; pacienteId?: number; accion?: string }
+/** 'acabado' = ya no tiene blíster · 'pronto' = se le acaba en una semana o menos · 'primero' = nunca ha tenido · 'mas_adelante' = cubierto de sobra. */
+export type SituacionAgenda = 'acabado' | 'pronto' | 'primero' | 'mas_adelante';
+export interface PlanAgenda {
+  situacion: SituacionAgenda;
+  /** Último día cubierto por un blíster no anulado. */
+  ultimoFin: string | null;
+  /** Primer día sin blíster (nunca antes de hoy): el que se propone para empezar. null si es el primero. */
+  desdeSugerido: string | null;
+  /** Días hasta quedarse sin blíster: 1 = se acaba hoy; 0 o menos = ya no tiene. */
+  dias: number | null;
+}
+/** A quién le toca blíster, desde cuándo y qué le falta. */
+export interface FilaAgenda extends PlanAgenda {
+  pacienteId: number; paciente: string; centroId: number | null; centro: string | null; planta: string | null; habitacion: string | null;
+  /** El último blíster (el que marca `ultimoFin`) aún no lo tiene el paciente. */
+  sinEntregar: boolean;
+  coberturaDias: number | null; faltaConsentimiento: boolean;
+}
 export interface PanelHoy {
   fecha: string;
   tareas: TareaHoy[];
   cifras: { pacientesActivos: number; preparacionesPendientes: number; cajasQueCaducan: number; pacientesSinCobertura: number; fichasIncompletas: number };
   copias: EstadoCopias;
+  /** Pacientes en servicio con algo que emblistar, por orden de urgencia. */
+  agenda: FilaAgenda[];
 }
 
 export interface ApiClinica {
   panelHoy(): Promise<Resultado<PanelHoy>>;
+  /** Desde qué día se propone el próximo blíster de un paciente (el siguiente al último que tiene). */
+  sugerirInicio(pacienteId: number): Promise<Resultado<PlanAgenda>>;
 
   listarPacientes(filtro?: { texto?: string; estado?: EstadoPaciente | 'todos'; centroId?: number; origen?: OrigenPaciente; centroTipo?: TipoCentro }): Promise<Resultado<PacienteResumen[]>>;
   obtenerPaciente(id: number): Promise<Resultado<PacienteDto>>;
