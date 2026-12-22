@@ -806,6 +806,9 @@ pub struct PacienteDto {
     pub proxima_revision: Option<String>,
     #[serde(default)]
     pub notas: Option<String>,
+    /// Sólo en `obtenerPaciente` y si no está activo: desde qué día (AAAA-MM-DD) está pausado, de baja…
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub estado_desde: Option<String>,
     /// Sólo al guardar: avisos que no bloquean (posible duplicado).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub avisos: Option<Vec<String>>,
@@ -868,6 +871,18 @@ pub struct NuevoPaciente {
     pub notas: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub avisos: Option<Vec<String>>,
+}
+
+/// `registrarRevision`: revisión del tratamiento hecha hoy, con la fecha de la próxima.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RevisionHecha {
+    #[serde(serialize_with = "numero::serialize")]
+    pub paciente_id: f64,
+    /// AAAA-MM-DD.
+    pub proxima: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nota: Option<String>,
 }
 
 /// Fila de la lista de pacientes.

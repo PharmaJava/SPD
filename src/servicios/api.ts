@@ -268,10 +268,12 @@ export interface PacienteDto {
   centroId?: number | null; planta?: string | null; habitacion?: string | null; necesitaBraille: boolean; letraGrande: boolean;
   estado: EstadoPaciente; motivoEstado?: string | null; altaEn: string; bajaEn?: string | null;
   proximaRevision?: string | null; notas?: string | null;
+  /** Sólo en obtenerPaciente y si no está activo: desde qué día está pausado, de baja… (AAAA-MM-DD). */
+  estadoDesde?: string | null;
   /** Sólo al guardar (guardarPaciente): avisos que no bloquean, p. ej. posible paciente duplicado (mismo nombre, apellidos y fecha de nacimiento). */
   avisos?: string[];
 }
-export type NuevoPaciente = Omit<PacienteDto, 'id' | 'idPublico' | 'altaEn' | 'bajaEn' | 'estado' | 'motivoEstado'> & { id?: number };
+export type NuevoPaciente = Omit<PacienteDto, 'id' | 'idPublico' | 'altaEn' | 'bajaEn' | 'estado' | 'motivoEstado' | 'estadoDesde'> & { id?: number };
 
 /** Fila de la lista de pacientes: lo que hace falta para decidir sin abrir la ficha. */
 export interface PacienteResumen {
@@ -505,6 +507,8 @@ export interface ApiClinica {
   obtenerPaciente(id: number): Promise<Resultado<PacienteDto>>;
   guardarPaciente(p: NuevoPaciente): Promise<Resultado<PacienteDto>>;
   darDeBajaPaciente(id: number, motivo: string, estado: Exclude<EstadoPaciente, 'activo'>): Promise<Resultado<PacienteDto>>;
+  /** Vuelve al servicio quien está pausado o de baja (con motivo). De «fallecido» sólo con `fueUnError = true` (se marcó por error). */
+  reactivarPaciente(id: number, motivo: string, fueUnError?: boolean): Promise<Resultado<PacienteDto>>;
   listarCentros(): Promise<Resultado<CentroDto[]>>;
   guardarCentro(c: Omit<CentroDto, 'id' | 'tipo' | 'activo'> & { id?: number; tipo?: TipoCentro; activo?: boolean }): Promise<Resultado<CentroDto>>;
   /** Devuelve el centro con ese nombre (sin distinguir mayúsculas, tildes ni espacios) o lo crea con el tipo dado. */

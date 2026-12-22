@@ -24,7 +24,6 @@
   <div>
     <section class="seccion">
       <h2>Qué hay que hacer</h2>
-      {#if paciente.estado !== 'activo'}<Aviso tipo="atencion" titulo="Paciente {paciente.estado === 'baja' ? 'de baja' : paciente.estado === 'pausado' ? 'pausado' : 'fallecido'}">{paciente.motivoEstado ?? 'No se preparan blísteres para este paciente.'}</Aviso>{/if}
       {#if consent && !consent.completo}
         <Aviso tipo={consent.exigido ? 'atencion' : 'info'} titulo={consent.exigido ? 'Faltan consentimientos' : 'Consentimientos pendientes (la farmacia no los exige para validar)'}>{#if consent.faltan.length}Sin firmar: {tit(consent.faltan)}. {/if}{#if consent.desactualizados.length}Desactualizados: {tit(consent.desactualizados)}. {/if}{#if consent.revocados.length}Revocados: {tit(consent.revocados)}. {/if}
           <button class="btn enlace" onclick={() => irA('documentos')}>Ir a documentos</button></Aviso>

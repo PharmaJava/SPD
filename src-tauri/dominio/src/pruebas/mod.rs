@@ -35,6 +35,7 @@ mod otra_caja;
 mod pedido;
 mod preparacion;
 mod recogida;
+mod situacion_paciente;
 mod trazabilidad_lote;
 mod verif_auditoria_aptitud;
 mod verif_calendario_disposicion;

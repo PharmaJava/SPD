@@ -13,6 +13,7 @@ pub mod pacientes;
 pub mod panel;
 pub mod pautas;
 pub mod pedido;
+pub mod situacion;
 pub mod tratamientos;
 
 #[cfg(test)]

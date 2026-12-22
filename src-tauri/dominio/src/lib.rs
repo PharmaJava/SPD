@@ -34,6 +34,7 @@ pub mod otra_caja;
 pub mod pedido;
 pub mod preparacion;
 pub mod recogida;
+pub mod situacion_paciente;
 pub mod tipo_blister;
 pub mod tipos;
 pub mod trazabilidad_lote;

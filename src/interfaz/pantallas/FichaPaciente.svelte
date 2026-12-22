@@ -11,6 +11,8 @@
   import Cobertura from '../componentes/Cobertura.svelte';
   import Ayuda from '../componentes/Ayuda.svelte';
   import NoEncontrado from './NoEncontrado.svelte';
+  import ReactivarPaciente from './paciente/ReactivarPaciente.svelte';
+  import { fecha } from '../lib/formato.ts';
   import Resumen from './paciente/Resumen.svelte';
   import Datos from './paciente/Datos.svelte';
   import Tratamientos from './paciente/Tratamientos.svelte';
@@ -40,6 +42,14 @@
   $effect(() => { const p = pestana && PEST.includes(pestana) ? pestana : 'resumen'; if (p !== untrack(() => activa)) activa = p; });
   $effect(() => { const destino = `#/pacientes/${id}` + (activa === 'resumen' ? '' : '/' + activa); if (location.hash !== destino) history.replaceState(null, '', destino); });
   const irA = (p: string) => (activa = p);
+  // Quien no está activo se ve en cualquier pestaña: desde cuándo, por qué y cómo vuelve.
+  let reactivando = $state(false);
+  const tituloSituacion = $derived.by(() => {
+    if (!paciente || paciente.estado === 'activo') return '';
+    const d = paciente.estadoDesde ? fecha(paciente.estadoDesde) : null;
+    if (paciente.estado === 'fallecido') return 'Consta como fallecido' + (d ? ` (anotado el ${d})` : '');
+    return ESTADOS_PACIENTE[paciente.estado] + (d ? ` desde el ${d}` : '');
+  });
 
   const alergias = $derived(salud.filter(s => s.vigente && s.tipo === 'alergia'));
   const otros = $derived(salud.filter(s => s.vigente && ['disfagia', 'insuficiencia_renal', 'insuficiencia_hepatica', 'embarazo_lactancia', 'intolerancia'].includes(s.tipo)));
@@ -94,6 +104,12 @@
       <div class="dato"><span class="rotulo">Cobertura <Ayuda titulo="Cobertura">Días que cubren las cajas registradas con la pauta actual. Se cuenta el medicamento que antes se acaba: si uno no tiene cajas, sale «Sin cobertura».</Ayuda></span><Cobertura dias={cobertura} /></div>
     </div>
   </div>
+
+  {#if paciente.estado !== 'activo'}
+    <div data-prueba="aviso-situacion"><Aviso tipo="atencion" titulo={tituloSituacion}>{#if paciente.motivoEstado}<strong>Motivo:</strong> {paciente.motivoEstado.replace(/\.+$/, '')}.{' '}{/if}Ahora no se le preparan blísteres.
+      <button class="btn enlace" type="button" onclick={() => (reactivando = true)}>{paciente.estado === 'fallecido' ? 'Se marcó por error' : 'Volver a activar'}</button></Aviso></div>
+  {/if}
+  <ReactivarPaciente {paciente} bind:abierto={reactivando} alcambiar={cargar} />
 
   <div style="margin-top:1rem">
     <Pestanas bind:activa pestanas={[

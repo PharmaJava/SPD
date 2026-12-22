@@ -1,13 +1,15 @@
 //! Grupo «Clínica base» del contrato: `ApiClinica` hasta `importarAlertaCalidad`: panel, pacientes, centros, contactos,
 //! salud, medicamentos, tratamientos, pautas y envases.
 //!
-//! Los 31 métodos están portados: cada uno lee sus argumentos y llama al servicio de `spd_servicios::clinica`. Este
+//! Todos los métodos están portados: cada uno lee sus argumentos y llama al servicio de `spd_servicios::clinica`. Este
 //! fichero es sólo de este grupo.
 
 use std::sync::Arc;
 
 use serde_json::Value;
-use spd_servicios::clinica::{envases, medicamentos, pacientes, panel, pedido, tratamientos};
+use spd_servicios::clinica::{
+    envases, medicamentos, pacientes, panel, pedido, situacion, tratamientos,
+};
 use spd_servicios::contrato::{
     AlertaCalidadEntrada, AtcEntrada, CentroEntrada, CentroNombreTipo, ContactoEntrada,
     EntradaEnvaseParams, EstadoBajaPaciente, EstadoCierreEnvase, FiltroPacientes,
@@ -24,6 +26,7 @@ pub const METODOS: &[&str] = &[
     "obtenerPaciente",
     "guardarPaciente",
     "darDeBajaPaciente",
+    "reactivarPaciente",
     "listarCentros",
     "guardarCentro",
     "obtenerOCrearCentro",
@@ -108,6 +111,15 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
             let e: EstadoBajaPaciente = arg(args, 2)?;
             con_contexto(estado, |ctx| {
                 pacientes::dar_de_baja_paciente(ctx, id, motivo.as_deref(), e)
+            })
+        }),
+        // reactivarPaciente(id: number, motivo: string, fueUnError?: boolean) → PacienteDto
+        "reactivarPaciente" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            let motivo: Option<String> = arg_opcional(args, 1)?;
+            let error: Option<bool> = arg_opcional(args, 2)?;
+            con_contexto(estado, |ctx| {
+                situacion::reactivar_paciente(ctx, id, motivo.as_deref(), error == Some(true))
             })
         }),
         // listarCentros() → CentroDto[]

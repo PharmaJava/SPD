@@ -90,7 +90,8 @@
       tsiCcaa: n(p.tsiCcaa), aseguradora: n(p.aseguradora), direccion: n(p.direccion), codigoPostal: n(p.codigoPostal), municipio: n(p.municipio),
       telefono: n(p.telefono), telefono2: n(p.telefono2), email: n(p.email), centroId, planta: centroId === null ? null : n(p.planta), habitacion: centroId === null ? null : n(p.habitacion),
       necesitaBraille: p.necesitaBraille, letraGrande: p.letraGrande, notas: n(p.notas),
-      proximaRevision: ini?.proximaRevision ?? null,
+      // La de AHORA (`inicial`), no la de cuando se abrió el formulario: «Revisión hecha» puede haberla movido entretanto.
+      proximaRevision: inicial?.proximaRevision ?? null,
     };
     const r = await spd.guardarPaciente(dto);
     ocupado = false;
