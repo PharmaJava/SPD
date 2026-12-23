@@ -74,12 +74,12 @@
 {:else if !filas}<Cargando />
 {:else}
   <div class="scroll-x"><table class="tabla" data-prueba="usuarios">
-    <thead><tr><th>Nombre</th><th>Iniciales</th><th>Función</th>{#if esTitular}<th></th>{/if}</tr></thead>
+    <thead><tr><th>Nombre</th><th>Función</th>{#if esTitular}<th></th>{/if}</tr></thead>
     <tbody>{#each filas as u (u.id)}
       <tr data-usuario={u.id}>
-        <td class="negrita">{u.nombre}{#if u.activo === false} <span class="etiqueta">Desactivado el {fecha(u.bajaEn)}</span>{/if}{#if u.entraSolo} <span class="etiqueta">El programa se abre con esta cuenta</span>{/if}</td>
-        <td>{u.iniciales}</td><td>{nombreRol(u.rol)}</td>
-        {#if esTitular}<td class="derecha nowrap">
+        <td><strong>{u.nombre}</strong> <span class="suave">{u.iniciales}</span>{#if u.activo === false} <span class="etiqueta">Desactivado el {fecha(u.bajaEn)}</span>{/if}{#if u.entraSolo} <span class="etiqueta">El programa se abre con esta cuenta</span>{/if}</td>
+        <td>{nombreRol(u.rol)}</td>
+        {#if esTitular}<td class="derecha">
           {#if u.activo === false}<button class="btn mini" type="button" onclick={() => pedir('reactivar', u)}>Volver a activar</button>
           {:else}
             <button class="btn mini" type="button" onclick={() => pedir('rol', u)} aria-label="Cambiar la función de {u.nombre}">Función</button>
