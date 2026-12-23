@@ -35,9 +35,10 @@ Si no hay lector o no se lee: entrada manual con los mismos controles. **Lote y 
 
 ## 4.3 Preparar un periodo
 
-1. **Panel «Hoy»**: pacientes con blíster que empieza en los próximos días,
-   pacientes a los que les faltan unidades, envases que caducan.
-2. Elegir paciente(s) y periodo (normalmente 7 días). En residencias,
+1. **Panel «Hoy»**, «A quién le toca»: los pacientes por el último día que
+   cubre su blíster, con lo que les falta de cajas; debajo, lo que caduca.
+2. Elegir paciente(s) y periodo (normalmente 7 días, desde el día siguiente
+   al último blíster: ni hueco ni solape). En residencias,
    preparación por lotes de pacientes.
 3. El programa calcula, con la pauta vigente de cada día:
    - el **mapa del blíster** (día × toma → medicamentos y unidades);
@@ -51,7 +52,10 @@ Si no hay lector o no se lee: entrada manual con los mismos controles. **Lote y 
    trabajo con el mapa, para trabajar en la mesa).
 5. **Llenado guiado por medicamento**: se escanea la caja → el programa
    resalta en el mapa los alvéolos donde va y cuántas unidades → se confirma.
-   Escanear una caja que no corresponde **pita y bloquea**.
+   Escanear una caja que no corresponde **pita y bloquea**. Lo que se va
+   poniendo se guarda en la base cifrada: si se interrumpe, se retoma, salvo
+   que la pauta o las cajas hayan cambiado (entonces se explica y se decide
+   con el blíster delante).
 6. Registro de temperatura y humedad de la sala.
 7. Estado `preparado`.
 

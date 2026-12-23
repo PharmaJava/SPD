@@ -4,7 +4,7 @@
    * los que están a medias → el resto de avisos, juntos por tipo.
    */
   import { spd } from '../api.ts';
-  import type { BlisterAfectadoDto, PanelHoy, PedidoSemanal, PreparacionDto, TareaHoy } from '../../servicios/api.ts';
+  import type { BlisterAfectadoDto, LlenadoEnCurso, PanelHoy, PedidoSemanal, PreparacionDto, TareaHoy } from '../../servicios/api.ts';
   import { ir } from '../router.ts';
   import { fecha, fechaLarga } from '../lib/formato.ts';
   import Cargando from '../componentes/Cargando.svelte';
@@ -22,8 +22,10 @@
   let panel = $state<PanelHoy | null>(null); let error = $state<string | null>(null);
   // Blísteres a medias (borrador, preparado o validado sin entregar): lo que ya devuelve listarPreparaciones.
   let enCurso = $state<PreparacionDto[] | null>(null); let errorCurso = $state<string | null>(null);
+  let llenados = $state<LlenadoEnCurso[]>([]);
   async function cargar() {
-    const [r, p] = await Promise.all([spd.panelHoy(), spd.listarPreparaciones({ estado: 'todas' })]);
+    const [r, p, l] = await Promise.all([spd.panelHoy(), spd.listarPreparaciones({ estado: 'todas' }), spd.listarLlenados()]);
+    if (l.ok) llenados = l.datos; else errorCurso = mensajeError(l);
     if (r.ok) panel = r.datos; else error = mensajeError(r);
     if (p.ok) enCurso = p.datos.filter(x => x.estado === 'borrador' || x.estado === 'preparado' || x.estado === 'validado');
     else errorCurso = mensajeError(p);
@@ -155,7 +157,7 @@
           <h2 id="t-curso">A medias</h2>
           {#if errorCurso}<Aviso tipo="atencion" titulo="No se han podido cargar los blísteres a medias">{errorCurso}</Aviso>
           {:else if !enCurso}<Cargando />
-          {:else}<EnCurso preparaciones={enCurso} abrir={abrirPreparacion} />{/if}
+          {:else}<EnCurso preparaciones={enCurso} {llenados} abrir={abrirPreparacion} seguir={(l) => { dejarPaso('spd.abrirLlenado', String(l.id)); ir('preparar'); }} />{/if}
         </section>
         <section class="tarjeta" aria-labelledby="t-pedido" data-prueba="resumen-pedido">
           <h2 id="t-pedido">Qué cajas pedir</h2>
