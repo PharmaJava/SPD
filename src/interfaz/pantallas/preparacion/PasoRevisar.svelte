@@ -55,7 +55,7 @@
     return sumarDias(hoy, 8 - dow);
   }
   const lunes = proximoLunes();
-  // Con un blíster que aún dura, lo normal es seguir al día siguiente; si ese día es lunes u hoy, no se repite el botón.
+  // Con un blíster que aún dura, lo normal es seguir al día siguiente. Antes de ese día se solaparía: no se ofrece.
   const seguido = $derived(plan?.desdeSugerido && (plan.dias ?? 0) > 0 ? plan.desdeSugerido : null);
   function modo(m: EntradaPreparar['modoInicio']) {
     entrada.modoInicio = m;
@@ -102,14 +102,15 @@
     <Icono n={bloqueosQueImpiden.length ? 'bloqueo' : bloqueosDeValidar.length || evaluacion.avisos.length ? 'alerta' : 'ok'} tam={26} />
     <div>
       {#if bloqueosQueImpiden.length}
-        <strong>Todavía no se puede preparar.</strong> {bloqueosQueImpiden.length === 1 ? 'Hay 1 cosa' : `Hay ${bloqueosQueImpiden.length} cosas`} que resolver: están más abajo, en rojo, con su botón para arreglarlas.
+        <strong>Todavía no se puede preparar.</strong> {bloqueosQueImpiden.length === 1 ? 'Hay 1 cosa que resolver: está más abajo, en rojo, con su botón para arreglarla.' : `Hay ${bloqueosQueImpiden.length} cosas que resolver: están más abajo, en rojo, con su botón para arreglarlas.`}
       {:else}
         <strong>Se puede preparar.</strong>
         {#if bloqueosDeValidar.length}Pero no se podrá validar hasta resolver {bloqueosDeValidar.length === 1 ? '1 cosa' : `${bloqueosDeValidar.length} cosas`} (en ámbar, abajo).{/if}
         {#if evaluacion.avisos.length}Lee {evaluacion.avisos.length === 1 ? 'el aviso' : `los ${evaluacion.avisos.length} avisos`} de «Ten en cuenta».{/if}
-        Revisa el mapa y pulsa «Empezar a llenar».
+        Comprueba lo que se va a preparar y empieza.
       {/if}
     </div>
+    {#if puedeSeguir}<span class="espacio"></span><button class="btn principal" type="button" onclick={onSiguiente} data-prueba="empezar-llenar-arriba">{bloqueada ? 'Seguir llenando' : 'Empezar a llenar'} →</button>{/if}
   </div>
 {/if}
 
@@ -130,8 +131,8 @@
     <span class="negrita" style="font-size:.9rem" id="lbl-inicio">Primer día de toma</span>
     <div class="fila" role="group" aria-labelledby="lbl-inicio">
       {#if seguido}<button type="button" class="btn opcion" class:elegida={entrada.modoInicio === 'seguido'} aria-pressed={entrada.modoInicio === 'seguido'} disabled={bloqueada} onclick={() => modo('seguido')} data-prueba="inicio-seguido">Al acabar el anterior · {fechaCorta(seguido)}</button>{/if}
-      {#if seguido !== lunes}<button type="button" class="btn opcion" class:elegida={entrada.modoInicio === 'lunes'} aria-pressed={entrada.modoInicio === 'lunes'} disabled={bloqueada} onclick={() => modo('lunes')}>Próximo lunes · {fechaCorta(lunes)}</button>{/if}
-      <button type="button" class="btn opcion" class:elegida={entrada.modoInicio === 'hoy'} aria-pressed={entrada.modoInicio === 'hoy'} disabled={bloqueada} onclick={() => modo('hoy')}>Hoy · {fechaCorta(hoy)}</button>
+      {#if !seguido || lunes > seguido}<button type="button" class="btn opcion" class:elegida={entrada.modoInicio === 'lunes'} aria-pressed={entrada.modoInicio === 'lunes'} disabled={bloqueada} onclick={() => modo('lunes')}>Próximo lunes · {fechaCorta(lunes)}</button>{/if}
+      {#if !seguido}<button type="button" class="btn opcion" class:elegida={entrada.modoInicio === 'hoy'} aria-pressed={entrada.modoInicio === 'hoy'} disabled={bloqueada} onclick={() => modo('hoy')}>Hoy · {fechaCorta(hoy)}</button>{/if}
       <button type="button" class="btn opcion" class:elegida={entrada.modoInicio === 'otra'} aria-pressed={entrada.modoInicio === 'otra'} disabled={bloqueada} onclick={() => modo('otra')}>Otra fecha</button>
       {#if entrada.modoInicio === 'otra'}<input type="date" bind:value={entrada.desde} min={hoy} style="width:auto" aria-label="Primer día de toma" disabled={bloqueada} />{/if}
     </div>

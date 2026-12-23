@@ -153,7 +153,7 @@
           {:else if !pedido}<p class="suave sin-margen">Calculando…</p>
           {:else}
             <p class="sin-margen">
-              {#if pedido.medicamentos.length}Faltan <strong>{pedido.medicamentos.length} {pedido.medicamentos.length === 1 ? 'medicamento' : 'medicamentos'}</strong>{cajasPedido ? `, unas ${cajasPedido} ${cajasPedido === 1 ? 'caja' : 'cajas'}` : ''}{sinTamano ? ' (de alguno no se sabe el tamaño de la caja)' : ''}, para los próximos {pedido.dias} días (hasta el {fecha(pedido.hasta)}).
+              {#if pedido.medicamentos.length}{pedido.medicamentos.length === 1 ? 'Falta' : 'Faltan'} <strong>{pedido.medicamentos.length} {pedido.medicamentos.length === 1 ? 'medicamento' : 'medicamentos'}</strong>{cajasPedido ? `, unas ${cajasPedido} ${cajasPedido === 1 ? 'caja' : 'cajas'}` : ''}{sinTamano ? ' (de alguno no se sabe el tamaño de la caja)' : ''}, para los próximos {pedido.dias} días (hasta el {fecha(pedido.hasta)}).
               {:else}No falta nada para los próximos {pedido.dias} días con las pautas y las cajas registradas.{/if}
               {#if pedido.revisarAMano.length} <span class="etiqueta info">{pedido.revisarAMano.length} para revisar a mano</span>{/if}
             </p>

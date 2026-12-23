@@ -138,7 +138,8 @@ try {
   comprobar(/CN 600001/.test(await P(`tarjeta-med-${tA.id}`).innerText()), 'tarjeta con el CN');
   comprobar(await P('medicamento-completado').isDisabled(), 'sin escanear, «Medicamento completado» no se puede pulsar');
   comprobar((await P('cantidad').count()) === 0, 'sin escanear no se enciende ningún alvéolo');
-  await P(`omitir-${tC.id}`).click(); await pag.waitForSelector('[data-prueba="motivo-cambio"]');
+  // Omitir y sustituir salen en el medicamento elegido
+  await P(`tarjeta-med-${tC.id}`).getByRole('button').first().click(); await P(`omitir-${tC.id}`).click(); await pag.waitForSelector('[data-prueba="motivo-cambio"]');
   await P('aceptar-cambio').click(); await pag.waitForTimeout(300);
   comprobar(await pag.locator('dialog[open]').count() === 1, 'sin motivo no se omite');
   await P('motivo-cambio').fill('Suspendido por el médico hasta la próxima revisión (inventado)');

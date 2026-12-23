@@ -6,7 +6,7 @@
   import { onMount } from 'svelte';
   import { spd, datos } from '../api.ts';
   import type { Ajustes, EvaluacionPreparacion, EvaluarPreparacionParams, PlanAgenda, PreparacionDto, SustitucionEntrada, UsuarioPublico, VerificacionCaja } from '../../servicios/api.ts';
-  import { diasHasta, fecha, hoyIso, sumarDias } from '../lib/formato.ts';
+  import { diasHasta, fechaCorta, hoyIso, sumarDias } from '../lib/formato.ts';
   import '../estilos/u2.css';
   import { hojaTrabajoHtml } from './preparacion/hoja.ts';
   import Modal from './preparacion/Modal.svelte';
@@ -16,7 +16,7 @@
   import PasoValidar from './preparacion/PasoValidar.svelte';
   import type { EntradaPreparar } from './preparacion/tipos.ts';
   import VistaPrevia from './preparacion/VistaPrevia.svelte';
-  import { borrarLocal, cargarSesion, corto, guardarLocal, leerLocal, mensaje, nombrePdfSugerido, tomarPaso } from './preparacion/util.ts';
+  import { borrarLocal, cargarSesion, corto, guardarLocal, leerLocal, mensaje, nombrePdfSugerido, rutas, tomarPaso } from './preparacion/util.ts';
   import { avisar, mensajeError } from '../componentes/util.ts';
   import Icono from '../componentes/Icono.svelte';
   import { abrirEnPreparar, dejarLote, leerLote, rutaResidencia, siguiente } from './residencia/lote.ts';
@@ -60,7 +60,13 @@
     try {
       const f = await siguiente(lote, entrada.paciente?.id);
       if (f) abrirEnPreparar(f, lote);
-      else { avisar('No queda nadie por preparar en esta residencia.', 'ok'); location.hash = rutaResidencia; }
+      else {
+        const r = await spd.loteResidencia({ centroId: lote.centroId, desde: lote.desde, dias: lote.dias });
+        const n = r.ok ? r.datos.resumen.bloqueado : 0;
+        if (n) avisar(n === 1 ? 'Sólo queda 1 residente, y está bloqueado: en la lista pone qué le falta.' : `Sólo quedan ${n} residentes, y están bloqueados: en la lista pone qué les falta.`, 'atencion');
+        else avisar('No queda nadie por preparar en esta residencia.', 'ok');
+        location.hash = rutaResidencia;
+      }
     } catch (e) { avisar(mensaje(e), 'bloqueo'); } finally { buscandoSiguiente = false; }
   }
   function salirDeResidencia() { dejarLote(); lote = null; }
@@ -147,10 +153,23 @@
     return () => { vigente = false; };
   });
 
+  // Las alergias, junto al nombre y en los cuatro pasos: quien llena y quien valida las tiene delante.
+  let alergias = $state<string[]>([]);
+  $effect(() => {
+    const id = entrada.paciente?.id; alergias = [];
+    if (!id) return;
+    let vigente = true;
+    spd.listarSalud(id).then(r => { if (vigente && r.ok) alergias = r.datos.filter(x => x.tipo === 'alergia' && x.vigente).map(x => x.descripcion); });
+    return () => { vigente = false; };
+  });
+  // Cada paso empieza por arriba: al validar se aterrizaba en el final de la página, con los avisos fuera de la vista.
+  $effect(() => { void [paso, preparacion?.id]; document.querySelector('.contenido')?.scrollTo(0, 0); });
+
   // Recuerda dónde se quedó (se retoma tras una interrupción)
   $effect(() => {
     if (!listo) return;
-    if (preparacion?.estado === 'entregado' || preparacion?.estado === 'anulado') { borrarLocal(CLAVE_CURSO); return; }
+    // Validado, ya no está en curso: «Preparar un blíster» empieza uno nuevo (para entregarlo se abre desde Hoy o Blísteres).
+    if (preparacion && !['borrador', 'preparado'].includes(preparacion.estado)) { borrarLocal(CLAVE_CURSO); return; }
     guardarLocal(CLAVE_CURSO, { preparacionId: preparacion?.id, entrada: $state.snapshot(entrada), paso });
   });
 
@@ -255,7 +274,12 @@
     return r;
   }
   function cambioPreparacion(p: PreparacionDto) { preparacion = p; }
-  function nueva() { borrarLocal(CLAVE_CURSO); preparacion = null; evaluacion = null; entrada = { ...nuevaEntrada(), paciente: null }; paso = 'revisar'; errorMarcar = ''; errorCarga = ''; }
+  function nueva() {
+    borrarLocal(CLAVE_CURSO); preparacion = null; evaluacion = null; sugerencia = null; fechaDada = null;
+    entrada = { ...nuevaEntrada(), paciente: null }; paso = 'revisar'; errorMarcar = ''; errorCarga = '';
+    // La dirección lleva el paciente anterior: si se queda, esta misma pantalla lo vuelve a cargar.
+    if (pacienteId) location.hash = rutas.preparar();
+  }
 
   const puedeIr = (p: Paso) => p === 'revisar' ? !preparacion || preparacion.estado === 'borrador' || preparacion.estado === 'preparado'
     : p === 'llenar' ? !!evaluacion && (!preparacion || preparacion.estado === 'borrador' || preparacion.estado === 'preparado')
@@ -264,7 +288,7 @@
   type PasoVisual = Paso | 'etiqueta';
   const PASOS: { id: PasoVisual; nombre: string; ayuda: string }[] = [
     { id: 'revisar', nombre: 'Revisar', ayuda: 'Paciente, días y lo que impide preparar' },
-    { id: 'llenar', nombre: 'Llenar', ayuda: 'Alvéolo a alvéolo, con el mapa' },
+    { id: 'llenar', nombre: 'Llenar', ayuda: 'Poner cada medicamento donde marca el mapa' },
     { id: 'validar', nombre: 'Validar', ayuda: 'El farmacéutico compara con el mapa' },
     { id: 'etiqueta', nombre: 'Etiqueta y entrega', ayuda: 'Imprimir y registrar quién lo recoge' },
   ];
@@ -277,19 +301,42 @@
   const hojaVista = $derived(evaluacion ? { html: hojaTrabajoHtml(evaluacion, { desde: entrada.desde, dias: entrada.dias }), imprimible: true, problemas: [], faltan: [] } : null);
 </script>
 
-<div class="cabecera-pagina compacta">
-  <div>
-    <h1>Preparar un blíster</h1>
-    <p class="subtitulo" data-prueba="cabecera-preparar">{entrada.paciente ? entrada.paciente.nombre : 'Revisa, llena y valida, paso a paso.'}{lote ? ` · ${lote.centro}` : ''}{preparacion ? ` · ${corto(preparacion.idPublico)}` : ''}{preparacion?.corrigeA ? ` · corrige a ${corto(preparacion.corrigeAIdPublico ?? '')}` : ''}</p>
+<header class="cab-preparar">
+  <div class="quien" data-prueba="cabecera-preparar">
+    <h1>{entrada.paciente ? entrada.paciente.nombre : 'Preparar un blíster'}</h1>
+    <p class="subtitulo">{#if entrada.paciente}{paso === 'revisar' && !preparacion ? 'Preparar un blíster' : `Blíster del ${fechaCorta(entrada.desde)} al ${fechaCorta(sumarDias(entrada.desde, entrada.dias - 1))}`}{lote ? ` · ${lote.centro}` : ''}{preparacion ? ` · ${corto(preparacion.idPublico)}` : ''}{preparacion?.corrigeA ? ` · corrige a ${corto(preparacion.corrigeAIdPublico ?? '')}` : ''}{:else}Revisa, llena y valida, paso a paso.{/if}</p>
+    {#if alergias.length}<p class="alergias-paciente" data-prueba="alergias-preparar"><Icono n="alerta" tam={15} /><strong>Alergias:</strong> {alergias.join(' · ')}</p>{/if}
   </div>
-  <span class="espacio"></span>
-  {#if lote && posLote >= 0}
-    <span class="fila" style="gap:.3rem" data-prueba="lista-trabajo">
-      <button class="btn mini" type="button" onclick={() => moverLote(-1)} disabled={posLote <= 0} aria-label="Paciente anterior">← Anterior</button>
-      <span class="negrita" data-prueba="posicion-lista">Paciente {posLote + 1}/{filasLote.length}</span>
-      <button class="btn mini" type="button" onclick={() => moverLote(1)} disabled={posLote >= filasLote.length - 1} aria-label="Paciente siguiente">Siguiente →</button>
-    </span>
-  {:else if lista && posLista >= 0}
+  <nav class="pasos" aria-label="Pasos para preparar">
+    {#each PASOS as p, i (p.id)}
+      <button type="button" class="paso" class:activo={pasoVisual === p.id && !hecho(i)} class:hecho={hecho(i)} aria-current={pasoVisual === p.id ? 'step' : undefined}
+        disabled={!puedeIrVisual(p.id)} onclick={() => (paso = p.id === 'etiqueta' ? 'validar' : p.id)} style="cursor:{puedeIrVisual(p.id) ? 'pointer' : 'default'};font:inherit;text-align:left" data-prueba="paso-{p.id}"
+        title={p.ayuda}>
+        <span class="num" aria-hidden="true">{hecho(i) ? '✓' : i + 1}</span><span class="txt">{p.nombre}</span>
+        <span class="solo-lectores">{hecho(i) ? '(hecho)' : pasoVisual === p.id ? '(paso actual)' : ''}</span>
+      </button>
+    {/each}
+  </nav>
+  {#if preparacion || entrada.paciente}<button class="btn mini" type="button" onclick={nueva}>Cambiar de paciente</button>{/if}
+</header>
+
+{#if lote}
+  <div class="barra-residencia" id="modo-residencia">
+    <Icono n="residencia" tam={18} /><span><strong>Residencia: {lote.centro}</strong> · {lote.dias} días desde el {fechaCorta(lote.desde)}</span>
+    {#if posLote >= 0}
+      <span class="fila" style="gap:.3rem" data-prueba="lista-trabajo">
+        <button class="btn mini" type="button" onclick={() => moverLote(-1)} disabled={posLote <= 0} aria-label="Residente anterior de la lista">←</button>
+        <span class="negrita" data-prueba="posicion-lista">Paciente {posLote + 1}/{filasLote.length}</span>
+        <button class="btn mini" type="button" onclick={() => moverLote(1)} disabled={posLote >= filasLote.length - 1} aria-label="Residente siguiente de la lista">→</button>
+      </span>
+    {/if}
+    <span class="espacio"></span>
+    <a class="btn mini" href={rutaResidencia} data-prueba="volver-residencia">Volver a la lista</a>
+    <button class="btn mini" class:principal={validada} type="button" onclick={irAlSiguiente} disabled={buscandoSiguiente} data-prueba="siguiente-paciente">Siguiente por preparar <Icono n="flecha" tam={16} /></button>
+    <button class="btn enlace mini" type="button" onclick={salirDeResidencia} title="Dejar el modo Residencia" aria-label="Dejar el modo Residencia"><Icono n="x" tam={16} /></button>
+  </div>
+{:else if lista && posLista >= 0}
+  <div class="barra-residencia">
     <span class="fila" style="gap:.3rem" data-prueba="lista-trabajo">
       <span class="suave pequeno">{lista.titulo}</span>
       <button class="btn mini" type="button" onclick={() => moverLista(-1)} disabled={posLista <= 0}>← Anterior</button>
@@ -297,28 +344,7 @@
       <button class="btn mini" type="button" onclick={() => moverLista(1)} disabled={posLista >= lista.elementos.length - 1} data-prueba="lista-siguiente">Siguiente →</button>
       <button class="btn enlace" type="button" onclick={salirDeLista} title="Dejar la lista" aria-label="Dejar la lista"><Icono n="x" tam={16} /></button>
     </span>
-  {/if}
-  {#if preparacion || entrada.paciente}<button class="btn" type="button" onclick={nueva}>Empezar de nuevo</button>{/if}
-</div>
-
-<nav class="pasos" aria-label="Pasos para preparar">
-  {#each PASOS as p, i (p.id)}
-    <button type="button" class="paso" class:activo={pasoVisual === p.id && !hecho(i)} class:hecho={hecho(i)} aria-current={pasoVisual === p.id ? 'step' : undefined}
-      disabled={!puedeIrVisual(p.id)} onclick={() => (paso = p.id === 'etiqueta' ? 'validar' : p.id)} style="cursor:{puedeIrVisual(p.id) ? 'pointer' : 'default'};font:inherit;text-align:left" data-prueba="paso-{p.id}"
-      title={p.ayuda}>
-      <span class="num" aria-hidden="true">{hecho(i) ? '✓' : i + 1}</span><span class="txt">{p.nombre}</span>
-      <span class="solo-lectores">{hecho(i) ? '(hecho)' : pasoVisual === p.id ? '(paso actual)' : ''}</span>
-    </button>
-  {/each}
-</nav>
-
-{#if lote}
-  <Nota gravedad="info" id="modo-residencia"><strong>Residencia: {lote.centro}.</strong> Blísteres de {lote.dias} días desde el {fecha(lote.desde)}. Cada blíster pasa sus propias comprobaciones.
-    {#snippet accion()}<span class="fila" style="gap:.4rem;flex-wrap:nowrap">
-      <a class="btn" href={rutaResidencia} data-prueba="volver-residencia">Volver a la lista</a>
-      <button class="btn principal" type="button" onclick={irAlSiguiente} disabled={buscandoSiguiente} data-prueba="siguiente-paciente">Siguiente paciente <Icono n="flecha" tam={16} /></button>
-      <button class="btn enlace" type="button" onclick={salirDeResidencia} title="Dejar el modo Residencia" aria-label="Dejar el modo Residencia"><Icono n="x" tam={16} /></button>
-    </span>{/snippet}</Nota>
+  </div>
 {/if}
 {#if errorCarga}<Nota gravedad="atencion" id="error-carga">{errorCarga}
   {#snippet accion()}{#if sustituto}{@const s = sustituto}<button class="btn" type="button" onclick={() => abrirExistente(s.id).catch(e => avisar(mensaje(e), 'bloqueo'))} data-prueba="abrir-sustituto">Abrir {corto(s.idPublico)}</button>{/if}{/snippet}</Nota>{/if}

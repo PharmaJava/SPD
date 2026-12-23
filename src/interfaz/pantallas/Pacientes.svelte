@@ -93,7 +93,7 @@
 {:else if !lista}<Cargando />
 {:else if !lista.length}
   <div class="tarjeta vacio">
-    {#if hayFiltro}<p>No hay pacientes con esos criterios.</p><button class="btn" onclick={() => { texto = ''; estado = 'todos'; centro = ''; origen = ''; }}>Quitar filtros</button>
+    {#if hayFiltro}<p>No hay pacientes con esos criterios.</p><button class="btn" onclick={() => { texto = ''; estado = 'activo'; centro = ''; origen = ''; }}>Quitar filtros</button>
     {:else}<h2>Aún no hay pacientes</h2><p>Da de alta al primero para empezar a registrar tratamientos y cajas.</p><button class="btn principal" onclick={() => (nuevo = true)}>Nuevo paciente</button>{/if}
   </div>
 {:else}

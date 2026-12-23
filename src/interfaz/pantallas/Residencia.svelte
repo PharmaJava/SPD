@@ -175,6 +175,8 @@
   <div class="fila" style="margin-bottom:1rem">
     {#if siguiente}
       <button class="btn principal" type="button" onclick={() => abrir(siguiente)} data-prueba="preparar-siguiente"><Icono n="preparar" tam={18} /> Preparar el siguiente: {siguiente.nombre}</button>
+    {:else if lote.resumen.bloqueado}
+      <span class="etiqueta con-icono bloqueo" data-prueba="quedan-bloqueados"><Icono n="bloqueo" tam={14} /> {lote.resumen.bloqueado === 1 ? 'Queda 1 bloqueado: mira' : `Quedan ${lote.resumen.bloqueado} bloqueados: mira`} abajo qué le falta a cada uno</span>
     {:else if lote.resumen.total}
       <span class="etiqueta con-icono ok"><Icono n="ok" tam={14} /> No queda nadie por preparar</span>
     {/if}
@@ -203,7 +205,7 @@
             <tr data-prueba="fila-lote" data-estado={f.estado}>
               <td class="negrita">{f.habitacion ?? '—'}</td>
               <td><a href={rutas.paciente(f.pacienteId)}>{f.nombre}</a></td>
-              <td><span class="etiqueta con-icono {e.clase}"><Icono n={e.icono} tam={14} /> {e.texto}</span>{#if f.idPublico} <span class="mono suave pequeno">{corto(f.idPublico)}</span>{/if}</td>
+              <td><span class="etiqueta con-icono {e.clase}"><Icono n={e.icono} tam={14} /> {e.texto}</span>{#if f.idPublico}<br /><span class="mono suave pequeno">{corto(f.idPublico)}</span>{/if}</td>
               <td class="pequeno">
                 {#if f.motivos.length}<ul class="sin-margen" style="padding-left:1rem">{#each f.motivos as m (m)}<li>{m}</li>{/each}</ul>{/if}
                 {#if f.pendientesValidar.length}<div class="suave">Al validar: {f.pendientesValidar.join(' · ')}</div>{/if}

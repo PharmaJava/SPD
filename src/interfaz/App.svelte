@@ -26,6 +26,7 @@
   import Cajas from './pantallas/Cajas.svelte';
   import Preparar from './pantallas/Preparar.svelte';
   import { vigilarLector } from './lib/lector.ts';
+  import { dejarPaso } from './pantallas/preparacion/util.ts';
   import Residencia from './pantallas/Residencia.svelte';
   import Blisteres from './pantallas/Blisteres.svelte';
   import Medicamentos from './pantallas/Medicamentos.svelte';
@@ -199,9 +200,12 @@
   // Texto de los resultados en pantalla y nº de búsqueda: Intro con resultados de un texto anterior no abre otra ficha
   // (se apunta y se abre la primera de los buenos); una respuesta lenta antigua no pisa a la nueva.
   let textoResultados: string | null = null; let busqueda = 0; let introPendiente = false;
+  // Un lote lleva cifras. Se ofrece buscarlo, pero no se busca solo: cada búsqueda por lote queda en la auditoría.
+  const pareceLote = (t: string) => t.trim().length >= 3 && /\d/.test(t) && !/\s\S+\s/.test(t.trim());
   const lista = $derived([
     ...rPac.map(p => ({ clave: 'p' + p.id, etiqueta: p.nombreCompleto, detalle: p.centro ?? '', destino: `pacientes/${p.id}` })),
     ...rMed.map(m => ({ clave: 'm' + m.cn, etiqueta: m.nombre, detalle: 'CN ' + m.cn, destino: 'medicamentos' })),
+    ...(pareceLote(texto) ? [{ clave: 'lote', etiqueta: `Buscar el lote «${texto.trim()}»`, detalle: 'en cajas y blísteres', destino: 'lote' }] : []),
   ]);
   const idOpcion = (i: number) => `res-opt-${i}`;
   // Texto para el lector de pantalla: cuántos resultados hay (o que no hay) cada vez que cambian.
@@ -222,7 +226,16 @@
       if (introPendiente && t === texto.trim()) { introPendiente = false; if (lista.length) elegir(0); }
     }, 200);
   }
-  function elegir(i: number) { const it = lista[i]; if (!it) return; introPendiente = false; textoResultados = null; ir(it.destino); texto = ''; abierto = false; rPac = []; rMed = []; cajaBuscar?.blur(); }
+  // Medicamento y lote abren lo elegido, no sólo la pantalla. `salto` la rehace aunque ya se estuviera en ella.
+  let salto = $state(0);
+  function abrirDeNuevo(pantalla: 'blisteres' | 'medicamentos') { if ($ruta.nombre === pantalla) salto++; else ir(pantalla); }
+  function elegir(i: number) {
+    const it = lista[i]; if (!it) return;
+    if (it.clave === 'lote') { dejarPaso('spd.buscarLote', texto.trim()); abrirDeNuevo('blisteres'); }
+    else if (it.clave.startsWith('m')) { dejarPaso('spd.medicamentos.abrirCn', it.clave.slice(1)); abrirDeNuevo('medicamentos'); }
+    else ir(it.destino);
+    introPendiente = false; textoResultados = null; texto = ''; abierto = false; rPac = []; rMed = []; cajaBuscar?.blur();
+  }
   function teclaBuscador(e: KeyboardEvent) {
     if (e.key === 'ArrowDown') { e.preventDefault(); if (!abierto && texto.trim().length >= 2) abierto = true; else sel = Math.min(sel + 1, lista.length - 1); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); sel = Math.max(sel - 1, 0); }
@@ -299,7 +312,7 @@
         <div class="buscador">
           <Icono n="buscar" tam={18} />
           <input type="search" bind:this={cajaBuscar} bind:value={texto} oninput={alEscribir} onkeydown={teclaBuscador} onblur={() => setTimeout(() => (abierto = false), 150)} onfocus={() => { if (texto.trim().length >= 2) abierto = true; }}
-            placeholder="Buscar paciente o medicamento" aria-label="Buscar paciente o medicamento" role="combobox" aria-expanded={abierto && lista.length > 0} aria-haspopup="listbox"
+            placeholder="Buscar paciente, medicamento o lote" aria-label="Buscar paciente, medicamento o lote" role="combobox" aria-expanded={abierto && lista.length > 0} aria-haspopup="listbox"
             aria-controls="res-global" aria-autocomplete="list" aria-activedescendant={abierto && lista.length ? idOpcion(sel) : undefined} autocomplete="off" />
           <div class="solo-lectores" role="status" aria-live="polite">{anuncio}</div>
           {#if abierto}
@@ -321,6 +334,11 @@
                       <button type="button" tabindex="-1" id={idOpcion(i)} role="option" aria-selected={i === sel} class:sel={i === sel} onmousedown={(e) => { e.preventDefault(); elegir(i); }}>
                         <strong>{lista[i]!.etiqueta}</strong> <span class="suave pequeno">{lista[i]!.detalle}</span></button>
                     {/each}</div>
+                {/if}
+                {#if lista.length > rPac.length + rMed.length}
+                  {@const i = lista.length - 1}
+                  <button type="button" tabindex="-1" id={idOpcion(i)} role="option" aria-selected={i === sel} class:sel={i === sel} onmousedown={(e) => { e.preventDefault(); elegir(i); }} data-prueba="buscar-lote-global">
+                    <strong>{lista[i]!.etiqueta}</strong> <span class="suave pequeno">{lista[i]!.detalle}</span></button>
                 {/if}
               {/if}
             </div>
@@ -353,8 +371,8 @@
             {:else if $ruta.nombre === 'cajas'}<Cajas pacienteId={$ruta.id} />
             {:else if $ruta.nombre === 'preparar'}<Preparar pacienteId={$ruta.id} />
             {:else if $ruta.nombre === 'residencia'}<Residencia />
-            {:else if $ruta.nombre === 'blisteres'}<Blisteres seccion={$ruta.resto[0]} />
-            {:else if $ruta.nombre === 'medicamentos'}<Medicamentos />
+            {:else if $ruta.nombre === 'blisteres'}{#key salto}<Blisteres seccion={$ruta.resto[0]} />{/key}
+            {:else if $ruta.nombre === 'medicamentos'}{#key salto}<Medicamentos />{/key}
             {:else if $ruta.nombre === 'pedido'}<Pedido />
             {:else if $ruta.nombre === 'auditoria'}<Auditoria pacienteId={$ruta.id} />
             {:else if $ruta.nombre === 'ajustes'}<Ajustes rol={estado.sesion.rol} seccion={$ruta.resto[0]} {aspecto} {cambiaAspecto} alcambiar={() => version++} alcerrar={bloquear} />

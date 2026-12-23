@@ -146,19 +146,22 @@ try {
   const dm = `01${g14ok}17281231`;
   const dmCompleto = `${dm}10ENA77${GS}21SERIE12345`;
   await P('escaneo').fill(dmCompleto); await pag.keyboard.press('Enter');
-  await pag.waitForSelector('[data-prueba="resumen-envase"]'); await pag.waitForTimeout(600);
-  comprobar(await P('lote').inputValue() === 'ENA77', 'el DataMatrix rellena el lote');
-  comprobar((await P('caducidad').inputValue()).startsWith('2028-12-31'), 'y la caducidad');
+  // Completo, de su tratamiento y sin avisos: se guarda solo, sin otro Intro, y el campo queda listo para la siguiente.
+  await pag.waitForFunction(() => document.querySelector('[data-prueba="entradas-hoy"]')?.textContent?.includes('ENA77'), null, { timeout: 8000 }).catch(() => {});
+  const linea = await P('entradas-hoy').innerText();
+  comprobar(linea.includes('ENA77') && /31\/12\/2028/.test(linea), 'el DataMatrix completo se guarda solo, con su lote y su caducidad');
+  comprobar(await P('escaneo').evaluate(e => e === document.activeElement) && !(await P('lote').inputValue()), 'y deja el campo listo para la siguiente caja');
   await foto('03-cajas-datamatrix');
-  await pag.keyboard.press('Enter'); // Intro sobre el campo de escaneo vacío = guardar
-  await pag.waitForTimeout(800);
-  comprobar((await P('entradas-hoy').innerText()).includes('ENA77'), 'Intro guarda la caja leída');
   // lectura ambigua (sin GS)
   await P('escaneo').fill(`${dm}10ENA8821SERIE999`); await pag.keyboard.press('Enter'); await pag.waitForTimeout(500);
   comprobar(await P('candidata-0').count() > 0, 'lectura ambigua: pide confirmar el lote');
   await foto('04-cajas-ambigua');
   await P('candidata-0').click();
   comprobar((await P('lote').inputValue()).length > 0, 'al confirmar se rellena el lote');
+  // Otra lectura con esa caja sin guardar: no la pisa, lo dice
+  await P('escaneo').fill('999999'); await pag.keyboard.press('Enter'); await pag.waitForTimeout(400);
+  comprobar((await P('cn').inputValue()) === cnEna && await pag.getByText(/está sin guardar/).isVisible(), 'una lectura nueva no pisa la caja que está sin guardar');
+  await P('descartar-caja').click();
   // CN desconocido
   await P('escaneo').fill('999999'); await pag.keyboard.press('Enter'); await pag.waitForTimeout(600);
   comprobar(await pag.getByText('Dar de alta el medicamento').isVisible(), 'CN desconocido: ofrece darlo de alta');
@@ -185,7 +188,7 @@ try {
   comprobar(await P('empezar-llenar').isEnabled(), 'con 14 días y dos medicamentos se puede empezar a llenar');
   await foto('13-preparar-revisar');
   await P('empezar-llenar').click();
-  await pag.waitForSelector('[data-prueba="siguiente"]');
+  await P('modo-alveolo').click(); await pag.waitForSelector('[data-prueba="siguiente"]');
   await foto('14-preparar-llenar');
   // escanear una caja que no es de este blíster
   await P('escaneo-llenar').fill(`01${g14ok}1728123110OTRO99`); await pag.keyboard.press('Enter'); await pag.waitForTimeout(300);
