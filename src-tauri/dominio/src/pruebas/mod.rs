@@ -2,6 +2,7 @@
 mod actualizaciones;
 mod alergias_atc;
 mod alertas_calidad;
+mod alta_alerta;
 mod aptitud_spd;
 mod auditoria;
 mod caducidad_spd;

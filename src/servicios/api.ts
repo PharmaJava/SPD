@@ -655,6 +655,12 @@ export interface ApiClinica {
   /** Blísteres en los que se usó un lote y cajas de ese lote en custodia. Queda auditado (quién buscó y qué lote). */
   buscarPorLote(p: { lote: string; cn?: string }): Promise<Resultado<ResultadoBuscarLote>>;
   listarAlertasCalidad(): Promise<Resultado<AlertaCalidadDto[]>>;
+  /** A quién afectaría una alerta ANTES de guardarla (con `importarAlertaCalidad`). No guarda ni consulta nada en internet. */
+  previsualizarAlertaCalidad(a: { referencia: string; cn?: string; lote?: string; fecha?: string; descripcion?: string; url?: string }): Promise<Resultado<AfectadosAlerta>>;
+  /** A quién afecta hoy una alerta ya registrada. Queda auditado, como la búsqueda por lote. */
+  afectadosAlertaCalidad(id: number): Promise<Resultado<AfectadosAlerta>>;
+  /** La misma lista para imprimir, con teléfonos y hueco para anotar el aviso. */
+  vistaAfectadosAlerta(id: number): Promise<Resultado<VistaImprimible>>;
   /** Tabla de blísteres con filtros, orden y páginas. Sin `incluirHistorico` no salen los entregados ni los anulados. */
   consultarBlisteres(f?: FiltroBlisteres): Promise<Resultado<PaginaBlisteres>>;
   /** Blísteres preparados que esperan la validación, agrupados por paciente. */
@@ -680,7 +686,25 @@ export interface CajaConLote {
   envaseId: number; pacienteId: number; pacienteNombre: string; cn: string; medicamento: string;
   lote: string; caducidad: string; estado: string; unidadesRestantes: number;
 }
-export interface AlertaCalidadDto { id: number; referencia: string; cn?: string | null; lote?: string | null; fecha?: string | null; descripcion?: string | null }
+export interface AlertaCalidadDto { id: number; referencia: string; cn?: string | null; lote?: string | null; fecha?: string | null; descripcion?: string | null;
+  /** Nota oficial: sólo llega si es de la web de la AEMPS. */
+  url?: string }
+/** Paciente al que afecta una alerta. `contacto` («nombre: teléfono») sólo si ni él ni su centro tienen teléfono. */
+export interface PacienteAfectado { id: number; nombre: string; centro: string | null; habitacion: string | null; telefono: string | null; centroTelefono: string | null; contacto: string | null }
+export interface CajaAfectada { envaseId: number; paciente: PacienteAfectado; medicamento: string; cn: string; lote: string; caducidad: string; unidadesRestantes: number; aparte: boolean }
+export interface BlisterAfectado {
+  preparacionId: number; idPublico: string; paciente: PacienteAfectado; fechaInicio: string; fechaFin: string; estado: EstadoPreparacion;
+  entregadoEn: string | null; /** Entregado y sin terminar: lo está tomando. */ enCurso: boolean; contenido: string;
+}
+export interface AfectadosAlerta {
+  /** La alerta ya registrada; `null` si todavía no lo está. */
+  id: number | null; referencia: string; cn: string | null; lote: string | null; fecha: string | null; descripcion: string | null; url: string | null;
+  /** Sin lote, la alerta es de TODOS los lotes de ese CN. */
+  alcance: 'lote_del_medicamento' | 'lote_de_cualquier_medicamento' | 'todos_los_lotes';
+  medicamento: string | null;
+  cajas: CajaAfectada[]; /** Devueltas: las tiene el paciente. */ cajasEnCasa: CajaAfectada[];
+  blisteresSinEntregar: BlisterAfectado[]; blisteresEntregados: BlisterAfectado[]; avisos: string[];
+}
 export interface ResultadoBuscarLote {
   busqueda: { lote: string; cn?: string; claveLote: string; claveCn?: string };
   blisteres: BlisterConLote[]; cajas: CajaConLote[]; alertas: AlertaCalidadDto[];

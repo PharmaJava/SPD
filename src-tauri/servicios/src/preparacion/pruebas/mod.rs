@@ -3,6 +3,7 @@
 //! Los datos clínicos se insertan con SQL directo (como en el TS): no dependen de los demás servicios.
 
 mod p_alergias_atc;
+mod p_alertas;
 mod p_ciclo;
 mod p_consentimientos;
 mod p_correccion_blister;

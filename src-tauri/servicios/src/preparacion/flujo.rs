@@ -14,11 +14,12 @@ use spd_dominio::consulta_blisteres::{normalizar_consulta, paginas, ColumnaOrden
 use spd_dominio::etiquetas::escapar_html as esc;
 use spd_dominio::gs1::normalizar_cn;
 use spd_dominio::js::trim_js;
-use spd_dominio::trazabilidad_lote::{casa, preparar_busqueda};
+use spd_dominio::trazabilidad_lote::{alerta_afecta, casa, preparar_busqueda};
 
 use super::carga::{cn_referencia, datos_equivalencia, leer_momentos};
 use super::entrega::{fecha_hora_local, html_firma, linea_farmacia, CSS_JUSTIFICANTE};
 use super::util::*;
+use crate::cima::url_aemps;
 use crate::contexto::{Contexto, DatosAuditoria};
 use crate::contrato::{
     AlbaranResumen, AlertaCalidadDto, BlisterConLote, BlisterEnCola, CajaConLote,
@@ -84,6 +85,7 @@ pub fn buscar_por_lote(
             unidades_restantes: js_num(campo(r, "unidades_restantes")),
         })
         .collect();
+    let cajas_cn: Vec<String> = afectadas.iter().map(|r| js_texto(campo(r, "cn"))).collect();
     let mut blisteres = Vec::new();
     for caja in &afectadas {
         let eid = js_num(campo(caja, "id")) as i64;
@@ -122,14 +124,10 @@ pub fn buscar_por_lote(
             .cmp(&a.fecha_inicio)
             .then(b.preparacion_id.cmp(&a.preparacion_id))
     });
+    let cns: Vec<&str> = cajas_cn.iter().map(String::as_str).collect();
     let alertas = leer_alertas(bd)?
         .into_iter()
-        .filter(|a| {
-            a.lote
-                .as_deref()
-                .is_some_and(|l| casa(&b, a.cn.as_deref().unwrap_or(""), l))
-                && (b.cn.is_none() || a.cn.is_some())
-        })
+        .filter(|a| alerta_afecta(&b, a.cn.as_deref(), a.lote.as_deref(), &cns))
         .collect();
     Ok(ResultadoBuscarLote {
         busqueda: b,
@@ -142,7 +140,7 @@ pub fn buscar_por_lote(
 fn leer_alertas(bd: &crate::bd::Bd) -> ResultadoSpd<Vec<AlertaCalidadDto>> {
     Ok(todas(
         bd,
-        "SELECT id, referencia, cn, lote, fecha, descripcion FROM alerta_calidad ORDER BY id DESC",
+        "SELECT id, referencia, cn, lote, fecha, descripcion, url FROM alerta_calidad ORDER BY id DESC",
         [],
     )?
     .iter()
@@ -153,6 +151,7 @@ fn leer_alertas(bd: &crate::bd::Bd) -> ResultadoSpd<Vec<AlertaCalidadDto>> {
         lote: opt_texto(campo(r, "lote")),
         fecha: opt_texto(campo(r, "fecha")),
         descripcion: opt_texto(campo(r, "descripcion")),
+        url: url_aemps(Some(campo(r, "url"))),
     })
     .collect())
 }

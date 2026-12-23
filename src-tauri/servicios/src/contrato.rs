@@ -2435,6 +2435,93 @@ pub struct AlertaCalidadDto {
     pub fecha: Option<String>,
     #[serde(default)]
     pub descripcion: Option<String>,
+    /// Nota oficial. Sólo si es de la web de la AEMPS: cualquier otra dirección no se enseña.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+
+/// Paciente al que afecta una alerta, con los teléfonos para avisarle.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PacienteAfectado {
+    pub id: i64,
+    pub nombre: String,
+    #[serde(default)]
+    pub centro: Option<String>,
+    #[serde(default)]
+    pub habitacion: Option<String>,
+    #[serde(default)]
+    pub telefono: Option<String>,
+    #[serde(default)]
+    pub centro_telefono: Option<String>,
+    /// «Nombre: teléfono» del primer contacto, sólo si ni el paciente ni su centro tienen teléfono.
+    #[serde(default)]
+    pub contacto: Option<String>,
+}
+
+/// Caja afectada por una alerta.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CajaAfectada {
+    pub envase_id: i64,
+    pub paciente: PacienteAfectado,
+    pub medicamento: String,
+    pub cn: String,
+    pub lote: String,
+    pub caducidad: String,
+    pub unidades_restantes: f64,
+    /// Va aparte del blíster (insulina, jarabes…).
+    pub aparte: bool,
+}
+
+/// Blíster que lleva alguna caja afectada.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlisterAfectado {
+    pub preparacion_id: i64,
+    pub id_publico: String,
+    pub paciente: PacienteAfectado,
+    pub fecha_inicio: String,
+    pub fecha_fin: String,
+    pub estado: EstadoPreparacion,
+    #[serde(default)]
+    pub entregado_en: Option<String>,
+    /// Entregado y todavía sin terminar: el paciente lo está tomando.
+    pub en_curso: bool,
+    /// Medicamentos y lotes afectados que lleva dentro.
+    pub contenido: String,
+}
+
+/// `previsualizarAlertaCalidad` y `afectadosAlertaCalidad`: a quién afecta una alerta.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AfectadosAlerta {
+    /// La alerta ya registrada (al previsualizar: `null` si todavía no lo está).
+    #[serde(default)]
+    pub id: Option<i64>,
+    pub referencia: String,
+    #[serde(default)]
+    pub cn: Option<String>,
+    #[serde(default)]
+    pub lote: Option<String>,
+    #[serde(default)]
+    pub fecha: Option<String>,
+    #[serde(default)]
+    pub descripcion: Option<String>,
+    #[serde(default)]
+    pub url: Option<String>,
+    pub alcance: spd_dominio::alta_alerta::AlcanceAlerta,
+    /// Nombre del medicamento de ese CN, si está en el catálogo.
+    #[serde(default)]
+    pub medicamento: Option<String>,
+    /// En la farmacia: hay que apartarlas.
+    pub cajas: Vec<CajaAfectada>,
+    /// Devueltas al paciente: las tiene en casa.
+    pub cajas_en_casa: Vec<CajaAfectada>,
+    pub blisteres_sin_entregar: Vec<BlisterAfectado>,
+    /// Primero los que el paciente todavía está tomando.
+    pub blisteres_entregados: Vec<BlisterAfectado>,
+    pub avisos: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
