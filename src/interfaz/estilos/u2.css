@@ -43,7 +43,7 @@
 .btn.opcion { font-weight: 600; } .btn.opcion.elegida { background: var(--acento-fondo); border-color: var(--acento); color: var(--acento-fuerte); box-shadow: 0 0 0 1px var(--acento); }
 /* Preparar: paciente (y alergias) a la izquierda, pasos en la misma línea. El mapa tiene que caber entero en un portátil. */
 .cab-preparar { display: flex; align-items: center; gap: .5rem 1.2rem; flex-wrap: wrap; margin: -.6rem 0 .8rem; }
-.cab-preparar .quien { flex: 0 1 auto; max-width: 24rem; min-width: 0; } .cab-preparar h1 { font-size: 1.3rem; line-height: 1.2; margin: 0; }
+.cab-preparar .quien { flex: 0 1 auto; max-width: 29rem; min-width: 0; } .cab-preparar h1 { font-size: 1.3rem; line-height: 1.2; margin: 0; }
 .cab-preparar .subtitulo { margin: 0; color: var(--texto-suave); font-size: .9rem; }
 .cab-preparar .pasos { flex: 1 1 30rem; margin: 0; }
 .alergias-paciente { display: inline-flex; align-items: center; gap: .3rem; margin: .15rem 0 0; padding: .05rem .5rem; border-radius: 999px; background: var(--bloqueo-fondo); color: var(--bloqueo); font-size: .85rem; }
