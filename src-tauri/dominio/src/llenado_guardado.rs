@@ -295,8 +295,8 @@ pub fn explicar_cambios(
             continue;
         }
         vistos.push(id);
-        let de = |l: &[TareaLlenado]| -> Vec<(String, i64, Vec<(Option<i64>, i64)>)> {
-            let mut v: Vec<_> = l
+        let de = |l: &[TareaLlenado]| {
+            let mut v: Vec<(String, i64, Vec<(Option<i64>, i64)>)> = l
                 .iter()
                 .filter(|x| x.tratamiento_id == id)
                 .map(|x| {
