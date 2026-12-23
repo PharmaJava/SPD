@@ -260,7 +260,7 @@ fn comparar_uno(
                 TipoCambioPauta::Renombrado,
                 None,
                 format!(
-                    "{}: en la ficha figura ahora como «{}». Lo que lleva el blíster se validó con el nombre y la dosis de antes.",
+                    "{}: en la ficha figura ahora como «{}». Lo que lleva el blíster es lo de antes.",
                     x.nombre, y.nombre
                 ),
             ));

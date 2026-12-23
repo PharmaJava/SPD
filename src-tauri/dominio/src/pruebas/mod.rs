@@ -28,6 +28,7 @@ mod gs1_legible;
 mod integracion;
 mod js;
 mod llenado;
+mod llenado_guardado;
 mod lote_residencia;
 mod mesa_luz;
 mod origen_paciente;

@@ -27,6 +27,7 @@ pub mod etiquetas_hoja;
 pub mod gs1;
 pub mod js;
 pub mod llenado;
+pub mod llenado_guardado;
 pub mod lote_residencia;
 pub mod mesa_luz;
 pub mod origen_paciente;
