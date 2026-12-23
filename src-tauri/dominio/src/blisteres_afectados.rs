@@ -265,15 +265,20 @@ fn desajuste_de(
         }))
 }
 
-/// Qué se puede hacer con el blíster. Un blíster empezado no se corrige (la corrección repite sus mismos días y un SPD no
-/// se prepara para días pasados): se anula y se hace otro desde hoy.
+/// ¿Sirve «Corregir»? Sólo con un blíster validado o entregado que no ha empezado: la corrección repite sus mismos días y
+/// un SPD no se prepara para días pasados.
+pub fn se_puede_corregir(b: &BlisterHecho, hoy: &str) -> bool {
+    b.papeles_de.is_some() && b.fecha_inicio.as_str() >= hoy
+}
+
+/// Qué se puede hacer con el blíster.
 pub fn que_hacer(b: &BlisterHecho, hoy: &str) -> &'static str {
-    if b.papeles_de.is_none() {
-        "Anúlalo y vuelve a prepararlo."
-    } else if b.fecha_inicio.as_str() < hoy {
-        "Ya está empezado: da instrucciones al paciente, o anúlalo y prepara otro desde hoy."
-    } else {
+    if se_puede_corregir(b, hoy) {
         "Corrígelo o da instrucciones al paciente."
+    } else if b.papeles_de.is_none() {
+        "Anúlalo y vuelve a prepararlo."
+    } else {
+        "Ya está empezado: da instrucciones al paciente, o anúlalo y prepara otro desde hoy."
     }
 }
 

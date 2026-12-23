@@ -561,6 +561,7 @@ fn leer_ficha(cn: &str, bruto: &Value) -> Result<FichaLeida, String> {
         nombre,
         nregistro: nregistro.clone(),
         principios_activos: pa.clone(),
+        propuesta_tratamiento: None,
         laboratorio: texto_seguro(b.get("labtitular"), 200)
             .or_else(|| texto_seguro(b.get("labcomercializador"), 200)),
         forma_farmaceutica: forma.clone(),

@@ -7,7 +7,7 @@
    */
   import { spd } from '../../api.ts';
   import type { EntregaDto, PreparacionDto } from '../../../servicios/api.ts';
-  import { fecha, fechaHora } from '../../lib/formato.ts';
+  import { fecha, fechaHora, hoyIso } from '../../lib/formato.ts';
   import { mensajeError } from '../../componentes/util.ts';
   import Modal from './Modal.svelte';
   import Nota from './Nota.svelte';
@@ -25,7 +25,9 @@
   let error = $state(''); let trabajando = $state(false);
   let entrega = $state<EntregaDto | null>(null);
   const entregado = $derived(preparacion.estado === 'entregado');
-  const listo = $derived(motivo.trim().length >= MIN_MOTIVO && (!entregado || retirada));
+  // La corrección repite los mismos días y un blíster no se prepara para días pasados: el servicio la rechazaría siempre.
+  const empezado = $derived(abierto && preparacion.fechaInicio < hoyIso());
+  const listo = $derived(!empezado && motivo.trim().length >= MIN_MOTIVO && (!entregado || retirada));
 
   // Cada vez que se abre, empieza en blanco (y, si se entregó, dice a quién y cuándo).
   $effect(() => {
@@ -52,6 +54,9 @@
 <Modal titulo="Corregir el blíster {corto(preparacion.idPublico)}" bind:abierto>
   <div class="apilado" data-prueba="dialogo-correccion">
     <p class="sin-margen">Blíster de <strong>{preparacion.pacienteNombre}</strong>, del {fecha(preparacion.fechaInicio)} al {fecha(preparacion.fechaFin)}.</p>
+    {#if empezado}
+      <Nota gravedad="bloqueo"><strong>Este blíster ya ha empezado</strong> ({fecha(preparacion.fechaInicio)}): no se puede preparar otro para días que ya han pasado. Anúlalo en la ficha del paciente (pestaña Blísteres) y prepara uno nuevo desde hoy.</Nota>
+    {:else}
     <p class="sin-margen">Se prepara un blíster <strong>nuevo</strong> del mismo paciente y periodo, que hay que llenar y validar como cualquier otro.
       Éste queda <strong>anulado</strong> («sustituido»), enlazado con el nuevo: no se borra ni se cambia nada más de él.</p>
     {#if entregado}
@@ -67,6 +72,7 @@
     <div class="campo"><label for="motivo-correccion">Motivo de la corrección</label>
       <textarea id="motivo-correccion" bind:value={motivo} placeholder="Por ejemplo: alvéolo del jueves con la dosis cambiada" data-prueba="motivo-correccion"></textarea>
       <span class="suave pequeno">Al menos {MIN_MOTIVO} caracteres. Queda en el historial con tu nombre y la hora.</span></div>
+    {/if}
     {#if error}<Nota gravedad="bloqueo">{error}</Nota>{/if}
   </div>
   {#snippet pie()}
