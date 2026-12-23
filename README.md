@@ -103,7 +103,7 @@ Recorridos completos con Chromium contra el backend de Rust: `npm run build:inte
 
 ## Apoya el proyecto
 
-¿Te ha gustado SPD? Apoya el software gratuito con una donación por PayPal a boarding87@gmail.com.
+¿Te ha gustado SPD? Apoya el software gratuito con una [donación por PayPal](https://paypal.me/boarding87).
 Donar es voluntario y no da ninguna ventaja: el programa es igual para todos.
 
 ## Autor

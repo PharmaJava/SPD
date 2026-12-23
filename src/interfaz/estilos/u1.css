@@ -301,3 +301,7 @@ aside .par { grid-template-columns: max-content minmax(0, 1fr); }
 .ficha-cab .etiqueta { display: inline-flex; align-items: center; gap: .25rem; }
 .etiqueta.con-icono { display: inline-flex; align-items: center; gap: .25rem; }
 .tabla td.nombre { min-width: 10rem; }
+
+.donacion { display: flex; gap: 1.5rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.donacion > .apilado { flex: 1 1 18rem; } .donacion .btn { gap: .5rem; }
+.donacion figure { margin: 0; text-align: center; } .donacion .qr { width: 132px; height: 132px; }

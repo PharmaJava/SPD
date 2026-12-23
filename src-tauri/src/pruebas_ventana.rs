@@ -148,6 +148,7 @@ fn ventanas_nuevas_se_deniegan_solo_los_enlaces_https_de_la_aemps_y_del_proyecto
 #[test]
 fn enlaces_externos_solo_la_web_del_autor_y_las_releases_del_proyecto() {
     assert!(url_proyecto("https://conveniodefarmacia.com").is_some());
+    assert!(url_proyecto("https://paypal.me/boarding87").is_some());
     assert!(matches!(
         decidir_apertura("https://github.com/PharmaJava/SPD/releases/tag/v1.0.0"),
         DecisionApertura::AbrirEnNavegador(_)
@@ -158,6 +159,11 @@ fn enlaces_externos_solo_la_web_del_autor_y_las_releases_del_proyecto() {
         "https://conveniodefarmacia.com.evil.com",
         "http://conveniodefarmacia.com",
         "https://github.com/PharmaJava/SPD-malo/releases",
+        "https://paypal.me/otro",
+        "https://paypal.me/boarding87/50",
+        "https://paypal.me/boarding87?x=1",
+        "https://paypal.me.evil.com/boarding87",
+        "https://www.paypal.com/donate",
     ] {
         assert_eq!(url_proyecto(u), None, "{u}");
     }

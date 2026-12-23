@@ -5,6 +5,7 @@
   import type { ResultadoPrimerUso, Ajustes, DatosFarmacia, UsuarioPublico, MomentoTomaDto, EstadoCopias, CopiaDto, PreferenciasActualizaciones, ImpresoraDto, RolUsuario, EstadoSistema } from '../../servicios/api.ts';
   import { ir } from '../router.ts';
   import { fechaHora } from '../lib/formato.ts';
+  import Icono from '../componentes/Icono.svelte';
   import Cargando from '../componentes/Cargando.svelte';
   import Aviso from '../componentes/Aviso.svelte';
   import Campo from '../componentes/Campo.svelte';
@@ -349,12 +350,10 @@
   async function cargarVersiones() { cargandoVer = true; errVer = null; const r = await spd.listarVersiones(); cargandoVer = false; if (r.ok) versiones = r.datos; else errVer = r.error; }
 
   // ───── Acerca de ─────
-  const TEXTO_DONACION = 'Apoya el software gratuito con una donación por PayPal a boarding87@gmail.com';
-  let copiadoDon = $state(false);
-  async function copiarDonacion() {
-    if (await copiarTexto('boarding87@gmail.com')) { copiadoDon = true; setTimeout(() => (copiadoDon = false), 3000); }
-    else avisar('No se pudo copiar: selecciona el texto y cópialo con Ctrl+C.', 'atencion', 5000);
-  }
+  // Se abre en el navegador (lista cerrada de `ventana.rs`): el programa no se conecta a PayPal ni carga nada suyo.
+  const URL_DONACION = 'https://paypal.me/boarding87';
+  let qrDonacion = $state('');
+  $effect(() => { if (activa === 'acerca' && !qrDonacion) spd.codigoSvg(URL_DONACION, 'qrcode').then(r => { if (r.ok) qrDonacion = r.datos; }); });
   let sistema = $state<EstadoSistema | null>(null);
   $effect(() => { if (activa === 'acerca' && !sistema) spd.estado().then(r => { if (r.ok) sistema = r.datos; }); });
 </script>
@@ -672,9 +671,14 @@
         </div>
       </div>
       <div class="tarjeta apilado" style="margin-top:1rem"><h2>Apoyar el proyecto</h2>
-        <p class="sin-margen"><strong>¿Te ha gustado SPD?</strong> <span class="seleccionable" style="user-select:text">{TEXTO_DONACION}</span>.</p>
-        <div class="fila"><button class="btn" type="button" onclick={copiarDonacion}>{copiadoDon ? 'Copiado' : 'Copiar el correo de PayPal'}</button><span class="solo-lectores" role="status" aria-live="polite">{copiadoDon ? 'Correo copiado' : ''}</span></div>
-        <p class="suave pequeno sin-margen">Donar es voluntario y no da ninguna ventaja: el programa es igual para todos.</p>
+        <div class="donacion">
+          <div class="apilado">
+            <p class="sin-margen"><strong>¿Te ha gustado SPD?</strong> Es gratuito y lo desarrolla un farmacéutico. Si te ahorra tiempo, puedes ayudar a que siga mejorando con la cantidad que quieras.</p>
+            <div><a class="btn principal" href={URL_DONACION} target="_blank" rel="noopener noreferrer" data-prueba="donar"><Icono n="corazon" tam={18} />Donar con PayPal</a></div>
+            <p class="suave pequeno sin-margen">Se abre en tu navegador: <span class="seleccionable" style="user-select:text">paypal.me/boarding87</span>. Donar es voluntario y no da ninguna ventaja: el programa es igual para todos.</p>
+          </div>
+          {#if qrDonacion}<figure><div class="qr" role="img" aria-label="Código QR para donar con PayPal desde el móvil">{@html qrDonacion}</div><figcaption class="suave pequeno">O con el móvil</figcaption></figure>{/if}
+        </div>
       </div>
     {/if}
   </div>

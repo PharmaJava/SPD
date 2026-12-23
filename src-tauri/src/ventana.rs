@@ -71,7 +71,7 @@ pub fn url_aemps(v: &str) -> Option<String> {
     ok.then(|| u.to_string())
 }
 
-/// Enlaces del propio proyecto: la web del autor y las releases de PharmaJava/SPD (https, sin credenciales).
+/// Enlaces del propio proyecto: la web del autor, su página de donación y las releases de PharmaJava/SPD (https, sin credenciales).
 pub fn url_proyecto(v: &str) -> Option<String> {
     let u = analizar_https(v)?;
     if u.port().is_some_and(|p| p != 443) {
@@ -82,6 +82,10 @@ pub fn url_proyecto(v: &str) -> Option<String> {
         return Some(u.to_string());
     }
     let p = u.path().to_ascii_lowercase();
+    // Donación: SÓLO la página del autor, sin nada más en la dirección.
+    if h == "paypal.me" && p == "/boarding87" && u.query().is_none() && u.fragment().is_none() {
+        return Some(u.to_string());
+    }
     if h == "github.com"
         && (p == "/pharmajava/spd/releases" || p.starts_with("/pharmajava/spd/releases/"))
     {

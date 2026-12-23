@@ -349,6 +349,6 @@ El historial de todo lo que se hace queda en **Auditoría**. Para dudas o errore
 
 SPD lo desarrolla **PharmaJava**, farmacéutico y programador. Es un programa **gratuito (freeware)**: la licencia permite usarlo y copiarlo sin cobrar, pero no venderlo ni modificarlo. Más herramientas para farmacia en **https://conveniodefarmacia.com**.
 
-Si te resulta útil, puedes apoyar el proyecto con una **donación voluntaria por PayPal** (boarding87@gmail.com). Donar no da ninguna ventaja: el programa es igual para todos.
+Si te resulta útil, puedes apoyar el proyecto con una **donación voluntaria por PayPal**: https://paypal.me/boarding87, o **Ajustes → Acerca de → Donar con PayPal**, que abre tu navegador. Donar no da ninguna ventaja: el programa es igual para todos.
 
 ![Acerca de SPD (Ajustes → Acerca de)](img/ajustes-acerca.png)
