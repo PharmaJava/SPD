@@ -263,7 +263,9 @@ h1{font-size:14pt;margin:0 0 2mm}h2{font-size:10.5pt;margin:4mm 0 1.5mm}p{margin
 table{border-collapse:collapse;width:100%;margin-bottom:2mm}th,td{border:0.3mm solid #000;padding:1mm 1.5mm;vertical-align:top;text-align:left}\
 th{background:#eee}td.vacia{background:#f3f3f3;color:#777}td.celda b{font-size:10pt}.fila-dia{white-space:nowrap;font-weight:bold}\
 .aviso{border:0.5mm solid #b45309;padding:1.5mm;margin:2mm 0;font-weight:bold}.cabecera{display:flex;justify-content:space-between;align-items:flex-start}\
-.codigo{width:24mm;height:24mm}.pie{margin-top:4mm;font-size:8pt}.sin-caja{color:#b00;font-weight:bold}";
+.codigo{width:24mm;height:24mm}.pie{margin-top:4mm;font-size:8pt}\
+tr,li{break-inside:avoid}thead{display:table-header-group}li{white-space:pre-line;overflow-wrap:anywhere;margin-bottom:1mm}\
+.como{margin-top:1mm;font-weight:bold;white-space:pre-line;overflow-wrap:anywhere}.sin-caja{color:#b00;font-weight:bold}";
 
 fn persona(u: Option<&R>, en: &Value) -> String {
     match u {
@@ -400,8 +402,14 @@ pub fn hoja_html(
                 Some(d) => esc(d),
                 None => "sin descripción física".to_string(),
             };
+            // Las «Instrucciones para la toma» de la pauta de estos días, junto a su medicamento y tal como se escribieron.
+            let como: String = l
+                .instrucciones
+                .iter()
+                .map(|i| format!("<div class=\"como\" data-instrucciones>{}</div>", esc(i)))
+                .collect();
             format!(
-                "<tr><td><b>{}</b></td><td>{}<br><small>{}</small></td><td>{desc}</td><td>{lotes}</td></tr>",
+                "<tr><td><b>{}</b></td><td>{}<br><small>{}</small>{como}</td><td>{desc}</td><td>{lotes}</td></tr>",
                 esc(&l.letra),
                 esc(&l.nombre),
                 esc(&l.abreviatura)

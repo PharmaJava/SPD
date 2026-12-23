@@ -12,6 +12,7 @@ mod p_documentos;
 mod p_entrega;
 mod p_finalizar;
 mod p_flujo;
+mod p_indicaciones;
 mod p_otra_caja;
 mod p_residencia;
 mod p_tarjeta;

@@ -367,6 +367,7 @@
         <div class="espacio">
           <div class="grande">Pon {unidades(siguiente.unidades)} de {medActivo.nombre}</div>
           <div>en <strong>{textoSig}</strong>{#if siguiente.lotes.length === 1}&nbsp;· de la caja con lote <strong>{siguiente.lotes[0].lote}</strong>{:else if siguiente.lotes.length > 1}&nbsp;· de las cajas con {#each siguiente.lotes as l, i (i)}{i ? ' y ' : ''}lote <strong>{l.lote}</strong> ({unidades(l.unidades)}){/each}{/if}</div>
+          {#if medActivo.nota}<div class="negrita" style="white-space:pre-line" data-prueba="nota-activo">Nota: {medActivo.nota}</div>{/if}
         </div>
         <button class="btn principal grande" type="button" onclick={(e) => marcarSiguiente(e)} data-prueba="marcar-siguiente">Ya está puesto <span class="atajo">Intro</span></button>
       </div>

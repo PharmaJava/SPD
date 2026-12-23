@@ -206,7 +206,8 @@
           {#if evaluacion.leyenda.length}<Leyenda leyenda={evaluacion.leyenda} mostrarDescripcion />
           {:else}<div class="vacio">No hay ningún medicamento para meter en el blíster en estas fechas.</div>{/if}
           {#if evaluacion.aparte.length}
-            <Nota gravedad="info"><strong>Se da aparte</strong> (no va en el blíster): {evaluacion.aparte.map(a => a.nombre).join(', ')}.</Nota>
+            <Nota gravedad="info"><strong>Se da aparte</strong> (no va en el blíster). En la etiqueta y en la hoja del paciente saldrá:
+              <ul class="margen-s" data-prueba="textos-aparte">{#each evaluacion.aparte as a (a.tratamientoId)}<li style="white-space:pre-line">{a.texto ?? a.nombre}</li>{/each}</ul></Nota>
           {/if}
         </section>
         <section class="tarjeta" aria-labelledby="t-cad">

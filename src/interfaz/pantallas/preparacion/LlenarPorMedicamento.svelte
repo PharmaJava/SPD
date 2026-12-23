@@ -258,6 +258,7 @@
           {:else}
             <div>Escanea su caja para encender los alvéolos.</div>
           {/if}
+          {#each evaluacion.leyenda.filter(l => l.tratamientoId === actual!.tratamientoId && l.nota) as l (l.tratamientoId)}<div class="negrita" style="white-space:pre-line" data-prueba="nota-activo">Nota: {l.nota}</div>{/each}
         </div>
         <div class="campo" style="min-width:16rem;margin:0">
           <label for="escanear-med">Escanea la caja</label>

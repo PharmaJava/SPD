@@ -19,7 +19,9 @@
       <span class="insignia-med" style="--c:{colorMed(m.color, i)}" aria-hidden="true">{m.letra}</span>
       <span class="texto">
         <span class="nombre">{m.nombre}</span>
-        {#if mostrarDescripcion}<span class="desc" style="display:block">{m.descripcion || 'Sin descripción física confirmada'}</span>{/if}
+        {#if mostrarDescripcion}<span class="desc" style="display:block">{m.descripcion || 'Sin descripción física confirmada'}</span>
+          {#each m.instrucciones ?? [] as t (t)}<span class="desc" style="display:block;white-space:pre-line">Instrucciones: {t}</span>{/each}
+          {#if m.nota}<span class="desc negrita" style="display:block;white-space:pre-line" data-prueba="nota-{m.tratamientoId}">Nota: {m.nota}</span>{/if}{/if}
       </span>
       {#if pr}<span class="progreso">{completo ? '✓ ' : ''}{pr.hechos}/{pr.total}</span>{/if}
       {#if seleccionable && i < 9}<span class="tecla" aria-hidden="true">{i + 1}</span>{/if}
