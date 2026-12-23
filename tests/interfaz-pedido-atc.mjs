@@ -232,7 +232,7 @@ try {
   comprobar(/No se puede comprobar si Amoxicilina/.test(rev1), '«Revisar» avisa de que la alergia por grupo no se puede comprobar');
   await foto('08-revisar-no-comprobable', true);
   // En «Llenar» está la pista del texto legible.
-  await P('empezar-llenar').click(); await pag.waitForSelector('[data-prueba="escaneo-llenar"]');
+  await P('empezar-llenar').click(); await P('modo-alveolo').click(); await pag.waitForSelector('[data-prueba="escaneo-llenar"]');
   comprobar(/con los paréntesis/.test(await P('pista-legible').innerText()), '«Llenar» también explica el texto con paréntesis');
   await foto('09-llenar-pista');
 

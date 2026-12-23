@@ -314,7 +314,7 @@
 <header class="cab-preparar">
   <div class="quien" data-prueba="cabecera-preparar">
     <h1>{entrada.paciente ? entrada.paciente.nombre : 'Preparar un blíster'}</h1>
-    <p class="subtitulo">{#if entrada.paciente}{paso === 'revisar' && !preparacion ? 'Preparar un blíster' : `Blíster del ${fechaCorta(entrada.desde)} al ${fechaCorta(sumarDias(entrada.desde, entrada.dias - 1))}`}{lote ? ` · ${lote.centro}` : ''}{preparacion ? ` · ${corto(preparacion.idPublico)}` : ''}{preparacion?.corrigeA ? ` · corrige a ${corto(preparacion.corrigeAIdPublico ?? '')}` : ''}{:else}Revisa, llena y valida, paso a paso.{/if}</p>
+    <p class="subtitulo">{#if entrada.paciente}{paso === 'revisar' && !preparacion ? 'Preparar un blíster' : `Blíster del ${fechaCorta(entrada.desde)} al ${fechaCorta(sumarDias(entrada.desde, entrada.dias - 1))}`}{lote ? ` · ${lote.centro}` : ''}{preparacion ? ` · ${corto(preparacion.idPublico)}` : ''}{preparacion?.corrigeA ? ` · corrige a ${corto(preparacion.corrigeAIdPublico ?? '')}` : ''}{:else}Revisa, llena y valida, paso a paso.{/if}{#if preparacion || entrada.paciente}{' · '}<button class="btn enlace en-linea" type="button" onclick={nueva}>Cambiar de paciente</button>{/if}</p>
     {#if alergias.length}<p class="alergias-paciente" data-prueba="alergias-preparar"><Icono n="alerta" tam={15} /><strong>Alergias:</strong> {alergias.join(' · ')}</p>{/if}
   </div>
   <nav class="pasos" aria-label="Pasos para preparar">
@@ -327,7 +327,6 @@
       </button>
     {/each}
   </nav>
-  {#if preparacion || entrada.paciente}<button class="btn mini" type="button" onclick={nueva}>Cambiar de paciente</button>{/if}
 </header>
 
 {#if lote}

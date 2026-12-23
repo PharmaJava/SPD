@@ -47,7 +47,7 @@ await pg.waitForSelector('text=¿Quién eres?'); await foto('11-quien-eres');
 await pg.getByLabel('PIN').fill('1234'); await pg.keyboard.press('Enter');
 await pg.waitForSelector(HOY_INICIAL);
 // Paciente
-await pg.getByRole('link', { name: 'Pacientes' }).click(); await pg.waitForSelector('text=Aún no hay pacientes'); await foto('12-pacientes-vacio');
+await pg.getByRole('link', { name: 'Pacientes', exact: true }).click(); await pg.waitForSelector('text=Aún no hay pacientes'); await foto('12-pacientes-vacio');
 await pg.getByRole('button', { name: 'Nuevo paciente' }).first().click();
 await pg.getByLabel(/^Nombre\s*\*?$/).fill('María'); await pg.getByLabel('Primer apellido').fill('García'); await pg.getByLabel('Segundo apellido').fill('Ruiz');
 await pg.getByLabel('Fecha de nacimiento').fill('1941-05-12'); await pg.getByLabel('Teléfono', { exact: true }).fill('600111222'); await foto('13-nuevo-paciente');
