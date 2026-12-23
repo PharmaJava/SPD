@@ -21,18 +21,20 @@ JS pequeño, y control total del aspecto.
 
 ## Estructura
 
-- **Barra lateral fija** con cinco destinos: **Hoy · Pacientes · Cajas ·
-  Preparar · Ajustes** (+ buscador global arriba: nombre, CN o lote).
-- **Hoy** (inicio): tarjetas de lo que requiere acción — preparar esta
-  semana, faltan unidades, caducan pronto, alertas de calidad, copia de
-  seguridad atrasada.
+- **Barra lateral fija** en tres tandas: Hoy · Pacientes · Cajas | Preparar ·
+  Residencia · Blísteres | Medicamentos · Auditoría · Ajustes (+ buscador
+  global arriba: paciente, medicamento o lote; abre lo buscado).
+- **Hoy** (inicio): primero lo que impide trabajar; después **a quién le toca**
+  (por el último día que cubre su blíster), los blísteres **a medias** y el
+  resto de avisos, juntos por tipo. Un aviso repetido 20 veces no se lee.
 - **Ficha del paciente** con pestañas: Resumen · Tratamiento · Cajas ·
   Blísteres · Documentos · Historial. La cabecera lleva siempre alergias y
   consentimientos vigentes.
-- **Preparar:** asistente de tres pasos (Revisar → Llenar → Validar) con el
-  mapa del blíster como protagonista y el siguiente alvéolo resaltado.
-- **Entrada de cajas:** una sola pantalla grande con el campo de escaneo y la
-  lista de lo leído; confirmar con Intro.
+- **Preparar:** asistente de cuatro pasos (Revisar → Llenar → Validar →
+  Etiqueta y entrega). Paciente y alergias siempre arriba; mapa a la izquierda y
+  medicamentos a la derecha; la semana entera tiene que caber en 1366×768.
+- **Entrada de cajas:** una caja tras otra con el lector; sólo se para cuando
+  hay algo que mirar.
 
 ## Estilo visual
 

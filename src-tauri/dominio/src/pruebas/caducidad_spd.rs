@@ -131,3 +131,50 @@ fn solo_un_farmaceutico_o_el_titular_valida() {
     assert!(!puede_validar(Rol::Tecnico));
     assert!(!puede_validar(Rol::Administrativo));
 }
+
+#[test]
+fn el_primer_dia_en_que_cabe_el_periodo_cabe_y_el_anterior_no() {
+    for (fin, dias) in [
+        ("2027-01-10", 14.0),
+        ("2027-03-01", 7.0),
+        ("2026-12-31", 30.0),
+    ] {
+        let d = primer_dia_preparacion(fin, dias).unwrap();
+        let con = |prep: &str| {
+            let mut e = base(dias);
+            e.fecha_preparacion = prep.to_string();
+            e.caducidades_lotes = vec!["2030-01-31".into()];
+            if dias > 14.0 {
+                e.validez_extendida_permitida = true;
+                e.justificacion = Some("Estabilidad comprobada (prueba)".into());
+            }
+            calcular_caducidad_spd(&e).caducidad_spd.unwrap()
+        };
+        assert!(periodo_cabe(fin, &con(&d)), "{fin} {dias}: {d}");
+        let antes = chrono::NaiveDate::parse_from_str(&d, "%Y-%m-%d")
+            .unwrap()
+            .pred_opt()
+            .unwrap();
+        assert!(
+            !periodo_cabe(fin, &con(&antes.format("%Y-%m-%d").to_string())),
+            "{fin} {dias}"
+        );
+    }
+    assert_eq!(
+        primer_dia_preparacion("2027-01-10", 14.0).as_deref(),
+        Some("2026-12-28")
+    );
+}
+
+#[test]
+fn sin_fecha_o_validez_que_se_entiendan_no_se_propone_dia() {
+    for (f, v) in [
+        ("ayer", 14.0),
+        ("2026-02-30", 14.0),
+        ("2027-01-10", 0.0),
+        ("2027-01-10", f64::NAN),
+        ("2027-01-10", 2.5),
+    ] {
+        assert_eq!(primer_dia_preparacion(f, v), None, "{f} {v}");
+    }
+}

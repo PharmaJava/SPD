@@ -41,8 +41,8 @@ use crate::alergias_atc::{
 use crate::alergias_medicacion::{cruzar_alergias, texto_posible_alergia, TratamientoParaAlergia};
 use crate::alertas_calidad::{envases_afectados, AlertaCalidad};
 use crate::caducidad_spd::{
-    calcular_caducidad_spd, periodo_cabe, puede_validar, EntradaCaducidad, ResultadoCaducidad, Rol,
-    DIAS_VALIDEZ_ESTANDAR,
+    calcular_caducidad_spd, periodo_cabe, primer_dia_preparacion, puede_validar, EntradaCaducidad,
+    LimitadaPor, ResultadoCaducidad, Rol, DIAS_VALIDEZ_ESTANDAR,
 };
 use crate::calendario_pauta::{
     avisos_pauta, pauta_vigente_en, tomas_del_periodo_versiones, validar_pauta, MAX_DIAS_PERIODO,
@@ -634,7 +634,11 @@ fn evaluar(entrada: &EntradaPreparacion, res: &mut ResultadoPreparacion) -> Resu
     } else if es_fecha(desde) && mayor(fecha_preparacion, desde) {
         ev.bloquear(
             CodigoBloqueo::PreparacionPosteriorAlInicio,
-            format!("La preparación ({fecha_preparacion}) es posterior al primer día de administración ({desde})."),
+            format!(
+                "La preparación ({}) es posterior al primer día de administración ({}).",
+                fecha_es(fecha_preparacion),
+                fecha_es(desde)
+            ),
         );
     }
 
@@ -986,8 +990,8 @@ fn evaluar(entrada: &EntradaPreparacion, res: &mut ResultadoPreparacion) -> Resu
                 ev.avisar(
                     CodigoAviso::CajaExcluidaPorCaducidad,
                     format!(
-                        "{nombre}: la caja {} (lote {}) caduca el {}, antes del fin del periodo ({fin}): no se usa.",
-                        e.id, e.lote, e.caducidad
+                        "{nombre}: la caja {} (lote {}) caduca el {}, antes del fin del periodo ({}): no se usa.",
+                        e.id, e.lote, fecha_es(&e.caducidad), fecha_es(fin)
                     ),
                 );
             }
@@ -1020,8 +1024,8 @@ fn evaluar(entrada: &EntradaPreparacion, res: &mut ResultadoPreparacion) -> Resu
                 ev.bloquear(
                     CodigoBloqueo::CajaCaducaEnPeriodo,
                     format!(
-                        "{nombre}: la caja {} (lote {}) caduca el {}, antes del fin del periodo ({fin}).",
-                        caja.id, caja.lote, caja.caducidad
+                        "{nombre}: la caja {} (lote {}) caduca el {}, antes del fin del periodo ({}).",
+                        caja.id, caja.lote, fecha_es(&caja.caducidad), fecha_es(fin)
                     ),
                 );
             }
@@ -1235,7 +1239,16 @@ fn evaluar(entrada: &EntradaPreparacion, res: &mut ResultadoPreparacion) -> Resu
             }
         } else if let (Some(fin), Some(c)) = (&fin, &cad.caducidad_spd) {
             if !periodo_cabe(fin, c) {
-                let texto = format!("El último día de administración ({fin}) es posterior a la caducidad del SPD ({c}). El SPD cubre como máximo {} días naturales contando el de la preparación ({fecha_preparacion}), o menos si un lote caduca antes.", numero_js(dias_validez));
+                let mut texto = format!("El último día de administración ({}) es posterior a la caducidad del SPD ({}). El SPD cubre como máximo {} días naturales contando el de la preparación ({}), o menos si un lote caduca antes.", fecha_es(fin), fecha_es(c), numero_js(dias_validez), fecha_es(fecha_preparacion));
+                // Si sólo es pronto, se dice cuándo. Si lo acorta un lote, esperar no arregla nada: no se promete un día.
+                if cad.limitada_por == Some(LimitadaPor::Validez) {
+                    if let Some(d) = primer_dia_preparacion(fin, dias_validez) {
+                        texto.push_str(&format!(
+                            " Podrás prepararlo a partir del {}.",
+                            fecha_es(&d)
+                        ));
+                    }
+                }
                 ev.bloquear(CodigoBloqueo::PeriodoNoCabe, texto);
             }
         }
@@ -1333,7 +1346,7 @@ fn revisar_aparte<'e>(
                 ),
             );
         } else if let Some(fin) = fin.filter(|f| menor(&e.caducidad, f)) {
-            let texto = format!("{nombre} (aparte): la caja {} (lote {}) caduca el {}, antes del fin del periodo ({fin}): no se entrega.", e.id, e.lote, e.caducidad);
+            let texto = format!("{nombre} (aparte): la caja {} (lote {}) caduca el {}, antes del fin del periodo ({}): no se entrega.", e.id, e.lote, fecha_es(&e.caducidad), fecha_es(fin));
             ev.bloquear(CodigoBloqueo::AparteCajaCaducada, texto);
         }
     }

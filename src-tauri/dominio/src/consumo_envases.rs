@@ -18,6 +18,7 @@ use chrono::{Datelike, Duration, NaiveDate};
 use serde::{Deserialize, Serialize};
 
 use crate::alertas_calidad::{envases_afectados, AlertaCalidad};
+use crate::indicaciones::fecha_es;
 use crate::js::{iso_fecha_js, numero_js, partes_fecha_ascii};
 use crate::tipos::{Envase, EstadoEnvase, TomaDia};
 
@@ -247,7 +248,10 @@ fn preparar_cajas(envases: &[Envase], op: &OpcionesReparto) -> Preparadas {
         if errores.is_empty() && e.caducidad < op.fecha_fin_periodo {
             avisos.push(format!(
                 "La caja {} (lote {}) caduca el {}, antes del fin del periodo ({}): no se usa.",
-                e.id, e.lote, e.caducidad, op.fecha_fin_periodo
+                e.id,
+                e.lote,
+                fecha_es(&e.caducidad),
+                fecha_es(&op.fecha_fin_periodo)
             ));
             continue;
         }
@@ -506,14 +510,14 @@ pub fn avisos_cajas(
             if e.caducidad.as_str() < hoy {
                 avisos.push(format!(
                     "La {nombre} está caducada desde el {}.",
-                    e.caducidad
+                    fecha_es(&e.caducidad)
                 ));
             } else {
                 let d = dias_entre(hoy, &e.caducidad);
                 if (d as f64) <= umbral {
                     avisos.push(format!(
                         "La {nombre} caduca el {} (en {d} días).",
-                        e.caducidad
+                        fecha_es(&e.caducidad)
                     ));
                 }
             }

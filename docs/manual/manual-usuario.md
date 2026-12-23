@@ -35,14 +35,15 @@ Si olvidas la contraseña: en la pantalla de entrada pulsa **«He perdido la con
 Es lo primero que se ve al entrar. De arriba abajo:
 
 - Dos accesos directos: **Entrada de cajas** y **Preparar un blíster**.
-- Una línea con cuántos **bloqueos** (rojo) y avisos **para revisar** (ámbar) hay.
-- Las **cifras** del día (pacientes activos, preparaciones pendientes, cajas que caducan pronto…). Cada una lleva un icono y una palabra («Por hacer», «Revisar», «Ninguna»), no solo color; al pulsarla se abre su pantalla.
-- **Blísteres en curso**, en tres columnas: *por terminar de llenar*, *por validar* y *listos para entregar*. El botón de cada uno abre **ese** blíster en el paso que toca.
-- Los **avisos**, agrupados por gravedad, cada uno con el botón que lleva a resolverlo.
+- Si hay algo que **impide trabajar** o que afecta a la seguridad (un blíster ya hecho que no coincide con el tratamiento de hoy, una alerta de calidad, una caja caducada, las copias sin carpeta), sale lo primero y no se puede ocultar.
+- **A quién le toca**: los pacientes por orden de urgencia, con el último día que cubre su blíster. En **Esta semana** están los que ya no tienen y los que se quedan sin él en 7 días; en **Primer blíster**, los que aún no han empezado; en **Más adelante**, el resto. Los de una misma residencia salen juntos, con **Preparar el centro**. Si las cajas no le llegan, lo dice en la misma línea.
+- **A medias**: los blísteres por terminar de llenar, por validar y listos para entregar. El botón de cada uno abre **ese** blíster en el paso que toca.
+- **Qué cajas pedir**, en resumen.
+- **Conviene revisar**: el resto de avisos. Los que son iguales para varios pacientes se juntan en una línea («4 pacientes sin el consentimiento registrado»); **Ver cuáles** los enseña uno a uno.
 
 Mientras no haya pacientes, **Hoy** enseña los **primeros pasos** (copias, medicamentos, primer paciente, cajas) con un botón para cada uno.
 
-**Atajos de teclado**: **/** o **Ctrl+K** buscan un paciente o medicamento; **Alt+1** … **Alt+7** van a cada sección del menú; **F1** enseña la lista completa (también en «Atajos de teclado», abajo a la izquierda).
+**Atajos de teclado**: **/** o **Ctrl+K** buscan un paciente, un medicamento o un lote; **Alt+1** … **Alt+7** van a cada sección del menú; **F1** enseña la lista completa (también en «Atajos de teclado», abajo a la izquierda).
 
 ![Pantalla Hoy con blísteres en curso](img/hoy.png)
 
@@ -82,8 +83,8 @@ Cada caja que entra se registra en **Cajas** (o desde la ficha del paciente → 
 
 1. Elige **de quién es la caja** (y, si quieres, a qué tratamiento va).
 2. **Escanea el DataMatrix** de la caja con el lector (el cursor ya está en el campo). Si no tienes lector, escribe el código nacional y pulsa Intro.
-3. Comprueba el **lote** y la **caducidad**: son **obligatorios**. Si el lector no los trae, escríbelos desde la caja.
-4. Guarda. A la derecha ves la **cobertura**: cuántos días cubre ya lo registrado. Si no cubre el periodo, el programa te avisa antes de preparar.
+3. Si el lector lee la caja entera, es de uno de sus tratamientos y no hay ningún aviso, **se guarda sola**: puedes pasar una caja tras otra sin tocar el teclado. Con cualquier duda (no es de ningún tratamiento suyo, caduca pronto, parece repetida…) el programa **espera**: comprueba y pulsa **Guardar la caja**, o **Descartar**. Mientras esa caja está pendiente, la siguiente no la sustituye.
+4. El **lote** y la **caducidad** son **obligatorios**. Si el lector no los trae, escríbelos desde la caja y guarda. A la derecha ves la **cobertura**: cuántos días cubre ya lo registrado. Si no cubre el periodo, el programa te avisa antes de preparar.
 
 Ante la duda (código ambiguo, lote ilegible) el programa **bloquea y pregunta**: nunca adivina un lote.
 
@@ -105,10 +106,10 @@ La lista **no pide nada a nadie**: revísala antes de hacer el pedido.
 
 ## 7. Preparar y validar el SPD
 
-Menú **Preparar** (o «Preparar blíster» en la ficha). Arriba se ven los cuatro pasos y en cuál estás:
+Desde **Hoy** (botón **Preparar** de cada paciente), el menú **Preparar** o la ficha. Arriba están siempre el **paciente y sus alergias**, los cuatro pasos y en cuál estás:
 
-1. **Revisar**: el programa comprueba consentimientos, cajas y caducidades. Arriba resume en una línea si **se puede preparar** (verde o ámbar) o **todavía no** (rojo, con cuántas cosas faltan); debajo está cada problema con su botón para resolverlo. Si falta algo, no deja continuar.
-2. **Llenar**: sigue el orden de llenado e identifica cada caja leyendo su código con el lector. Una caja de otro paciente o caducada se rechaza.
+1. **Revisar**: el programa propone empezar **el día siguiente al último blíster** del paciente, para que no quede un hueco ni se solapen; puedes elegir otro día y, si deja días sin blíster, lo avisa. Comprueba consentimientos, cajas y caducidades. Arriba resume en una línea si **se puede preparar** (verde o ámbar) o **todavía no** (rojo, con cuántas cosas faltan); debajo está cada problema con su botón para resolverlo. Si falta algo, no deja continuar.
+2. **Llenar**: sigue el orden de llenado e identifica cada caja leyendo su código con el lector. Una caja de otro paciente o caducada se rechaza. Se puede escanear sin pinchar antes en ningún campo: el lector nunca marca un alvéolo como puesto. La temperatura y la humedad se anotan una vez; durante dos horas los siguientes blísteres traen esa medida, con la hora a la que se anotó, y se puede cambiar.
 3. **Validar**: la validación la hace **un farmacéutico (o el titular) con su propio usuario**, comparando el blíster con el mapa. Un técnico o administrativo puede preparar pero **no validar**.
 4. **Etiqueta y entrega**: se enciende al validar. Desde ahí se imprime la etiqueta y la hoja del paciente y se registra quién lo recoge (punto 8).
 
@@ -120,11 +121,11 @@ La **caducidad del SPD es de 14 días** desde su preparación (ajustable hasta 3
 
 ### Llenar por medicamento
 
-En el paso **Llenar**, **Modo de llenado** permite elegir entre **Alvéolo a alvéolo**, el modo de siempre, y **Por medicamento**. Cada equipo recuerda su elección.
+En el paso **Llenar**, encima del mapa se elige entre **Por medicamento**, que es como empieza el programa porque necesita muchas menos pulsaciones, y **Alvéolo a alvéolo**. Cada equipo recuerda su elección.
 
 En **Por medicamento**:
 
-- Arriba sale una **tarjeta por medicamento** con su letra, su CN, un resumen de la pauta («1 × 7 · 0,5 × 7») y su estado: *pendiente*, *en curso*, *completado* u *omitido*. **Copiar código** copia el CN.
+- A la derecha sale **cada medicamento** con su letra, su aspecto, su CN, un resumen de la pauta («1 × 7 · 0,5 × 7») y su estado: *pendiente*, *en curso*, *completado* u *omitido*. Al elegir uno salen sus botones: **Se ha acabado la caja**, **Omitir**, **Sustituir** y **Copiar CN**.
 - **Escanea la caja.** El programa comprueba el **CN, el lote y la caducidad** antes de hacer nada. Si la caja no es la que toca, la rechaza y dice por qué. Si es correcta, **enciende en el mapa todos los alvéolos** de ese medicamento con la cantidad grande («2», «½», «1½»). Con 14 días se ven los dos blísteres, uno al lado del otro.
 - El mapa respeta el sentido de las tomas de *Ajustes*. Si el blíster se llena boca abajo, sale en espejo.
 - Cuando todos los alvéolos encendidos estén llenos, pulsa **Medicamento completado** o **Intro**. **Deshacer el último completado** (o **Retroceso**) vuelve atrás.
@@ -145,7 +146,7 @@ Al completar el último medicamento se abre la **Prerrevisión**:
 
 ### Omitir o sustituir un medicamento en este blíster
 
-Cada medicamento tiene dos botones: **Omitir** y **Sustituir**. Los cambios afectan **sólo a este blíster**; el tratamiento no cambia.
+El medicamento elegido tiene dos botones: **Omitir** y **Sustituir**. Los cambios afectan **sólo a este blíster**; el tratamiento no cambia.
 
 - **Omitir** pide un motivo; por ejemplo, «suspendido por el médico hasta la próxima revisión». En la etiqueta, en la hoja del paciente y en la tabla «Medicamento fuera de blíster» de la tarjeta, ese medicamento sale como «medicamento saltado (*)» con el motivo. Al validar, el farmacéutico ve la lista de omitidos y tiene que **aceptarlos**; si no los acepta, no se puede validar. Mientras el blíster no esté guardado, se puede **quitar la omisión**.
 - **Sustituir** sólo ofrece medicamentos **en custodia** del paciente con el **mismo principio activo, la misma dosis y la misma forma**. Si falta algún dato para compararlos, no se ofrecen. Sólo puede sustituir un **farmacéutico o el titular**, y tiene que dar un motivo. Si el sustituto **tiene otro aspecto**, hay que confirmar que se ha comprobado. La sustitución sale en la leyenda y en Validar.
