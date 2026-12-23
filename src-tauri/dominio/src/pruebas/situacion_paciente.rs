@@ -67,14 +67,7 @@ fn la_revision_la_hace_un_farmaceutico_o_el_titular() {
 
 #[test]
 fn la_proxima_revision_es_futura_y_verosimil() {
-    let r = |f| {
-        cod(comprobar_revision(
-            Rol::Farmaceutico,
-            "activo",
-            HOY,
-            f,
-        ))
-    };
+    let r = |f| cod(comprobar_revision(Rol::Farmaceutico, "activo", HOY, f));
     assert_eq!(r("2026-11-03"), "OK");
     assert_eq!(r("2026-11-02"), "VALIDACION", "hoy no es «la próxima»");
     assert_eq!(r("2026-10-01"), "VALIDACION");
@@ -88,14 +81,7 @@ fn la_proxima_revision_es_futura_y_verosimil() {
 
 #[test]
 fn se_revisa_a_quien_sigue_o_esta_en_pausa_no_a_quien_ya_no_esta() {
-    let r = |e| {
-        cod(comprobar_revision(
-            Rol::Farmaceutico,
-            e,
-            HOY,
-            "2027-05-02",
-        ))
-    };
+    let r = |e| cod(comprobar_revision(Rol::Farmaceutico, e, HOY, "2027-05-02"));
     assert_eq!(r("pausado"), "OK");
     assert_eq!(r("baja"), "ESTADO");
     assert_eq!(r("fallecido"), "ESTADO");

@@ -227,7 +227,11 @@ impl Sistema<'_> {
             releer(bd, uid, avisos)
         })?;
         // Si el titular se ha cambiado a sí mismo, su sesión abierta deja de serlo YA.
-        if let Some(s) = self.sesion.as_mut().filter(|s| s.id == r.usuario.usuario.id) {
+        if let Some(s) = self
+            .sesion
+            .as_mut()
+            .filter(|s| s.id == r.usuario.usuario.id)
+        {
             s.rol = rol;
         }
         self.persistir();

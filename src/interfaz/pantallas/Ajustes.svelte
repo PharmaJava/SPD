@@ -16,6 +16,7 @@
   import EditorTipoBlister from '../componentes/EditorTipoBlister.svelte';
   import CalibracionTarjeta from '../componentes/CalibracionTarjeta.svelte';
   import LogoFarmacia from '../componentes/LogoFarmacia.svelte';
+  import ListaUsuarios from './ajustes/ListaUsuarios.svelte';
   import { constantes } from '../lib/dominio.ts';
   import { crearIndicadorPantalla, type IndicadorPantalla } from '../lib/indicador-pantalla.ts';
   import type { TipoBlister } from '../../servicios/api.ts';
@@ -56,6 +57,7 @@
 
   // ───── Usuarios ─────
   let usuarios = $state<UsuarioPublico[] | null>(null); let nuevoU = $state(false);
+  let listaU: { cargar: () => Promise<void>; abrirMiPin: () => void } | undefined = $state();
   let nu = $state({ nombre: '', iniciales: '', rol: 'farmaceutico' as RolUsuario, numColegiado: '', pin: '', pin2: '' });
   const inicialesRepetidas = $derived(nu.iniciales.trim() ? (usuarios ?? []).filter(u => u.iniciales.toUpperCase() === nu.iniciales.trim().toUpperCase()).map(u => u.nombre) : []);
   const sucioU = $derived(!!(nu.nombre.trim() || nu.iniciales.trim() || nu.numColegiado.trim() || nu.pin || nu.pin2));
@@ -70,7 +72,7 @@
     ocupadoU = true;
     const r = await spd.crearUsuario({ nombre: nu.nombre.trim(), iniciales: nu.iniciales.trim().toUpperCase(), rol: nu.rol, numColegiado: nu.numColegiado.trim() || undefined, pin: nu.pin });
     ocupadoU = false;
-    if (r.ok) { nuevoU = false; usuarios = null; avisar('Usuario creado.'); for (const a of r.datos.avisos ?? []) avisar(a, 'atencion', 12000); spd.listarUsuarios().then(x => { if (x.ok) usuarios = x.datos; }); } else errU.general = mensajeError(r);
+    if (r.ok) { nuevoU = false; usuarios = null; usuariosSeg = null; void listaU?.cargar(); avisar('Usuario creado.'); for (const a of r.datos.avisos ?? []) avisar(a, 'atencion', 12000); spd.listarUsuarios().then(x => { if (x.ok) usuarios = x.datos; }); } else errU.general = mensajeError(r);
   }
 
   // ───── Momentos ─────
@@ -391,10 +393,9 @@
 
     {:else if activa === 'usuarios'}
       <div class="tarjeta apilado"><div class="fila"><h2 class="sin-margen">Usuarios</h2><span class="espacio"></span>{#if esTitular}<button class="btn principal" onclick={() => { nuevoU = true; nu = { nombre: '', iniciales: '', rol: 'farmaceutico', numColegiado: '', pin: '', pin2: '' }; errU = {}; }}>Nuevo usuario</button>{/if}</div>
-        {#if !usuarios}<Cargando />{:else}
-          <table class="tabla"><thead><tr><th>Nombre</th><th>Iniciales</th><th>Función</th></tr></thead><tbody>{#each usuarios as u (u.id)}<tr><td class="negrita">{u.nombre}</td><td>{u.iniciales}</td><td>{nombreRol(u.rol)}</td></tr>{/each}</tbody></table>
-        {/if}
-        {#if !esTitular}<Aviso tipo="info">Solo el titular puede añadir usuarios.</Aviso>{/if}
+        <ListaUsuarios bind:this={listaU} {esTitular} alcambiar={() => { usuarios = null; usuariosSeg = null; void cargarAjustes(); alcambiar(); }} />
+        <div class="fila"><button class="btn" type="button" onclick={() => listaU?.abrirMiPin()} data-prueba="cambiar-mi-pin">Cambiar mi PIN</button></div>
+        {#if !esTitular}<Aviso tipo="info">Solo el titular puede añadir, cambiar o desactivar usuarios.</Aviso>{/if}
         <p class="suave pequeno sin-margen">Cada persona entra con su PIN y todo lo que hace queda registrado a su nombre. Solo farmacéuticos y titular pueden validar un blíster.</p>
       </div>
 

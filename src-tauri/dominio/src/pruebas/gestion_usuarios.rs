@@ -37,7 +37,11 @@ fn solo_un_titular_activo_gestiona_usuarios() {
     assert_eq!(cod(&l, 1, 4, Reactivar), "OK");
     assert_eq!(cod(&l, 2, 4, Reactivar), "SIN_PERMISO");
     // Un titular desactivado ya no manda.
-    let l = vec![u(1, Rol::Titular, false), u(5, Rol::Titular, true), u(3, Rol::Tecnico, true)];
+    let l = vec![
+        u(1, Rol::Titular, false),
+        u(5, Rol::Titular, true),
+        u(3, Rol::Tecnico, true),
+    ];
     assert_eq!(cod(&l, 1, 3, Desactivar), "SIN_PERMISO");
 }
 
@@ -52,10 +56,16 @@ fn nadie_se_desactiva_a_si_mismo_aunque_haya_otro_titular() {
 #[test]
 fn siempre_queda_un_titular_activo() {
     let mut l = plantilla();
-    assert_eq!(cod(&l, 1, 1, CambiarRol(Rol::Farmaceutico)), "ULTIMO_TITULAR");
+    assert_eq!(
+        cod(&l, 1, 1, CambiarRol(Rol::Farmaceutico)),
+        "ULTIMO_TITULAR"
+    );
     // Uno desactivado no cuenta como «otro titular».
     l.push(u(5, Rol::Titular, false));
-    assert_eq!(cod(&l, 1, 1, CambiarRol(Rol::Farmaceutico)), "ULTIMO_TITULAR");
+    assert_eq!(
+        cod(&l, 1, 1, CambiarRol(Rol::Farmaceutico)),
+        "ULTIMO_TITULAR"
+    );
     // Con otro activo, sí.
     l.push(u(6, Rol::Titular, true));
     assert_eq!(cod(&l, 1, 1, CambiarRol(Rol::Farmaceutico)), "OK");
@@ -75,7 +85,13 @@ fn lo_que_no_cambia_nada_o_no_existe_se_dice() {
     let l = plantilla();
     assert_eq!(cod(&l, 1, 4, Desactivar), "USUARIO_SIN_CAMBIOS");
     assert_eq!(cod(&l, 1, 3, Reactivar), "USUARIO_SIN_CAMBIOS");
-    assert_eq!(cod(&l, 1, 3, CambiarRol(Rol::Tecnico)), "USUARIO_SIN_CAMBIOS");
-    assert_eq!(cod(&l, 1, 4, CambiarRol(Rol::Farmaceutico)), "USUARIO_DESACTIVADO");
+    assert_eq!(
+        cod(&l, 1, 3, CambiarRol(Rol::Tecnico)),
+        "USUARIO_SIN_CAMBIOS"
+    );
+    assert_eq!(
+        cod(&l, 1, 4, CambiarRol(Rol::Farmaceutico)),
+        "USUARIO_DESACTIVADO"
+    );
     assert_eq!(cod(&l, 1, 99, Desactivar), "USUARIO_NO_ENCONTRADO");
 }

@@ -160,9 +160,7 @@ impl Api<'_> {
                     e == Some(true),
                 ))
             }
-            "registrarRevision" => {
-                salida(super::situacion::registrar_revision(ctx, &req(a, 0)?))
-            }
+            "registrarRevision" => salida(super::situacion::registrar_revision(ctx, &req(a, 0)?)),
             "listarCentros" => salida(pacientes::listar_centros(ctx)),
             "guardarCentro" => salida(pacientes::guardar_centro(ctx, &req(a, 0)?)),
             "obtenerOCrearCentro" => salida(pacientes::obtener_o_crear_centro(ctx, &req(a, 0)?)),

@@ -226,7 +226,9 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
             let id: f64 = arg(args, 0)?;
             let rol: RolUsuario = arg(args, 1)?;
             let motivo: Option<String> = arg_opcional(args, 2)?;
-            con_sistema(estado, |s| s.cambiar_rol_usuario(id, rol, motivo.as_deref()))
+            con_sistema(estado, |s| {
+                s.cambiar_rol_usuario(id, rol, motivo.as_deref())
+            })
         }),
         // restablecerPin(id: number, pin: string, motivo: string) → UsuarioGestionado
         "restablecerPin" => responder(|| {
