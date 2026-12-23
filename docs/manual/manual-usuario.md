@@ -63,9 +63,20 @@ Tras crearlo verás su ficha, con avisos de lo que falta («Qué hay que hacer»
 ## 5. Medicamentos y pauta
 
 - En **Medicamentos** puedes buscar un medicamento en la **AEMPS (CIMA)** por su código nacional. A CIMA solo viaja el código nacional o el nombre del medicamento, **nunca datos de pacientes**. Lo que viene de CIMA se muestra con su fuente y **tú lo confirmas o lo corriges**. El aspecto del comprimido figura «por completar» hasta que un farmacéutico lo confirma.
-- En la ficha del paciente, pestaña **Tratamiento → Nuevo tratamiento**: indica el principio activo y la dosis, y después la **pauta**: qué días (todos, algunos, cada N días, ciclos, «solo si precisa») y cuántas unidades en cada momento del día. La tabla «Así quedaría la próxima semana» te permite comprobarlo antes de guardar.
+- En la ficha del paciente, pestaña **Tratamiento → Nuevo tratamiento**: escribe el código nacional, si lo tienes (si ya está en Medicamentos, propone el principio activo; si no está, puedes añadirlo ahí mismo sin perder lo escrito), el principio activo y la dosis, y después la **pauta**: qué días (todos, algunos, cada N días, ciclos, «solo si precisa») y cuántas unidades en cada momento del día. La tabla «Así quedaría la próxima semana» te permite comprobarlo antes de guardar.
 - Indica **de dónde sale la pauta** (receta, informe…): queda registrado. **Las dosis las introduce o confirma un farmacéutico**; el programa no las inventa.
 - Si cambia la pauta, no se borra la anterior: se guarda una nueva versión con quién y cuándo.
+- **Hasta el día** (opcional): para un tratamiento con fin, como un antibiótico. Puedes escribir la fecha o pulsar **7, 10 o 14 días** (el primero cuenta). Después deja de entrar en el blíster. El tratamiento no se finaliza solo: la ficha dice «La pauta terminó el…» y te deja finalizarlo o ponerle otra pauta.
+- **Instrucciones para la toma**: se imprimen en la **hoja del paciente**, junto al medicamento, tal como las escribas.
+- **Nota del farmacéutico**: la ve quien prepara (Revisar, Llenar y hoja de trabajo). Si el medicamento va en el blíster es **interna** y no sale en la hoja del paciente; si va aparte, sí sale en la etiqueta y en la hoja.
+- Lo que **va aparte** (sobres, inhaladores…) también puede tener pauta. No entra en el blíster ni se calculan sus cajas: sale en la etiqueta y en la hoja, en «Administrar aparte». Si no tiene ni pauta ni nota, el programa avisa al preparar de que la hoja no dirá cómo se toma.
+
+### Si cambias el tratamiento con blísteres ya hechos
+
+Al cambiar una pauta, añadir un medicamento o finalizarlo, el programa dice qué blísteres ya hechos no coinciden y qué días. **Pulsar «Entendido» no lo da por resuelto**: el blíster sigue señalado en el **Resumen** de la ficha y en **Blísteres** hasta que lo corrijas, lo anules o pase su último día.
+
+- Si el blíster **no ha empezado**: pulsa **Corregir**.
+- Si **ya ha empezado**: no se puede corregir. Da instrucciones al paciente, o anúlalo y prepara otro desde hoy.
 
 ![Editor de la pauta](img/pauta.png)
 
@@ -99,7 +110,7 @@ Debajo del DataMatrix la caja trae el mismo contenido en texto, por ejemplo `(01
 En **Hoy** hay un resumen **«Qué cajas pedir»** y el botón **Ver la lista**. La lista calcula, con las pautas activas y las cajas en custodia, lo que falta para los **próximos N días** (14 por defecto; se cambia en **Ajustes → Validez del SPD** y lo decide el farmacéutico):
 
 - Una fila por medicamento (CN, unidades que faltan, unidades por caja y **cajas aproximadas**); con **Ver los pacientes** se despliega lo de cada paciente. Las cajas que caducan antes de usarse **no cuentan**.
-- Lo que no se puede calcular (pautas **«si precisa»**) sale aparte en **«Revisar a mano»**.
+- Lo que no se puede calcular (pautas **«si precisa»** y lo que **va aparte** del blíster) sale en **«Revisar a mano»**.
 - **Imprimir** saca la lista con los pacientes; **Exportar CSV** guarda sólo CN, nombre, unidades y cajas, **sin datos de pacientes**, para el programa de gestión.
 
 La lista **no pide nada a nadie**: revísala antes de hacer el pedido.
@@ -234,7 +245,7 @@ Menú **Blísteres**. Esta pantalla sólo sirve para consultar. Los blísteres s
 
 Si un blíster validado tiene un error, no se edita: se **corrige con un blíster nuevo**. Sólo puede hacerlo un **farmacéutico** o el **titular**.
 
-1. Pulsa **Corregir** en la fila del blíster (Blísteres → Consulta) o **Corregir este blíster** en el paso *Etiqueta y entrega*.
+1. Pulsa **Corregir** en la fila del blíster (Blísteres → Consulta, o la pestaña **Blísteres** de la ficha del paciente) o **Corregir este blíster** en el paso *Etiqueta y entrega*.
 2. Escribe el **motivo** (obligatorio, al menos 5 caracteres).
 3. Si el blíster **ya se entregó**, el programa dice a quién y cuándo. Hay que **recogerlo o retirarlo** y marcar la casilla que lo confirma; sin ella no se puede corregir. Las unidades de un blíster entregado **no vuelven** a las cajas.
 4. Si sólo estaba **validado**, retíralo de la zona de entrega y deshazlo: sus unidades **vuelven a las cajas** para el blíster nuevo.

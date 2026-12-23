@@ -160,7 +160,7 @@ try {
   comprobar((await P('textos-aparte').innerText()).includes('Macrogol: 1 cena, a diario — sobres, disueltos en medio vaso de agua'), 'y lo que se imprimirá de lo que va aparte');
   comprobar(rev.includes(`termina el ${es(mas(HOY, 4))}`), 'avisa de que el ciprofloxacino se acaba a mitad del blíster');
   await pag.locator('.contenido').evaluate(e => e.scrollTo(0, 420)); await foto('07-revisar-nota');
-  await P('empezar-llenar').click(); await P('siguiente').waitFor();
+  await P('empezar-llenar').click(); await P('modo-alveolo').click(); await P('siguiente').waitFor();
   comprobar((await P('siguiente').innerText()).includes(NOTA), 'Llenar enseña la nota junto al medicamento que toca'); await foto('08-llenar-nota');
   let v = 0; while (await P('siguiente').count() && v++ < 100) { await P('marcar-siguiente').click(); await pag.waitForTimeout(150); }
   await P('temperatura').fill('21'); await P('humedad').fill('45'); await P('marcar-preparado').click(); await P('validar').waitFor();

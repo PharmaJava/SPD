@@ -38,7 +38,8 @@ había una blanca deja de tomarla o la toma dos veces.
 - Patrones de días: diario, días de la semana, cada N días, ciclo
   (p.ej. 21 días con toma y 7 sin) y «si precisa». Los «si precisa» y los no
   emblistables **no van al blíster pero salen en la etiqueta** («administrar
-  aparte»).
+  aparte»). Un no emblistable **puede** tener pauta (no es obligatorio): no
+  entra en el blíster, ni en la cobertura, ni se calculan sus cajas en el pedido.
 - `pauta_dosis` admite fracciones (0,5; 0,25). El programa sólo deja partir
   si el medicamento está marcado como **ranurado** para ello.
 

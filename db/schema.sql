@@ -218,7 +218,7 @@ CREATE TABLE tratamiento (
   emblistable      INTEGER NOT NULL DEFAULT 1,  -- 0 = va aparte pero sale en la etiqueta
   motivo_no_emblistable TEXT,
   -- Nota del FARMACÉUTICO (no la deduce el programa): «tomar en ayunas, separada
-  -- de las demás», «no mezclar con…». Se imprime en la hoja y se enseña al preparar.
+  -- de las demás», «no mezclar con…». Se enseña al preparar; al paciente sólo se le imprime si va aparte.
   nota_farmaceutico TEXT,
   creado_en        TEXT NOT NULL DEFAULT (datetime('now')),
   finalizado_en    TEXT,

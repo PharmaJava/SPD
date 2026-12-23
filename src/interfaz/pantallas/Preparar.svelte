@@ -212,6 +212,7 @@
   let vueltaPuerta = $state(0);
   function guardarAvance(huella: string, a: Avance) {
     ultimoAvance = { huella, a };
+    if (marcando) return;   // se está cerrando: lo marcado ya se ha guardado (`vaciar`), y si no se puede cerrar se vuelve a guardar
     const de = preparacion ? { preparacionId: preparacion.id } : evaluadoCon ? { evaluacion: evaluadoCon } : null;
     if (!de || (preparacion && preparacion.estado !== 'borrador')) return;
     if (!a.hechos.length && !a.lineasHechas.length && guardaLlenado.conoce(claveLlenado) === undefined) return;   // aún no hay nada puesto
@@ -288,7 +289,7 @@
       preparacion = r.preparacion;
       if (!quedarse) { evaluacion = r.evaluacion; paso = 'validar'; }
       return true;
-    } catch (e) { errorMarcar = mensajeError(e); codigoMarcar = (e as { codigo?: string }).codigo ?? ''; return false; } finally { marcando = false; }
+    } catch (e) { errorMarcar = mensajeError(e); codigoMarcar = (e as { codigo?: string }).codigo ?? ''; marcando = false; if (ultimoAvance) guardarAvance(ultimoAvance.huella, ultimoAvance.a); return false; } finally { marcando = false; }
   }
   /**
    * Prerrevisión → «Descargar etiqueta en PDF»: guarda el blíster como preparado (sin pasar a Validar) y descarga la etiqueta

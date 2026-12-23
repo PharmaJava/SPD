@@ -6,10 +6,24 @@
 |---|---|---|
 | **Etiqueta del SPD** | Etiqueta adhesiva: rollo térmico o plancha A4 | Datos mínimos del etiquetado (abajo) |
 | **Hoja de plan de administración** | Folio A4 | Mapa día × toma, descripción física (y foto opcional) de cada medicamento, medicación aparte, instrucciones, lotes |
-| Orden de preparación | A4 | Mapa para trabajar en la mesa, con casillas |
+| Orden de preparación (hoja de trabajo) | A4 | Mapa para trabajar en la mesa, con casillas; instrucciones de la toma y nota del farmacéutico de cada medicamento |
 | Consentimientos | A4 | Doc 09 |
 | Hoja de comunicación con el médico | A4 | Texto genérico con la incidencia |
 | Etiqueta de custodia | Pequeña | Para la caja guardada: paciente (iniciales + id corto), CN, lote, caducidad |
+
+### Lo que se escribe en la pauta y dónde sale
+
+| Lo que se escribe | Hoja del paciente | Etiqueta | Al preparar |
+|---|---|---|---|
+| **Instrucciones para la toma** de un medicamento del blíster | Junto al medicamento, tal como se escribieron | No | Revisar, Llenar y hoja de trabajo |
+| Pauta e instrucciones de lo que va **aparte** o es «si precisa» | En «Administrar aparte» | En el bloque «aparte» | Revisar y hoja de trabajo |
+| **Nota del farmacéutico** de un medicamento del blíster | **No**: es interna | No | Revisar, Llenar y hoja de trabajo |
+| Nota de lo que va **aparte** o es «si precisa» | Sí (la pantalla lo dice al escribirla) | Sí | Revisar y hoja de trabajo |
+
+Mandan las instrucciones de la pauta vigente **cada día** del blíster: si
+cambian a mitad, salen las dos, cada una con sus fechas. Al **validar** se
+guardan los textos de ese momento, y una reimpresión dice siempre lo mismo. La
+hoja no tiene tope de altura: si no cabe en una página, sigue en la siguiente.
 
 ## 7.2 Datos mínimos de la etiqueta del SPD
 

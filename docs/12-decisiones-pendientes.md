@@ -30,6 +30,8 @@
 | 23 | **El lector no pulsa botones** (23-dic-2026): una ráfaga de teclas con Intro fuera de un campo se trata como una lectura | `src/interfaz/lib/lector.ts`. Antes, el Intro del lector daba por puesto un alvéolo aunque la caja fuera de otro paciente |
 | 24 | **«Por medicamento» es el modo de llenado de partida** (23-dic-2026) | Quien ya eligió uno en su equipo lo conserva |
 | 25 | **La medida de la sala vale dos horas** (23-dic-2026): se repite la última que ha escrito una persona, con su hora a la vista | No es un valor por defecto: sin una medida anterior el campo está vacío y es obligatorio. Vive en memoria y se borra al bloquear |
+| 26 | **La nota del farmacéutico es interna** si el medicamento va en el blíster: se ve al preparar y en la hoja de trabajo, no en la hoja del paciente. La de lo que va aparte sí se imprime. Lo que tiene que leer el paciente va en «Instrucciones para la toma» | A confirmar por Antonio. Doc 07 §7.1 |
+| 27 | **Un blíster que no coincide con el tratamiento de hoy se señala hasta que se arregla**, sin guardar nada: se calcula comparándolo. No se registra «di instrucciones al paciente» (haría falta una tabla) | A confirmar por Antonio. Doc 04 §4.6 |
 
 ## Pendientes
 
