@@ -129,7 +129,7 @@
   $effect(() => { void evaluacion.huellaReparto; untrack(() => { void ponerAlDia(evaluacion); }); });
   $effect(() => {
     const a = { hechos: $state.snapshot(hechosLista), lineasHechas: $state.snapshot(lineasHechas), pila: $state.snapshot(pila) };
-    if (!conciliando && base && !yaPreparado) onAvance?.(base.huella, a);
+    if (!conciliando && base && !yaPreparado) { const h = base.huella; untrack(() => onAvance?.(h, a)); }
   });
 
   const progreso = $derived.by(() => {
@@ -359,8 +359,8 @@
 {#if avisoOtraCaja}<div aria-live="polite" data-prueba="aviso-otra-caja"><Nota gravedad={avisoOtraCaja.g}>{avisoOtraCaja.t}</Nota></div>{/if}
 {#if reabiertos.length}
   <div data-prueba="reabiertos"><Nota gravedad="atencion">
-    <strong>{reabiertos.length === 1 ? 'Este alvéolo estaba marcado y ahora va con otra caja o con otra cantidad' : `Estos ${reabiertos.length} alvéolos estaban marcados y ahora van con otra caja o con otra cantidad`}: comprueba lo que has puesto.</strong>
-    Vuelven a estar pendientes (en el mapa, con el borde de aviso).
+    <strong>{#if reabiertos.every(x => x.ahora.length)}{reabiertos.length === 1 ? 'Este alvéolo estaba marcado y ahora va con otra caja o cantidad' : `Estos ${reabiertos.length} alvéolos estaban marcados y ahora van con otra caja o cantidad`}{:else}{reabiertos.length === 1 ? 'Este alvéolo estaba marcado y ya no es lo que toca' : `Estos ${reabiertos.length} alvéolos estaban marcados y ya no son lo que toca`}{/if}: comprueba lo que has puesto.</strong>
+    {#if reabiertos.some(x => x.ahora.length)}Los que cambian de caja o de cantidad vuelven a estar pendientes (en el mapa, con el borde de aviso).{/if}
     <ul class="sin-margen">
       {#each reabiertos as x (x.clave)}<li>{x.nombre} · {dondeReabierto(x)}: {x.ahora.length ? 'ahora va con ' : ''}{cajasTexto(x.ahora)}{x.antes.length ? ` (antes, lote ${x.antes.map(a => a.lote).join(' y ')})` : ''}.</li>{/each}
     </ul>
