@@ -265,6 +265,48 @@ fn guardar_reparto(bd: &Bd, preparacion_id: i64, c: &Cargado) -> ResultadoSpd<()
     vigencia::guardar_pauta_preparada(bd, preparacion_id, c)
 }
 
+/// Al validar, el reparto es el mismo que se preparó, pero la pauta pudo cambiar sólo en sus instrucciones y la nota de
+/// lo que va aparte pudo corregirse. Quien valida ve los textos de HOY: son los que se guardan (y los que se
+/// imprimirán siempre), no los del día que se preparó. Devuelve lo que ha cambiado, para la auditoría.
+fn poner_al_dia_los_textos(bd: &Bd, preparacion_id: i64, c: &Cargado) -> ResultadoSpd<Vec<Value>> {
+    let mut cambios = Vec::new();
+    for l in todas(
+        bd,
+        "SELECT DISTINCT tratamiento_id, fecha, pauta_version_id FROM preparacion_linea WHERE preparacion_id = ? ORDER BY tratamiento_id, fecha",
+        [preparacion_id],
+    )? {
+        let tid = js_num(campo(&l, "tratamiento_id")) as i64;
+        let fecha = js_texto(campo(&l, "fecha"));
+        let antes = js_num(campo(&l, "pauta_version_id")) as i64;
+        match version_de_linea(&c.aux, tid, &fecha)? {
+            Some(hoy) if hoy != antes => {
+                bd.run(
+                    "UPDATE preparacion_linea SET pauta_version_id = ? WHERE preparacion_id = ? AND tratamiento_id = ? AND fecha = ?",
+                    params![hoy, preparacion_id, tid, fecha],
+                )?;
+                cambios.push(json!({ "tratamientoId": tid, "fecha": fecha, "pautaVersionAntes": antes, "pautaVersionDespues": hoy }));
+            }
+            _ => {}
+        }
+    }
+    for a in todas(
+        bd,
+        "SELECT tratamiento_id, texto FROM preparacion_aparte WHERE preparacion_id = ? ORDER BY tratamiento_id",
+        [preparacion_id],
+    )? {
+        let tid = js_num(campo(&a, "tratamiento_id")) as i64;
+        let antes = js_texto(campo(&a, "texto"));
+        if let Some(hoy) = c.aux.aparte_textos.get(&tid).filter(|t| **t != antes) {
+            bd.run(
+                "UPDATE preparacion_aparte SET texto = ? WHERE preparacion_id = ? AND tratamiento_id = ?",
+                params![hoy, preparacion_id, tid],
+            )?;
+            cambios.push(json!({ "tratamientoId": tid, "aparteAntes": antes, "aparteDespues": hoy }));
+        }
+    }
+    Ok(cambios)
+}
+
 /// Evaluación para mostrar/imprimir una preparación guardada (en vivo si aún no está validada).
 pub fn cargado_de(
     ctx: &dyn Contexto,
@@ -1187,13 +1229,18 @@ pub fn validar_preparacion(
         }
         let consumo_json: Vec<Value> =
             consumo.iter().map(|(envase_id, cuartos)| json!({ "envaseId": envase_id, "unidades": cuartos / 4.0 })).collect();
+        let mut despues = json!({
+            "estado": "validado", "validadoPor": u.id, "consumo": consumo_json,
+            "caducidadSpd": campo(&prep, "caducidad_spd"),
+        });
+        let textos = poner_al_dia_los_textos(bd, pid, &c)?;
+        if !textos.is_empty() {
+            despues["textosActualizados"] = Value::Array(textos);
+        }
         let mut d = DatosAuditoria::new("validar", "preparacion")
             .con_id(pid)
             .con_antes(json!({ "estado": "preparado" }))
-            .con_despues(json!({
-                "estado": "validado", "validadoPor": u.id, "consumo": consumo_json,
-                "caducidadSpd": campo(&prep, "caducidad_spd"),
-            }))
+            .con_despues(despues)
             .a_nombre_de(Some(u.id));
         if !motivo.is_empty() {
             d = d.con_motivo(motivo.join("; "));

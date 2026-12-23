@@ -55,6 +55,9 @@ use crate::consumo_envases::{repartir_tomas, OpcionesReparto};
 use crate::disposicion_blister::{
     construir_mapas, ubicar_toma, MapaBlister, OpcionesDisposicionParcial,
 };
+use crate::indicaciones::{
+    aviso_aparte_sin_posologia, fecha_es, vigencia_en_periodo, VigenciaPeriodo,
+};
 use crate::js::{
     cmp_utf16, dias_del_mes, iso_fecha_js, numero_js, partes_fecha_ascii, round_js, texto_js,
     trim_js,
@@ -84,6 +87,9 @@ pub struct TratamientoPreparacion {
     /// Ausente = ninguno: si el paciente tiene alergias por grupo, el tratamiento no se puede comprobar.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub medicamentos_atc: Option<Vec<MedicamentoAtc>>,
+    /// Nota del farmacéutico. Sólo se mira si va aparte y no tiene pauta: entonces es lo único que dice cómo se toma.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nota: Option<String>,
 }
 
 /// Descripción física de un medicamento (por CN) que puede salir en el reparto.
@@ -276,6 +282,10 @@ pub enum CodigoAviso {
     MedicamentoOmitido,
     /// Medicamento sustituido por un equivalente en este blíster.
     MedicamentoSustituido,
+    /// Va aparte y nadie ha escrito cómo se toma (ni pauta ni nota): la hoja del paciente saldrá sin su posología.
+    AparteSinPosologia,
+    /// Todas sus pautas acabaron antes del periodo: no entra en el blíster ni sale en la etiqueta ni en la hoja.
+    PautaTerminada,
 }
 
 impl CodigoAviso {
@@ -299,6 +309,8 @@ impl CodigoAviso {
             Self::AlergiaGrupoNoComprobable => "ALERGIA_GRUPO_NO_COMPROBABLE",
             Self::MedicamentoOmitido => "MEDICAMENTO_OMITIDO",
             Self::MedicamentoSustituido => "MEDICAMENTO_SUSTITUIDO",
+            Self::AparteSinPosologia => "APARTE_SIN_POSOLOGIA",
+            Self::PautaTerminada => "PAUTA_TERMINADA",
         }
     }
 }
@@ -491,16 +503,16 @@ fn mayor(a: &str, b: &str) -> bool {
     cmp_utf16(a, b) == Ordering::Greater
 }
 
-/// Rangos legibles «2026-11-09 a 2026-11-15» de una lista de días ISO ordenados.
+/// Rangos legibles «09/11/2026 a 15/11/2026» de una lista de días ISO ordenados.
 fn rangos(dias: &[String]) -> Result<String, String> {
     let mut out: Vec<String> = Vec::new();
     let mut ini = 0;
     for i in 1..=dias.len() {
         if i == dias.len() || sumar_dias(&dias[i - 1], 1)? != dias[i] {
             out.push(if ini == i - 1 {
-                dias[ini].clone()
+                fecha_es(&dias[ini])
             } else {
-                format!("{} a {}", dias[ini], dias[i - 1])
+                format!("{} a {}", fecha_es(&dias[ini]), fecha_es(&dias[i - 1]))
             });
             ini = i;
         }
@@ -671,7 +683,36 @@ fn evaluar(entrada: &EntradaPreparacion, res: &mut ResultadoPreparacion) -> Resu
             continue;
         }
 
+        // Lo que pasa con su pauta en este periodo. Sin periodo válido, o si las fechas de la pauta no se entienden, no
+        // se quita nada: lo dirán los bloqueos de siempre.
+        let vigencia = fin
+            .as_deref()
+            .and_then(|f| vigencia_en_periodo(&t.versiones, desde, f).ok());
+
         if t.emblistable == Some(false) {
+            // Una pauta acabada (o que aún no empieza) NO se imprime como si valiera para estos días.
+            match &vigencia {
+                Some(VigenciaPeriodo::Terminada { el }) => {
+                    ev.avisar(
+                        CodigoAviso::PautaTerminada,
+                        format!("{nombre} (aparte): su pauta terminó el {}: no sale en la etiqueta ni en la hoja del paciente. Si ya no lo toma, finaliza el tratamiento; si sigue, ponle una pauta nueva.", fecha_es(el)),
+                    );
+                    continue;
+                }
+                Some(VigenciaPeriodo::SinEmpezar { el }) => {
+                    ev.avisar(
+                        CodigoAviso::SinTomasEnPeriodo,
+                        format!("{nombre} (aparte): su pauta empieza el {}: todavía no sale en la etiqueta ni en la hoja del paciente.", fecha_es(el)),
+                    );
+                    continue;
+                }
+                _ => {}
+            }
+            if let Some(texto) =
+                aviso_aparte_sin_posologia(&nombre, &t.versiones, t.nota.as_deref())
+            {
+                ev.avisar(CodigoAviso::AparteSinPosologia, texto);
+            }
             ev.res.aparte.push(Aparte {
                 tratamiento_id: t.tratamiento_id,
                 nombre: nombre.clone(),
@@ -761,7 +802,7 @@ fn evaluar(entrada: &EntradaPreparacion, res: &mut ResultadoPreparacion) -> Resu
                 ev.bloquear(CodigoBloqueo::PautaConHuecos, texto);
             }
             if !finales.is_empty() {
-                let texto = format!("{nombre}: la última pauta termina el {ultimo_cubierto} y los días {} del periodo quedan SIN pauta (no se prepara nada). Si el tratamiento debe continuar (p. ej. una pauta temporal sustituyó a la crónica), añade la pauta que continúa.", rangos(&finales)?);
+                let texto = format!("{nombre}: su pauta termina el {}. Los días {} de este blíster van SIN este medicamento. Si tiene que seguir (p. ej. una pauta temporal sustituyó a la de siempre), añade la pauta que continúa.", fecha_es(ultimo_cubierto), rangos(&finales)?);
                 ev.avisar(CodigoAviso::PautaSinCobertura, texto);
             }
         }
@@ -784,10 +825,16 @@ fn evaluar(entrada: &EntradaPreparacion, res: &mut ResultadoPreparacion) -> Resu
             revisar_aparte(&mut ev, &mut cajas_aparte, &nombre, t, Some(fin), alertas);
         }
         if tomas.is_empty() {
-            ev.avisar(
-                CodigoAviso::SinTomasEnPeriodo,
-                format!("{nombre}: la pauta no tiene ninguna toma en el periodo."),
-            );
+            match &vigencia {
+                Some(VigenciaPeriodo::Terminada { el }) => ev.avisar(
+                    CodigoAviso::PautaTerminada,
+                    format!("{nombre}: su pauta terminó el {}: no entra en este blíster. Si ya no lo toma, finaliza el tratamiento; si sigue, ponle una pauta nueva.", fecha_es(el)),
+                ),
+                _ => ev.avisar(
+                    CodigoAviso::SinTomasEnPeriodo,
+                    format!("{nombre}: la pauta no tiene ninguna toma en el periodo."),
+                ),
+            }
         }
         for x in &tomas {
             ev.res.tomas.push(TomaPreparacion {

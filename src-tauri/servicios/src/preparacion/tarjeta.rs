@@ -138,7 +138,8 @@ fn posologia_aparte(nombre: &str, texto: &str) -> (String, bool) {
     }
     if let Some(r) = t.strip_prefix(nombre) {
         let r = trim_js(r);
-        t = trim_js(r.strip_prefix(':').unwrap_or(r));
+        // Sin pauta, detrás del nombre viene directamente la caja o la nota: «Nombre — (lote…) — 5 ml con la cena».
+        t = trim_js(r.strip_prefix([':', '—']).unwrap_or(r));
     }
     let sp = sp || t.to_lowercase().contains("si precisa");
     (t.to_string(), sp)

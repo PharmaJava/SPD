@@ -369,7 +369,8 @@ fn _4_pauta_temporal_que_corta_la_cronica_hueco_interior_bloquea_hueco_al_final_
         .iter()
         .find(|a| a.codigo == CodigoAviso::PautaSinCobertura)
         .expect("debe avisar");
-    assert!(av.texto.contains("2026-11-09 a 2026-11-15"), "{}", av.texto);
+    assert!(av.texto.contains("termina el 08/11/2026"), "{}", av.texto);
+    assert!(av.texto.contains("09/11/2026 a 15/11/2026"), "{}", av.texto);
     // hueco entre dos versiones
     let hueco = evaluar(base(
         json!({ "tratamientos": [con(&emb(), json!({ "versiones": [con(&dia(), json!({ "vigenteHasta": "2026-11-05" })), con(&dia(), json!({ "vigenteDesde": "2026-11-09" }))] }))] }),
@@ -379,7 +380,7 @@ fn _4_pauta_temporal_que_corta_la_cronica_hueco_interior_bloquea_hueco_al_final_
         "{}",
         bloqueos_json(&hueco)
     );
-    assert!(texto_de(&hueco, CodigoBloqueo::PautaConHuecos).contains("2026-11-06 a 2026-11-08"));
+    assert!(texto_de(&hueco, CodigoBloqueo::PautaConHuecos).contains("06/11/2026 a 08/11/2026"));
     // sin huecos: nada
     let ok = evaluar(base(
         json!({ "tratamientos": [con(&emb(), json!({ "versiones": [con(&dia(), json!({ "vigenteHasta": "2026-11-05" })), con(&dia(), json!({ "vigenteDesde": "2026-11-06" }))] }))] }),

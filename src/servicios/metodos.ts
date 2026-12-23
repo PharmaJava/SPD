@@ -28,7 +28,7 @@ export const GRUPO_DE_METODO: Record<NombreMetodo, GrupoMetodo> = {
   guardarContacto: 'clinica', listarSalud: 'clinica', guardarSalud: 'clinica', buscarMedicamentos: 'clinica',
   obtenerMedicamento: 'clinica', guardarMedicamento: 'clinica', analizarFichaTecnica: 'clinica',
   fichasIncompletas: 'clinica', listarTratamientos: 'clinica', guardarTratamiento: 'clinica', guardarPauta: 'clinica',
-  finalizarTratamiento: 'clinica', listarEnvases: 'clinica', comprobarEntradaEnvase: 'clinica',
+  finalizarTratamiento: 'clinica', blisteresAfectados: 'clinica', listarEnvases: 'clinica', comprobarEntradaEnvase: 'clinica',
   registrarEnvase: 'clinica', cerrarEnvase: 'clinica', ajustarUnidadesEnvase: 'clinica', importarAlertaCalidad: 'clinica',
   guardarAtcMedicamento: 'clinica', nombreGrupoAtc: 'clinica', necesidadesPedido: 'clinica', evaluarPreparacion: 'clinica',
   crearPreparacion: 'clinica', marcarPreparada: 'clinica', validarPreparacion: 'clinica', registrarEntrega: 'clinica',
@@ -44,7 +44,7 @@ export const GRUPO_DE_METODO: Record<NombreMetodo, GrupoMetodo> = {
   elegirCarpeta: 'externa', codigoSvg: 'externa', copiarAlPortapapeles: 'externa', guardarCsv: 'externa', abrirMesaLuz: 'externa',
   estadoActualizaciones: 'externa', guardarPreferenciasActualizaciones: 'externa', buscarActualizaciones: 'externa', listarVersiones: 'externa',
   // ApiDominio (reglas puras: en Tauri las sirve spd_dominio)
-  constantesDominio: 'dominio', parsearGS1: 'dominio', normalizarCN: 'dominio', tomasDelPeriodo: 'dominio', avisosPauta: 'dominio',
+  constantesDominio: 'dominio', parsearGS1: 'dominio', normalizarCN: 'dominio', tomasDelPeriodo: 'dominio', avisosPauta: 'dominio', explicarPauta: 'dominio',
   normalizarConfigImpresion: 'dominio', tamanoDeEtiqueta: 'dominio', componerImpresion: 'dominio', hojaDePrueba: 'dominio',
   bloqueosParaMostrar: 'dominio', ordenLlenado: 'dominio', sugerirCentros: 'dominio', buscarCentroIgual: 'dominio', resumenDescripcion: 'dominio',
   validarRejilla: 'dominio', validarPosicionLibre: 'dominio', validarRollo: 'dominio', validarAjustable: 'dominio', libresDesde: 'dominio',
