@@ -286,7 +286,7 @@ fn la_frase_completa_dice_que_blister_es_y_que_se_puede_hacer() {
     let x = &desajustes(&b, &t, "2027-01-04").unwrap()[0];
     assert_eq!(
         aviso_de_blister(&b, x, "2027-01-04"),
-        "El blíster a1b2c3d4 (entregado), del 04/01/2027 al 10/01/2027, contiene la pauta anterior de Enalapril 20 mg del jue 07/01/2027 al dom 10/01/2027. Corrígelo o da instrucciones al paciente."
+        "El blíster SPD-A1B2C3D4 (entregado), del 04/01/2027 al 10/01/2027, contiene la pauta anterior de Enalapril 20 mg del jue 07/01/2027 al dom 10/01/2027. Corrígelo o da instrucciones al paciente."
     );
     // Empezado: corregir repetiría días pasados y el programa no lo deja. No se manda a un botón que no funciona.
     assert!(que_hacer(&b, "2027-01-05").contains("anúlalo y prepara otro desde hoy"));

@@ -16,6 +16,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::calendario_pauta::{pauta_vigente_en, tomas_del_periodo_versiones};
+use crate::correccion_blister::codigo_blister;
 use crate::indicaciones::{fecha_dia_es, fecha_es, tramos_de_pauta};
 use crate::js::{round_js, trim_js};
 use crate::tipos::{PatronPauta, Pauta};
@@ -286,7 +287,7 @@ pub fn que_hacer(b: &BlisterHecho, hoy: &str) -> &'static str {
 pub fn aviso_de_blister(b: &BlisterHecho, d: &Desajuste, hoy: &str) -> String {
     format!(
         "El blíster {} ({}), del {} al {}, {}. {}",
-        b.id_publico.chars().take(8).collect::<String>(),
+        codigo_blister(&b.id_publico),
         b.estado,
         fecha_es(&b.fecha_inicio),
         fecha_es(&b.fecha_fin),

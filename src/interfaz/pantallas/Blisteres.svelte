@@ -152,7 +152,7 @@
                 <td><button class="btn enlace" type="button" onclick={(ev) => { ev.stopPropagation(); abrir(f.pacienteId, f.id); }}>{f.pacienteNombre}</button></td>
                 <td>{f.centroNombre ?? '—'}</td>
                 <td class="mono">{corto(f.idPublico)}</td>
-                <td><span class="etiqueta {afectado(f.id) ? 'atencion' : e.c}">{e.t}</span>{#if afectado(f.id)}<br /><span class="etiqueta atencion" data-prueba="fila-afectada">No coincide con el tratamiento de hoy</span>{/if}
+                <td><span class="etiqueta {afectado(f.id) ? 'atencion' : e.c}">{e.t}</span>{#if afectado(f.id)}<br /><span class="etiqueta atencion" data-prueba="fila-afectada">Ya no coincide</span>{/if}
                   {#if f.corregidoPor}<br /><span class="pequeno negrita" data-prueba="sustituido-por">Sustituido por {corto(f.corregidoPorIdPublico ?? '')}</span>{/if}
                   {#if f.corrigeA}<br /><span class="pequeno negrita" data-prueba="corrige-a">Corrige a {corto(f.corrigeAIdPublico ?? '')}</span>{/if}
                   {#if puedeCorregir && (f.estado === 'validado' || f.estado === 'entregado')}<br /><button class="btn mini" type="button" onclick={(ev) => { ev.stopPropagation(); corrigiendo = f; abiertoCorregir = true; }} data-prueba="corregir-fila" aria-label="Corregir el blíster {corto(f.idPublico)}">Corregir</button>{/if}</td>

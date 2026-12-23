@@ -16,7 +16,7 @@
 {#each lista as b (b.preparacionId)}
   <div data-prueba="blister-afectado">
     <Nota gravedad="atencion">
-      <strong>{#if conPaciente}{b.paciente}: {/if}el blíster {corto(b.idPublico)} ({b.estado}, del {fecha(b.fechaInicio)} al {fecha(b.fechaFin)}) no coincide con el tratamiento de hoy.</strong>
+      <strong>{conPaciente ? `${b.paciente}: el` : 'El'} blíster {corto(b.idPublico)} ({b.estado}, del {fecha(b.fechaInicio)} al {fecha(b.fechaFin)}) no coincide con el tratamiento de hoy.</strong>
       <ul class="margen-s">{#each b.desajustes as d (d.tratamientoId + d.texto)}<li>Este blíster {d.texto}.</li>{/each}</ul>
       {b.queHacer}
       {#snippet accion()}{#if acciones}<div class="fila">{@render acciones(b)}</div>{/if}{/snippet}
