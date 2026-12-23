@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import Icono from './Icono.svelte';
+  import { enfocarDialogo } from './foco.ts';
   // Diálogo modal nativo: Esc cierra, el foco queda dentro. Cada diálogo tiene su propio id de título.
   // `sucio`: hay cambios sin guardar; cerrar (X, Esc o `pedirCerrar()`) pregunta antes de descartarlos.
   // `bloqueante`: no se puede cerrar con Esc ni con la X (la pantalla de dentro decide cuándo se acaba).
@@ -13,7 +14,7 @@
   let descartando = $state(false);
   $effect(() => {
     if (!el) return;
-    if (abierto && !el.open) el.showModal();
+    if (abierto && !el.open) { el.showModal(); enfocarDialogo(el, el.querySelector('.dialogo-cuerpo')); }
     if (!abierto && el.open) el.close();
   });
   $effect(() => { if (!abierto) descartando = false; });
@@ -26,7 +27,7 @@
   export function pedirCerrar() { if (sucio) descartando = true; else onclose?.(); }
   function alCancelar(e: Event) { e.preventDefault(); if (!bloqueante) pedirCerrar(); }
 </script>
-<dialog bind:this={el} class="dialogo" style="width:min({ancho}px, 94vw)" aria-labelledby="{uid}-t" onclose={() => { if (abierto) onclose?.(); }} oncancel={alCancelar}>
+<dialog bind:this={el} class="dialogo" tabindex="-1" style="width:min({ancho}px, 94vw);outline:none" aria-labelledby="{uid}-t" onclose={() => { if (abierto) onclose?.(); }} oncancel={alCancelar}>
   {#if abierto}
     <div class="dialogo-cab"><h2 id="{uid}-t">{titulo}</h2>
       {#if !bloqueante}<button class="btn enlace" type="button" onclick={pedirCerrar} aria-label="Cerrar"><Icono n="x" /></button>{/if}</div>

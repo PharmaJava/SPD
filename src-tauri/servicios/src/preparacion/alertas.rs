@@ -377,14 +377,7 @@ pub fn vista_afectados_alerta(ctx: &dyn Contexto, id: f64) -> ResultadoSpd<Vista
     let a = leer_afectados(ctx, id, "lista para imprimir")?;
     ctx.persistir();
     let (farmacia, con_nombre) = linea_farmacia(bd(ctx)?)?;
-    let codigo = |id: &str| {
-        esc(&id
-            .replace('-', "")
-            .chars()
-            .take(8)
-            .collect::<String>()
-            .to_uppercase())
-    };
+    let codigo = |id: &str| esc(&codigo_corto(id));
     let periodo = |b: &BlisterAfectado| {
         format!(
             "{} – {}",

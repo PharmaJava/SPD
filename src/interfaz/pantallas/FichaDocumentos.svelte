@@ -11,7 +11,8 @@
   import { mensajeError } from '../componentes/util.ts';
 
   type Calidad = 'paciente' | 'representante_legal' | 'guardador_de_hecho';
-  let { pacienteId }: { pacienteId: number } = $props();
+  /** `alcambiar`: se ha firmado, revocado o gestionado algo: la cabecera de la ficha tiene que volver a leerlo. */
+  let { pacienteId, alcambiar }: { pacienteId: number; alcambiar?: () => void } = $props();
 
   let plantillas = $state<PlantillaDocumentoDto[]>([]);
   let estado = $state<EstadoConsentimientosDto | null>(null);
@@ -27,7 +28,7 @@
   // Ya hay una firma vigente de este documento: sólo se registra otra si sustituye a la anterior, con motivo (la anterior queda revocada, no se borra).
   let yaFirmado = $state(false); let sustituyendo = $state(false); let motivoSust = $state(''); let errorSust = $state('');
 
-  let revocando = $state<{ id: number; titulo: string } | null>(null); let abiertoRev = $state(false); let motivo = $state(''); let errorRev = $state('');
+  let revocando = $state<{ id: number; titulo: string; necesario: boolean } | null>(null); let abiertoRev = $state(false); let motivo = $state(''); let errorRev = $state('');
 
   // Qué datos faltan y de QUIÉN son (la ruta de cada variable empieza por farmacia., paciente., firmante., autorizado…): cada uno se arregla en un sitio distinto.
   const NOMBRE_DATO: Record<string, string> = {
@@ -88,8 +89,14 @@
   }));
   const textoGestionado = $derived(deCentro ? 'Gestionado por el centro, sin firma individual' : 'Gestionado por la farmacia, sin firma individual');
   const ROT = { vigente: { t: 'Firmado y vigente', c: 'ok' }, gestionado: { t: 'Gestionado, sin firma individual', c: 'info' }, falta: { t: 'Falta', c: 'bloqueo' }, desactualizado: { t: 'Hay una versión nueva', c: 'atencion' }, revocado: { t: 'Revocado', c: 'bloqueo' } } as const;
-  // «Falta» en rojo sólo si la farmacia lo exige para validar; si no, es información.
-  const claseFalta = (f: Fila) => (estado && !estado.exigido && (f.situacion === 'falta' || f.situacion === 'revocado' || f.situacion === 'desactualizado') ? 'info' : ROT[f.situacion].c);
+  // Cuáles hacen falta para validar lo dice el servicio (`obligatorioParaValidar`), y si la farmacia los exige, también (`exigido`).
+  const necesarios = $derived(filas.filter(f => f.p.obligatorioParaValidar));
+  const otros = $derived(filas.filter(f => !f.p.obligatorioParaValidar));
+  const pendiente = (f: Fila) => f.situacion === 'falta' || f.situacion === 'revocado' || f.situacion === 'desactualizado';
+  const bloquea = (f: Fila) => f.p.obligatorioParaValidar && !!estado?.exigido && pendiente(f);
+  const rotulo = (f: Fila) => (f.situacion === 'gestionado' ? textoGestionado : f.situacion === 'falta' && !f.p.obligatorioParaValidar ? 'Sin firmar' : ROT[f.situacion].t);
+  // En rojo, sólo lo que impide validar.
+  const clase = (f: Fila) => (bloquea(f) ? 'bloqueo' : pendiente(f) ? (f.p.obligatorioParaValidar || f.situacion === 'falta' ? 'info' : 'atencion') : ROT[f.situacion].c);
 
   // «Gestionado sin firma individual» (lo recoge el centro, p. ej.): no es una firma; queda con su motivo, quién y cuándo.
   let gestionando = $state<PlantillaDocumentoDto | null>(null); let abiertoGes = $state(false); let motivoGes = $state(''); let errorGes = $state(''); let ocupadoGes = $state(false);
@@ -101,7 +108,7 @@
     const r = await spd.gestionarDocumentosSinFirma({ pacienteIds: [pacienteId], codigos: [gestionando.codigo], motivo: motivoGes.trim() });
     ocupadoGes = false;
     if (!r.ok) { errorGes = mensajeError(r); return; }
-    abiertoGes = false; await cargar();
+    abiertoGes = false; alcambiar?.(); await cargar();
   }
 
   function firmante() {
@@ -152,21 +159,43 @@
       return;
     }
     const ids = leerLocal<Record<string, number>>(claveIds, {}); ids[actual.codigo] = r.datos.id; guardarLocal(claveIds, ids);
-    abierto = false; await cargar();
+    abierto = false; alcambiar?.(); await cargar();
   }
   function pedirRevocar(f: Fila) {
     const id = f.firmado?.id ?? leerLocal<Record<string, number>>(claveIds, {})[f.p.codigo];
     if (!id) { error = 'Este documento se firmó antes y desde aquí no se puede localizar para revocarlo. Pídelo al titular.'; return; }
-    revocando = { id, titulo: f.p.titulo }; motivo = ''; errorRev = ''; abiertoRev = true;
+    revocando = { id, titulo: f.p.titulo, necesario: f.p.obligatorioParaValidar && !!estado?.exigido }; motivo = ''; errorRev = ''; abiertoRev = true;
   }
   async function revocar() {
     if (!revocando) return;
     if (!motivo.trim()) { errorRev = 'Escribe el motivo: queda en el historial.'; return; }
     const r = await spd.revocarDocumento(revocando.id, motivo.trim());
     if (!r.ok) { errorRev = r.error; return; }
-    abiertoRev = false; await cargar();
+    abiertoRev = false; alcambiar?.(); await cargar();
   }
 </script>
+
+{#snippet tabla(l: Fila[], prueba: string)}
+  <div class="tarjeta scroll-x margen-s">
+    <table class="tabla" data-prueba={prueba}>
+      <thead><tr><th>Documento</th><th>Estado</th><th>Firmado</th><th></th></tr></thead>
+      <tbody>
+        {#each l as f (f.p.codigo)}
+          <tr>
+            <td><strong>{f.p.titulo}</strong></td>
+            <td><span class="etiqueta {clase(f)}">{rotulo(f)}</span></td>
+            <td class="suave">{#if f.firmado && f.firmado.origen === 'gestionado_sin_firma'}{fechaHora(f.firmado.firmadoEn)} · registrado por {f.firmado.registradoPor ?? '—'}{#if f.firmado.motivoGestion} · motivo: {f.firmado.motivoGestion}{/if}{:else if f.firmado}{fechaHora(f.firmado.firmadoEn)} · {f.firmado.firmante}{:else}—{/if}</td>
+            <td class="derecha nowrap">
+              <button class="btn mini" class:principal={bloquea(f)} type="button" onclick={() => abrirDoc(f.p)} aria-label="{f.situacion === 'vigente' ? 'Ver' : 'Preparar para firmar'}: {f.p.titulo}" data-prueba="doc-{f.p.codigo}">{f.situacion === 'vigente' ? 'Ver' : f.situacion === 'gestionado' ? 'Ver o recoger la firma' : 'Preparar para firmar'}</button>
+              {#if puedeGestionar && constantes().gestionablesSinFirma.includes(f.p.codigo) && f.situacion !== 'vigente' && f.situacion !== 'gestionado'}<button class="btn mini" type="button" onclick={() => pedirGestionar(f.p)} aria-label="Registrar como gestionado sin firma individual: {f.p.titulo}" data-prueba="gestionar-{f.p.codigo}">Gestionado sin firma</button>{/if}
+              {#if f.situacion === 'vigente' || f.situacion === 'gestionado'}<button class="btn mini peligro" type="button" onclick={() => pedirRevocar(f)} aria-label="Revocar: {f.p.titulo}">Revocar</button>{/if}
+            </td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  </div>
+{/snippet}
 
 <h2>Consentimientos y documentos</h2>
 {#if error}<Nota gravedad="atencion">{error}</Nota>{/if}
@@ -175,24 +204,11 @@
   {#if estado?.completo}<Nota gravedad="ok" id="docs-completos">Están todos los consentimientos necesarios para validar un blíster.{#if estado.gestionados.length} Algunos constan sólo como <strong>gestionados sin firma individual</strong> (no hay firma del paciente).{/if}</Nota>
   {:else if estado && !estado.exigido}<Nota gravedad="info" id="docs-no-exigidos"><strong>Hay consentimientos pendientes, pero esta farmacia no los exige para validar.</strong> La farmacia gestiona los consentimientos fuera del programa (Ajustes → Consentimientos).</Nota>
   {:else}<Nota gravedad="bloqueo" id="docs-faltan"><strong>Faltan consentimientos.</strong> Sin ellos no se puede validar ningún blíster de este paciente.</Nota>{/if}
-  <div class="tarjeta scroll-x margen-s">
-    <table class="tabla" data-prueba="tabla-docs">
-      <thead><tr><th>Documento</th><th>Estado</th><th>Firmado</th><th></th></tr></thead>
-      <tbody>
-        {#each filas as f (f.p.codigo)}
-          <tr>
-            <td><strong>{f.p.titulo}</strong>{#if f.p.obligatorioParaValidar} <span class="etiqueta info">necesario para validar</span>{/if}</td>
-            <td><span class="etiqueta {claseFalta(f)}">{f.situacion === 'gestionado' ? textoGestionado : ROT[f.situacion].t}</span></td>
-            <td class="suave">{#if f.firmado && f.firmado.origen === 'gestionado_sin_firma'}{fechaHora(f.firmado.firmadoEn)} · registrado por {f.firmado.registradoPor ?? '—'}{#if f.firmado.motivoGestion} · motivo: {f.firmado.motivoGestion}{/if}{:else if f.firmado}{fechaHora(f.firmado.firmadoEn)} · {f.firmado.firmante}{:else}—{/if}</td>
-            <td class="derecha nowrap">
-              <button class="btn mini" class:principal={f.situacion !== 'vigente'} type="button" onclick={() => abrirDoc(f.p)} aria-label="{f.situacion === 'vigente' ? 'Ver' : 'Preparar para firmar'}: {f.p.titulo}" data-prueba="doc-{f.p.codigo}">{f.situacion === 'vigente' ? 'Ver' : f.situacion === 'gestionado' ? 'Ver o recoger la firma' : 'Preparar para firmar'}</button>
-              {#if puedeGestionar && constantes().gestionablesSinFirma.includes(f.p.codigo) && f.situacion !== 'vigente' && f.situacion !== 'gestionado'}<button class="btn mini" type="button" onclick={() => pedirGestionar(f.p)} aria-label="Registrar como gestionado sin firma individual: {f.p.titulo}" data-prueba="gestionar-{f.p.codigo}">Gestionado sin firma</button>{/if}
-              {#if f.situacion === 'vigente' || f.situacion === 'gestionado'}<button class="btn mini peligro" type="button" onclick={() => pedirRevocar(f)} aria-label="Revocar: {f.p.titulo}">Revocar</button>{/if}
-            </td>
-          </tr>
-        {/each}
-      </tbody>
-    </table>
+  <div data-prueba="tabla-docs">
+  <h3>{estado?.exigido ? 'Necesarios para validar' : 'Consentimientos del servicio'}</h3>
+  {@render tabla(necesarios, 'docs-necesarios')}
+  {#if otros.length}<h3>Otros documentos</h3><p class="suave sin-margen">Sólo cuando hagan falta. No impiden validar.</p>
+  {@render tabla(otros, 'docs-otros')}{/if}
   </div>
 {/if}
 
@@ -247,7 +263,7 @@
 
 <Modal titulo="Revocar el documento" bind:abierto={abiertoRev}>
   {#if revocando}
-    <p>Se revocará <strong>{revocando.titulo}</strong>. Mientras no se firme otro, no se podrán validar blísteres de este paciente.</p>
+    <p>Se revocará <strong>{revocando.titulo}</strong>. {#if revocando.necesario} Mientras no se firme otro, no se podrán validar blísteres de este paciente.{/if}</p>
     <div class="campo"><label for="motivo-rev">Motivo</label><textarea id="motivo-rev" bind:value={motivo}></textarea></div>
     {#if errorRev}<Nota gravedad="bloqueo">{errorRev}</Nota>{/if}
   {/if}

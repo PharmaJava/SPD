@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 use spd_dominio::caducidad_spd::puede_validar;
 use spd_dominio::consumo_envases::{aplicar_consumo, LineaConsumo};
 use spd_dominio::js::{cmp_utf16, longitud_js, numero_js, trim_js};
-use spd_dominio::preparacion::{Bloqueo, CodigoAviso};
+use spd_dominio::preparacion::{texto_periodo_solapado, Bloqueo, CodigoAviso};
 use spd_dominio::tipos::{Envase, EstadoEnvase};
 
 use super::carga::*;
@@ -143,18 +143,17 @@ pub(crate) fn exigir_sin_solape(
 ) -> ResultadoSpd<()> {
     let o = una(
         bd,
-        "SELECT id, fecha_inicio, fecha_fin, estado FROM preparacion
+        "SELECT id_publico, fecha_inicio, fecha_fin, estado FROM preparacion
           WHERE paciente_id = ? AND id <> ? AND estado IN ('preparado','validado','entregado') AND fecha_inicio <= ? AND fecha_fin >= ? LIMIT 1",
         params![paciente_id, id_propio, hasta, desde],
     )?;
     if let Some(o) = o {
         return Err(ErrorSpd::new(
-            format!(
-                "El paciente ya tiene una preparación {} (nº {}) del {} al {} que se solapa con este periodo.",
-                txt(&o, "estado"),
-                txt(&o, "id"),
-                formato_fecha_v(campo(&o, "fecha_inicio")),
-                formato_fecha_v(campo(&o, "fecha_fin"))
+            texto_periodo_solapado(
+                &txt(&o, "estado"),
+                &codigo_corto(&txt(&o, "id_publico")),
+                &formato_fecha_v(campo(&o, "fecha_inicio")),
+                &formato_fecha_v(campo(&o, "fecha_fin")),
             ),
             "PERIODO_SOLAPADO",
         ));

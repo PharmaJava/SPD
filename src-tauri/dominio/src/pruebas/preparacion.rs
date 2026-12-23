@@ -681,9 +681,11 @@ fn d_consentimientos_no_exigidos_por_la_farmacia_lo_pendiente_avisa_no_bloquea_e
         .iter()
         .find(|a| a.codigo == CodigoAviso::ConsentimientoNoExigido)
         .expect("sigue apareciendo, como información");
-    assert!(aviso
-        .texto
-        .contains("sin firmar: consentimiento_spd, info_rgpd"));
+    assert!(aviso.texto.contains(
+        "sin firmar: consentimiento del servicio, información sobre protección de datos"
+    ));
+    // Ningún aviso enseña una clave interna.
+    assert!(!r.avisos.iter().any(|a| a.texto.contains('_')));
     assert!(aviso.texto.contains("asume su gestión fuera del programa"));
     // revocado o desactualizado también se relajan; un estado antiguo sin el campo `exigido` SIGUE bloqueando
     let revocado = estado(
@@ -829,7 +831,9 @@ fn d_consentimiento_como_resultado_de_estado_consentimientos_completo_faltan_rev
     let falta = estado(vec![json!({ "codigo": "info_rgpd", "version": 1 })], None);
     let rf = evaluar(entrada(json!({ "consentimiento": falta })));
     assert_eq!(codigos(&rf), ["CONSENTIMIENTO_NO_VIGENTE"]);
-    assert!(rf.bloqueos[0].texto.contains("consentimiento_spd"));
+    assert!(rf.bloqueos[0]
+        .texto
+        .contains("sin firmar: consentimiento del servicio"));
 
     let revocado = estado(
         vec![
@@ -1490,4 +1494,46 @@ fn alergia_por_nombre_y_por_grupo_se_suman_en_el_bloqueo() {
         .find(|b| b.codigo == CodigoBloqueo::AlergiaSinConfirmar)
         .expect("bloqueo");
     assert!(b.texto.contains("2 posibles alergias"), "{}", b.texto);
+}
+
+#[test]
+fn el_aviso_de_periodo_solapado_no_ensena_estados_ni_numeros_internos() {
+    for (estado, dice) in [
+        ("borrador", "un blíster en borrador (AB12CD34)"),
+        ("preparado", "un blíster preparado, sin validar, (AB12CD34)"),
+        ("validado", "un blíster validado (AB12CD34)"),
+        ("entregado", "un blíster ya entregado (AB12CD34)"),
+    ] {
+        let t = crate::preparacion::texto_periodo_solapado(
+            estado,
+            "AB12CD34",
+            "28/12/2026",
+            "03/01/2027",
+        );
+        assert!(
+            t.contains(dice) && t.contains("del 28/12/2026 al 03/01/2027"),
+            "{t}"
+        );
+        assert!(!t.contains("nº") && !t.contains("preparación"), "{t}");
+    }
+}
+
+#[test]
+fn todos_los_documentos_tienen_nombre_y_ninguno_ensena_su_codigo() {
+    for c in crate::documentos::REQUERIDOS_PARA_VALIDAR_SPD
+        .iter()
+        .chain(crate::documentos_gestion::GESTIONABLES_SIN_FIRMA)
+        .chain(&[
+            "autorizacion_terceros",
+            "recibi_devolucion",
+            "revocacion",
+            "otro_nuevo",
+        ])
+    {
+        let n = crate::documentos_gestion::nombre_documento(c);
+        assert!(
+            !n.contains('_') && n != *c || *c == "revocacion",
+            "{c} → {n}"
+        );
+    }
 }

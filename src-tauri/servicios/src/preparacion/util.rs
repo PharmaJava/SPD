@@ -436,6 +436,16 @@ pub fn rol_de(u: &UsuarioPublico) -> Rol {
     }
 }
 
+/// Los 8 primeros caracteres del identificador público, como salen en la etiqueta y en pantalla.
+pub fn codigo_corto(id_publico: &str) -> String {
+    id_publico
+        .replace('-', "")
+        .chars()
+        .take(8)
+        .collect::<String>()
+        .to_uppercase()
+}
+
 /// UUID v4 aleatorio (`randomUUID`).
 pub fn uuid_v4() -> String {
     let mut b = [0u8; 16];

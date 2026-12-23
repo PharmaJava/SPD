@@ -8,7 +8,8 @@
   import Nota from './preparacion/Nota.svelte';
   import { corto, dejarPaso, ir, mensaje, rutas } from './preparacion/util.ts';
 
-  let { pacienteId }: { pacienteId: number } = $props();
+  /** `alcambiar`: algo de aquí ha cambiado lo que enseña la cabecera de la ficha (cobertura, pendientes). */
+  let { pacienteId, alcambiar }: { pacienteId: number; alcambiar?: () => void } = $props();
   let lista = $state<PreparacionDto[]>([]); let cargando = $state(true); let error = $state('');
   let anulando = $state<PreparacionDto | null>(null); let abierto = $state(false); let motivo = $state(''); let errorAnular = $state(''); let trabajando = $state(false);
 
@@ -31,7 +32,7 @@
     const r = await spd.anularPreparacion(anulando.id, motivo.trim());
     trabajando = false;
     if (!r.ok) { errorAnular = r.error; return; }
-    abierto = false; await cargar();
+    abierto = false; alcambiar?.(); await cargar();
   }
 </script>
 
