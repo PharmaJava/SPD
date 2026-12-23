@@ -8,12 +8,12 @@ use std::sync::Arc;
 
 use serde_json::Value;
 use spd_servicios::clinica::{
-    afectados, envases, medicamentos, pacientes, panel, pedido, tratamientos,
+    afectados, envases, medicamentos, pacientes, panel, pedido, situacion, tratamientos,
 };
 use spd_servicios::contrato::{
     AlertaCalidadEntrada, AtcEntrada, CentroEntrada, CentroNombreTipo, ContactoEntrada,
     EntradaEnvaseParams, EstadoBajaPaciente, EstadoCierreEnvase, FiltroPacientes,
-    MedicamentoParcial, NuevoPaciente, PautaDto, SaludEntrada, TratamientoEntrada,
+    MedicamentoParcial, NuevoPaciente, PautaDto, RevisionHecha, SaludEntrada, TratamientoEntrada,
 };
 
 use super::{arg, arg_opcional, con_contexto, responder};
@@ -27,6 +27,8 @@ pub const METODOS: &[&str] = &[
     "obtenerPaciente",
     "guardarPaciente",
     "darDeBajaPaciente",
+    "reactivarPaciente",
+    "registrarRevision",
     "listarCentros",
     "guardarCentro",
     "obtenerOCrearCentro",
@@ -118,6 +120,20 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
             con_contexto(estado, |ctx| {
                 pacientes::dar_de_baja_paciente(ctx, id, motivo.as_deref(), e)
             })
+        }),
+        // reactivarPaciente(id: number, motivo: string, fueUnError?: boolean) → PacienteDto
+        "reactivarPaciente" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            let motivo: Option<String> = arg_opcional(args, 1)?;
+            let error: Option<bool> = arg_opcional(args, 2)?;
+            con_contexto(estado, |ctx| {
+                situacion::reactivar_paciente(ctx, id, motivo.as_deref(), error == Some(true))
+            })
+        }),
+        // registrarRevision(r: { pacienteId: number; proxima: string; nota?: string }) → PacienteDto
+        "registrarRevision" => responder(|| {
+            let r: RevisionHecha = arg(args, 0)?;
+            con_contexto(estado, |ctx| situacion::registrar_revision(ctx, &r))
         }),
         // listarCentros() → CentroDto[]
         "listarCentros" => responder(|| con_contexto(estado, pacientes::listar_centros)),

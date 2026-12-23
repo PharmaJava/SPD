@@ -37,14 +37,19 @@ pub fn bd(ctx: &dyn Contexto) -> ResultadoSpd<&Bd> {
     })
 }
 
-/// ¿Puede este usuario confirmar descripciones físicas / fijar aptitudes? (farmacéutico o titular)
-pub fn puede_confirmar(u: &UsuarioPublico) -> bool {
-    puede_validar(match u.rol {
+/// Rol del dominio del usuario.
+pub fn rol_dominio(u: &UsuarioPublico) -> Rol {
+    match u.rol {
         RolUsuario::Titular => Rol::Titular,
         RolUsuario::Farmaceutico => Rol::Farmaceutico,
         RolUsuario::Tecnico => Rol::Tecnico,
         RolUsuario::Administrativo => Rol::Administrativo,
-    })
+    }
+}
+
+/// ¿Puede este usuario confirmar descripciones físicas / fijar aptitudes? (farmacéutico o titular)
+pub fn puede_confirmar(u: &UsuarioPublico) -> bool {
+    puede_validar(rol_dominio(u))
 }
 
 pub fn invalido(mensaje: impl Into<String>) -> ErrorSpd {
@@ -150,28 +155,10 @@ pub fn dias_entre(desde: &str, hasta: &str) -> Option<i64> {
     Some((leer_dia(hasta)? - leer_dia(desde)?).num_days())
 }
 
-/// `sumarMeses`: mismo día del mes `meses` después (o el último día si no existe).
+/// `sumarMeses`: mismo día del mes `meses` después (o el último día si no existe). La cuenta es del dominio.
 pub fn sumar_meses(fecha: &str, meses: i32) -> ResultadoSpd<String> {
-    let d = fecha_iso(fecha).ok_or_else(|| interno("Invalid time value"))?;
-    let total = d.year() * 12 + d.month0() as i32 + meses;
-    let anio = total.div_euclid(12);
-    let mes = total.rem_euclid(12) as u32 + 1;
-    let primero =
-        NaiveDate::from_ymd_opt(anio, mes, 1).ok_or_else(|| interno("Invalid time value"))?;
-    let ultimo = ultimo_dia_mes(primero);
-    Ok(formatear(
-        NaiveDate::from_ymd_opt(anio, mes, d.day().min(ultimo))
-            .ok_or_else(|| interno("Invalid time value"))?,
-    ))
-}
-
-fn ultimo_dia_mes(primero: NaiveDate) -> u32 {
-    let sig = if primero.month() == 12 {
-        NaiveDate::from_ymd_opt(primero.year() + 1, 1, 1)
-    } else {
-        NaiveDate::from_ymd_opt(primero.year(), primero.month() + 1, 1)
-    };
-    sig.map(|s| (s - Duration::days(1)).day()).unwrap_or(28)
+    spd_dominio::situacion_paciente::sumar_meses(fecha, i64::from(meses))
+        .ok_or_else(|| interno("Invalid time value"))
 }
 
 /// `formatoFecha`: AAAA-MM-DD → DD/MM/AAAA (para los textos que lee una persona).

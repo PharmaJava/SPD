@@ -7,6 +7,7 @@ mod correcciones;
 mod endurecimiento;
 mod origen_paciente;
 mod pedido_atc;
+mod situacion;
 
 use chrono::{DateTime, Utc};
 use serde::de::DeserializeOwned;
@@ -149,6 +150,17 @@ impl Api<'_> {
                     req(a, 2)?,
                 ))
             }
+            "reactivarPaciente" => {
+                let m: Option<String> = de(a, 1)?;
+                let e: Option<bool> = de(a, 2)?;
+                salida(super::situacion::reactivar_paciente(
+                    ctx,
+                    req(a, 0)?,
+                    m.as_deref(),
+                    e == Some(true),
+                ))
+            }
+            "registrarRevision" => salida(super::situacion::registrar_revision(ctx, &req(a, 0)?)),
             "listarCentros" => salida(pacientes::listar_centros(ctx)),
             "guardarCentro" => salida(pacientes::guardar_centro(ctx, &req(a, 0)?)),
             "obtenerOCrearCentro" => salida(pacientes::obtener_o_crear_centro(ctx, &req(a, 0)?)),

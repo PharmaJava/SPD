@@ -127,18 +127,36 @@ impl Sistema<'_> {
             )?;
             return Ok(u);
         }
-        let e = self.acceso.lim_pin(u.id).espera();
+        self.exigir_pin(u.id, pin.unwrap_or(""), &hash, "login_fallido")?;
+        *self.sesion = Some(u.clone());
+        self.auditar_y_guardar(
+            DatosAuditoria::new("login", "usuario").con_id(u.id),
+            Some(Some(u.id)),
+        )?;
+        Ok(u)
+    }
+
+    /// Comprueba el PIN de un usuario con su limitador: cinco fallos seguidos lo bloquean 30 s, y cada fallo queda en la
+    /// auditoría como `accion_fallo`. Es el ÚNICO sitio donde se da por bueno un PIN (entrar y cambiar el propio).
+    pub(super) fn exigir_pin(
+        &mut self,
+        id: i64,
+        pin: &str,
+        hash: &str,
+        accion_fallo: &str,
+    ) -> ResultadoSpd<()> {
+        let e = self.acceso.lim_pin(id).espera();
         if e > 0 {
             return Err(err(
                 format!("Demasiados intentos con este usuario. Espera {e} s."),
                 "USUARIO_BLOQUEADO",
             ));
         }
-        if !verificar_pin(pin.unwrap_or(""), &hash) {
-            let s = self.acceso.lim_pin(u.id).registrar_fallo();
+        if !verificar_pin(pin, hash) {
+            let s = self.acceso.lim_pin(id).registrar_fallo();
             self.auditar_y_guardar(
-                DatosAuditoria::new("login_fallido", "usuario").con_id(u.id),
-                Some(Some(u.id)),
+                DatosAuditoria::new(accion_fallo, "usuario").con_id(id),
+                Some(Some(id)),
             )?;
             return Err(if s > 0 {
                 err(
@@ -149,13 +167,8 @@ impl Sistema<'_> {
                 err("PIN incorrecto.", "PIN_INCORRECTO")
             });
         }
-        self.acceso.lim_pin(u.id).reiniciar();
-        *self.sesion = Some(u.clone());
-        self.auditar_y_guardar(
-            DatosAuditoria::new("login", "usuario").con_id(u.id),
-            Some(Some(u.id)),
-        )?;
-        Ok(u)
+        self.acceso.lim_pin(id).reiniciar();
+        Ok(())
     }
 
     pub fn cerrar_sesion(&mut self) -> ResultadoSpd<()> {

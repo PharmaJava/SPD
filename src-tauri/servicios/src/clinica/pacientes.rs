@@ -13,6 +13,7 @@ use spd_dominio::origen_paciente::{
     buscar_centro_igual, normalizar_nombre_centro, resumir_origen, CentroBasico, CentroConTipo,
     PacienteOrigen, TIPOS_CENTRO,
 };
+use spd_dominio::situacion_paciente::{comprobar_reactivacion, comprobar_salida};
 
 use super::cobertura::cobertura_por_paciente;
 use super::comun::*;
@@ -24,7 +25,7 @@ use crate::contrato::{
     OrigenPaciente, PacienteDto, PacienteResumen, ResumenOrigen, SaludDatoDto, SaludEntrada, Sexo,
     TipoCentro,
 };
-use crate::error::ResultadoSpd;
+use crate::error::{ErrorSpd, ResultadoSpd};
 
 fn a_json<T: serde::Serialize>(v: &T) -> Value {
     serde_json::to_value(v).unwrap_or(Value::Null)
@@ -102,6 +103,7 @@ pub fn paciente_dto(r: &Row<'_>) -> rusqlite::Result<PacienteDto> {
         baja_en: r.get("baja_en")?,
         proxima_revision: r.get("proxima_revision")?,
         notas: r.get("notas")?,
+        estado_desde: None,
         avisos: None,
     })
 }
@@ -552,9 +554,10 @@ pub fn obtener_paciente(ctx: &dyn Contexto, id: f64) -> ResultadoSpd<PacienteDto
     exigir_sesion(ctx)?;
     let bd = bd(ctx)?;
     let dto = bd.transaccion(|bd| {
-        let p = exigir_paciente(bd, id)?;
+        let mut p = exigir_paciente(bd, id)?;
+        p.estado_desde = super::situacion::estado_desde(bd, &p)?;
         ctx.auditar(DatosAuditoria::new("ver", "paciente").con_id(p.id))?;
-        Ok::<_, crate::error::ErrorSpd>(p)
+        Ok::<_, ErrorSpd>(p)
     })?;
     ctx.persistir();
     Ok(dto)
@@ -711,6 +714,11 @@ pub fn guardar_paciente(
             }
             // Reactivar (volver al servicio) sólo se pide de forma explícita.
             let reactivar = estado_pedido == Some("activo") && antes.estado != EstadoPaciente::Activo;
+            if reactivar {
+                // Un fallecimiento no se deshace al guardar la ficha: hay que pedirlo aparte y confirmarlo.
+                comprobar_reactivacion(estado_paciente_str(antes.estado), false)
+                    .map_err(|p| ErrorSpd::new(p.texto, p.codigo))?;
+            }
             bd.run(
                 "UPDATE paciente SET nombre=?, apellido1=?, apellido2=?, fecha_nacimiento=?, sexo=?, dni_nie=?, cip_autonomico=?, cip_sns=?, nass=?, tsi_ccaa=?,
              aseguradora=?, direccion=?, codigo_postal=?, municipio=?, telefono=?, telefono2=?, email=?, centro_id=?, habitacion=?,
@@ -801,14 +809,13 @@ pub fn dar_de_baja_paciente(
     let dto = bd.transaccion(|bd| -> ResultadoSpd<PacienteDto> {
         let antes = exigir_paciente(bd, id)?;
         let m = texto_obligatorio(motivo, "el motivo", 500)?;
-        let (e, ep) = match estado {
-            EstadoBajaPaciente::Pausado => ("pausado", EstadoPaciente::Pausado),
-            EstadoBajaPaciente::Baja => ("baja", EstadoPaciente::Baja),
-            EstadoBajaPaciente::Fallecido => ("fallecido", EstadoPaciente::Fallecido),
+        let e = match estado {
+            EstadoBajaPaciente::Pausado => "pausado",
+            EstadoBajaPaciente::Baja => "baja",
+            EstadoBajaPaciente::Fallecido => "fallecido",
         };
-        if antes.estado == ep {
-            return Err(invalido(format!("El paciente ya está en estado «{e}».")));
-        }
+        comprobar_salida(estado_paciente_str(antes.estado), e)
+            .map_err(|p| ErrorSpd::new(p.texto, p.codigo))?;
         bd.run(
             "UPDATE paciente SET estado = ?, motivo_estado = ?, baja_en = ? WHERE id = ?",
             params![

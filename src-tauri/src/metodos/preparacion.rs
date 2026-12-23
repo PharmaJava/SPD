@@ -1,20 +1,20 @@
 //! Grupo «Preparación y documentos» del contrato: `ApiClinica` de `evaluarPreparacion` en adelante: preparaciones,
 //! vistas imprimibles, documentos y consentimientos.
 //!
-//! Los métodos están portados: aquí sólo se leen los argumentos y se llama a `spd_servicios::preparacion`.
+//! Aquí sólo se leen los argumentos y se llama a `spd_servicios::preparacion`.
 
 use serde_json::Value;
 use spd_servicios::contrato::{
-    CrearPreparacionParams, EntregaEntrada, EvaluarPreparacionParams, FiltroBlisteres,
-    FiltroPreparaciones, OpcionesCorreccion, OpcionesMarcarPreparada, OpcionesValidacion,
-    PeticionBuscarLote, PeticionCola, PeticionUltimosDatos,
+    AlertaCalidadEntrada, CrearPreparacionParams, EntregaEntrada, EvaluarPreparacionParams,
+    FiltroBlisteres, FiltroPreparaciones, OpcionesCorreccion, OpcionesMarcarPreparada,
+    OpcionesValidacion, PeticionBuscarLote, PeticionCola, PeticionUltimosDatos,
 };
 use spd_servicios::contrato::{
     FirmanteEntrada, OpcionesRegistroDocumento, PeticionEntregaLote, PeticionGestionSinFirma,
     PeticionLote, TamanoMm,
 };
 use spd_servicios::preparacion::{
-    ciclo, correccion, documentos, entrega, flujo, residencia, tarjeta, vistas,
+    alertas, ciclo, correccion, documentos, entrega, flujo, residencia, tarjeta, vistas,
 };
 
 use super::{arg, arg_opcional, con_contexto, responder};
@@ -50,6 +50,9 @@ pub const METODOS: &[&str] = &[
     "vistaJustificanteLote",
     "buscarPorLote",
     "listarAlertasCalidad",
+    "previsualizarAlertaCalidad",
+    "afectadosAlertaCalidad",
+    "vistaAfectadosAlerta",
     "consultarBlisteres",
     "colaRevision",
     "ultimosDatosCaja",
@@ -246,6 +249,21 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
         }),
         // listarAlertasCalidad() → AlertaCalidadDto[]
         "listarAlertasCalidad" => responder(|| con_contexto(estado, flujo::listar_alertas_calidad)),
+        // previsualizarAlertaCalidad(a: AlertaCalidadEntrada) → AfectadosAlerta
+        "previsualizarAlertaCalidad" => responder(|| {
+            let a: AlertaCalidadEntrada = arg(args, 0)?;
+            con_contexto(estado, |ctx| alertas::previsualizar_alerta(ctx, &a))
+        }),
+        // afectadosAlertaCalidad(id: number) → AfectadosAlerta
+        "afectadosAlertaCalidad" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            con_contexto(estado, |ctx| alertas::afectados_alerta(ctx, id))
+        }),
+        // vistaAfectadosAlerta(id: number) → VistaImprimible
+        "vistaAfectadosAlerta" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            con_contexto(estado, |ctx| alertas::vista_afectados_alerta(ctx, id))
+        }),
         // consultarBlisteres(f?: FiltroBlisteres) → PaginaBlisteres
         "consultarBlisteres" => responder(|| {
             let f: Option<FiltroBlisteres> = arg_opcional(args, 0)?;

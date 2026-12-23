@@ -27,6 +27,12 @@ pub const METODOS: &[&str] = &[
     "iniciarSesion",
     "cerrarSesion",
     "crearUsuario",
+    "listarUsuariosGestion",
+    "desactivarUsuario",
+    "reactivarUsuario",
+    "cambiarRolUsuario",
+    "restablecerPin",
+    "cambiarMiPin",
     "obtenerFarmacia",
     "guardarFarmacia",
     "obtenerLogoFarmacia",
@@ -198,6 +204,44 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
         "crearUsuario" => responder(|| {
             let u: NuevoUsuario = arg(args, 0)?;
             con_sistema(estado, |s| s.crear_usuario(&u))
+        }),
+        // listarUsuariosGestion() → UsuarioGestion[]
+        "listarUsuariosGestion" => {
+            responder(|| con_sistema(estado, |s| s.listar_usuarios_gestion()))
+        }
+        // desactivarUsuario(id: number, motivo: string) → UsuarioGestionado
+        "desactivarUsuario" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            let motivo: Option<String> = arg_opcional(args, 1)?;
+            con_sistema(estado, |s| s.desactivar_usuario(id, motivo.as_deref()))
+        }),
+        // reactivarUsuario(id: number, motivo: string) → UsuarioGestionado
+        "reactivarUsuario" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            let motivo: Option<String> = arg_opcional(args, 1)?;
+            con_sistema(estado, |s| s.reactivar_usuario(id, motivo.as_deref()))
+        }),
+        // cambiarRolUsuario(id: number, rol: RolUsuario, motivo: string) → UsuarioGestionado
+        "cambiarRolUsuario" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            let rol: RolUsuario = arg(args, 1)?;
+            let motivo: Option<String> = arg_opcional(args, 2)?;
+            con_sistema(estado, |s| {
+                s.cambiar_rol_usuario(id, rol, motivo.as_deref())
+            })
+        }),
+        // restablecerPin(id: number, pin: string, motivo: string) → UsuarioGestionado
+        "restablecerPin" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            let pin: String = arg(args, 1)?;
+            let motivo: Option<String> = arg_opcional(args, 2)?;
+            con_sistema(estado, |s| s.restablecer_pin(id, &pin, motivo.as_deref()))
+        }),
+        // cambiarMiPin(actual: string, nuevo: string) → void
+        "cambiarMiPin" => responder(|| {
+            let actual: String = arg(args, 0)?;
+            let nuevo: String = arg(args, 1)?;
+            con_sistema(estado, |s| s.cambiar_mi_pin(&actual, &nuevo))
         }),
         // obtenerFarmacia() → DatosFarmacia
         "obtenerFarmacia" => responder(|| con_sistema(estado, |s| s.obtener_farmacia())),

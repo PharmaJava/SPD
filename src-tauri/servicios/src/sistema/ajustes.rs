@@ -543,7 +543,7 @@ pub fn exigir_carpeta_copias_util(ruta: &str) -> ResultadoSpd<()> {
 }
 
 /// `guardarClave`: `null`/`''` borra; booleano → 1/0; objeto → JSON; lo demás `String(v)`.
-fn guardar_clave(bd: &Bd, clave: &str, v: &Value) -> ResultadoSpd<()> {
+pub(super) fn guardar_clave(bd: &Bd, clave: &str, v: &Value) -> ResultadoSpd<()> {
     let texto = match v {
         Value::Null => None,
         Value::String(s) if s.is_empty() => None,

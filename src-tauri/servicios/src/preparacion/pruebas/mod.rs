@@ -4,6 +4,7 @@
 
 mod p_afectados;
 mod p_alergias_atc;
+mod p_alertas;
 mod p_ciclo;
 mod p_consentimientos;
 mod p_correccion_blister;

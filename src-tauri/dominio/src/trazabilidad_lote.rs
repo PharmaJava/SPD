@@ -71,3 +71,29 @@ pub fn casa(b: &BusquedaLote, cn: &str, lote: &str) -> bool {
         Some(c) => &clave_cn(Some(cn)) == c,
     }
 }
+
+/// ¿Afecta una alerta de calidad a lo que se ha buscado? También las que no llevan CN (ese lote de cualquier
+/// medicamento) y las que no llevan lote (TODOS los lotes de un CN): si no, el buscador callaría justo una retirada
+/// completa. `cns_hallados`: los CN de las cajas que han salido en la búsqueda.
+pub fn alerta_afecta(
+    b: &BusquedaLote,
+    alerta_cn: Option<&str>,
+    alerta_lote: Option<&str>,
+    cns_hallados: &[&str],
+) -> bool {
+    let (cn, lote) = (clave_cn(alerta_cn), clave_lote(alerta_lote));
+    if cn.is_empty() && lote.is_empty() {
+        return false;
+    }
+    if !lote.is_empty() && lote != b.clave_lote {
+        return false;
+    }
+    if cn.is_empty() {
+        return true;
+    }
+    match &b.clave_cn {
+        Some(buscado) => *buscado == cn,
+        // Se buscó en cualquier medicamento: con su lote, coincide; si es de todos los lotes, sólo si hay cajas de ese CN.
+        None => !lote.is_empty() || cns_hallados.iter().any(|c| clave_cn(Some(c)) == cn),
+    }
+}

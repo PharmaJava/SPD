@@ -184,8 +184,7 @@ try {
   comprobar(/Simulanol/.test(await pag.locator('#prerrevision-omitidos').innerText()), 'la prerrevisión dice arriba qué medicamento va omitido');
   await foto('03-prerrevision');
   await P('prerrevision-continuar').click(); await pag.waitForTimeout(400);
-  comprobar(/temperatura/i.test(await P('prerrevision').innerText()), 'sin las condiciones de la sala no se continúa (y se dice)');
-  await pag.keyboard.press('Escape'); await pag.waitForTimeout(300);
+  comprobar(!(await P('prerrevision').count()) && await P('temperatura').evaluate(e => e === document.activeElement) && await pag.getByText(/Anota la temperatura y la humedad/).isVisible(), 'sin las condiciones de la sala no se continúa: lo dice y lleva al campo');
   await P('temperatura').fill('22'); await P('humedad').fill('50');
   await P('abrir-prerrevision').click(); await pag.waitForSelector('[data-prueba="prerrevision"]');
   await P('prerrevision-continuar').click(); await pag.waitForSelector('[data-prueba="validar"]', { timeout: 10000 });

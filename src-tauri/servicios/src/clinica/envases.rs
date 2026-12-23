@@ -12,6 +12,7 @@ use spd_dominio::alertas_calidad::{
     envases_afectados, trazabilidad_inversa, AlertaCalidad, ContextoTrazabilidad, EntregaRef,
     LineaPreparacionRef, PreparacionRef, TrazabilidadAlerta,
 };
+use spd_dominio::alta_alerta::comprobar_alta;
 use spd_dominio::aptitud_spd::normalizar;
 use spd_dominio::entrada_envase::{
     validar_entrada_envase, Aviso, ContextoEntrada, EntradaEnvase, EnvaseExistente,
@@ -25,6 +26,7 @@ use super::cobertura::estado_envase;
 use super::comun::*;
 use super::medicamentos::{leer_medicamento, nombres_principios};
 use crate::bd::Bd;
+use crate::cima::url_aemps;
 use crate::contexto::{Contexto, DatosAuditoria};
 use crate::contrato::{
     AlertaCalidadEntrada, DescripcionEstado, EntradaEnvaseParams, EnvaseDto, EnvaseNormalizado,
@@ -889,6 +891,16 @@ pub fn trazabilidad_de(bd: &Bd, alerta: &AlertaCalidad) -> ResultadoSpd<Trazabil
     .ok_or_else(|| interno("trazabilidad"))
 }
 
+/// Enlace a la nota oficial: sólo a la web de la AEMPS (es lo único que el programa abre). Vacío = sin enlace.
+pub fn enlace_aemps(v: Option<&str>) -> ResultadoSpd<Option<String>> {
+    let Some(t) = url_http(v, "dirección de la alerta")? else {
+        return Ok(None);
+    };
+    url_aemps(Some(&json!(t))).map(Some).ok_or_else(|| {
+        invalido("El enlace tiene que ser de la web de la AEMPS (https://www.aemps.gob.es/…). Si no lo tienes, déjalo vacío.")
+    })
+}
+
 pub fn importar_alerta_calidad(
     ctx: &dyn Contexto,
     a: &AlertaCalidadEntrada,
@@ -896,22 +908,17 @@ pub fn importar_alerta_calidad(
     exigir_sesion(ctx)?;
     let bd = bd(ctx)?;
     let res = bd.transaccion(|bd| -> ResultadoSpd<TrazabilidadAlerta> {
-        let referencia = texto_obligatorio(Some(&a.referencia), "la referencia de la alerta", 100)?;
-        let cn_txt = texto(a.cn.as_deref(), "CN", 40)?;
-        let cn = cn_txt.as_deref().and_then(normalizar_cn);
-        if let (Some(t), None) = (&cn_txt, &cn) {
-            return Err(invalido(format!("El CN de la alerta («{t}») no es válido: una alerta con un CN que no se entiende no se podría cruzar con las cajas.")));
-        }
-        let lote = texto(a.lote.as_deref(), "lote", 60)?;
-        if cn.is_none() && lote.is_none() {
-            return Err(invalido("La alerta necesita un CN o un lote: sin ellos no identifica ninguna caja."));
-        }
-        let fecha = texto(a.fecha.as_deref(), "fecha", 10)?;
-        if fecha.as_deref().is_some_and(|f| !es_fecha_iso(f)) {
-            return Err(invalido("La fecha de la alerta no es válida (AAAA-MM-DD)."));
-        }
+        let alta = comprobar_alta(
+            texto(Some(&a.referencia), "la referencia de la alerta", 100)?.as_deref().unwrap_or_default(),
+            texto(a.cn.as_deref(), "CN", 40)?.as_deref(),
+            texto(a.lote.as_deref(), "lote", 60)?.as_deref(),
+            texto(a.fecha.as_deref(), "fecha", 10)?.as_deref(),
+            &hoy_iso(ctx),
+        )
+        .map_err(invalido)?;
+        let (referencia, cn, lote, fecha) = (alta.referencia, alta.cn, alta.lote, alta.fecha);
         let descripcion = texto(a.descripcion.as_deref(), "descripción", 2000)?;
-        let url = url_http(a.url.as_deref(), "dirección de la alerta")?;
+        let url = enlace_aemps(a.url.as_deref())?;
         let existente = una(
             bd,
             "SELECT id FROM alerta_calidad WHERE referencia = ? AND cn IS ? AND lote IS ?",

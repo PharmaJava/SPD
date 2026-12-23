@@ -31,6 +31,7 @@ use spd_dominio::origen_paciente::{
 };
 use spd_dominio::otra_caja::conciliar_llenado;
 use spd_dominio::preparacion::{bloqueos_para_mostrar, Bloqueo, UnidadesParaMostrar};
+use spd_dominio::situacion_paciente::proponer_proxima_revision;
 use spd_dominio::tipo_blister::{
     componer_en_tarjeta, hoja_calibracion, normalizar_tipo_blister, tipo_blister_de_partida,
     validar_tipo_blister, Calibracion, TipoBlister, CALIBRACION_MAX_MM,
@@ -73,6 +74,7 @@ pub const METODOS: &[&str] = &[
     "componerEnTarjeta",
     "hojaCalibracion",
     "dibujoMesaLuz",
+    "proponerRevision",
 ];
 
 /// Constantes de regla que la interfaz enseña (topes en la ayuda de un campo, listas de opciones…).
@@ -394,6 +396,12 @@ pub fn despachar(_estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Va
                 &celdas,
             ))
         }),
+        // proponerRevision(hoy: string) → string
+        "proponerRevision" => responder(|| {
+            let hoy: String = arg(args, 0)?;
+            proponer_proxima_revision(&hoy)
+                .ok_or_else(|| ErrorSpd::new("La fecha de hoy no es válida.", COD_DOMINIO))
+        }),
         _ => return None,
     })
 }
@@ -531,6 +539,13 @@ mod pruebas {
         sin.as_object_mut().unwrap().remove("cazoleta");
         let r = llamar("dibujoMesaLuz", json!([sin, []]));
         assert!(r["error"].as_str().unwrap().contains("cazoleta"), "{r}");
+    }
+
+    #[test]
+    fn la_proxima_revision_se_propone_a_seis_meses() {
+        let r = llamar("proponerRevision", json!(["2026-08-31"]));
+        assert_eq!(r["datos"], "2027-02-28", "{r}");
+        assert_eq!(llamar("proponerRevision", json!(["ayer"]))["ok"], false);
     }
 
     #[test]

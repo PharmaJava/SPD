@@ -133,6 +133,7 @@ try {
   // ───────── 2. Preparar uno tras otro, sin volver a buscar ─────────
   etapa('preparar-siguiente');
   await P('preparar-siguiente').click(); await pag.waitForSelector('#modo-residencia'); await pag.waitForSelector('[data-prueba="empezar-llenar"]');
+  await pag.waitForFunction(() => !/Preparar un blíster$/.test(document.querySelector('[data-prueba="cabecera-preparar"] h1')?.textContent ?? ''), null, { timeout: 8000 }).catch(() => {});
   comprobar(/Rosa/.test(await P('cabecera-preparar').innerText()), '«Preparar el siguiente» abre a Rosa (planta 1, hab. 101)');
   comprobar(/Residencia Los Almendros/.test(await pag.locator('#modo-residencia').innerText()), 'con la franja de la residencia');
   await pag.waitForTimeout(1200);

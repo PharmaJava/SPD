@@ -6,6 +6,7 @@
    *    para pasar al siguiente sin volver aquí. Validar se hace allí, como siempre.
    *  - Buscar por lote: en qué blísteres se usó un lote y qué cajas de ese lote hay en custodia (para una retirada o una
    *    alerta de calidad). Cada búsqueda queda en la auditoría.
+   *    Ahí mismo se registran a mano las alertas de calidad (alertas/AlertasCalidad.svelte).
    * Nada de esto cambia un blíster.
    */
   import { onMount } from 'svelte';
@@ -16,6 +17,7 @@
   import Pestanas from '../componentes/Pestanas.svelte';
   import Nota from './preparacion/Nota.svelte';
   import { cargarSesion, corto, dejarPaso, ir, puedeValidar, rutas, tomarPaso } from './preparacion/util.ts';
+  import AlertasCalidad from './alertas/AlertasCalidad.svelte';
   import CorregirBlister from './preparacion/CorregirBlister.svelte';
   import { empezarLista } from './preparacion/lista-trabajo.ts';
 
@@ -86,8 +88,6 @@
   // ── Buscar por lote ──
   let lote = $state(''); let cn = $state('');
   let resultado = $state<ResultadoBuscarLote | null>(null); let errorL = $state(''); let buscando = $state(false);
-  let alertas = $state<AlertaCalidadDto[] | null>(null);
-  $effect(() => { if (activa === 'lote' && alertas === null) spd.listarAlertasCalidad().then(r => { alertas = r.ok ? r.datos : []; }); });
   async function buscar() {
     errorL = ''; buscando = true;
     const r = await spd.buscarPorLote({ lote, cn: cn.trim() || undefined });
@@ -245,18 +245,6 @@
         {/if}
       </section>
     {/if}
-    <section class="tarjeta">
-      <h2>Alertas de calidad importadas</h2>
-      {#if alertas === null}<div class="cargando-linea">Cargando…</div>
-      {:else if !alertas.length}<p class="suave">No hay alertas de calidad importadas.</p>
-      {:else}
-        <ul class="lista-plana" data-prueba="lista-alertas">
-          {#each alertas as a (a.id)}
-            <li><span class="espacio"><strong>{a.referencia}</strong>{a.cn ? ` · CN ${a.cn}` : ''}{a.lote ? ` · lote ${a.lote}` : ''}{a.descripcion ? ` — ${a.descripcion}` : ''}</span>
-              {#if a.lote}<button class="btn mini" type="button" onclick={() => desdeAlerta(a)} data-prueba="buscar-alerta">Buscar este lote</button>{/if}</li>
-          {/each}
-        </ul>
-      {/if}
-    </section>
+    <AlertasCalidad onbuscar={desdeAlerta} />
   </section>
 {/if}

@@ -2,7 +2,7 @@
 //! ajustes, momentos, auditoría y copias.
 //!
 //! Reglas de acceso (doc 10.2): titular → todo; farmacéutico → ajustes, momentos, auditoría, copias; técnico y
-//! administrativo → sólo ver. Cambiar la validez extendida, crear usuarios, cambiar la contraseña y editar los datos de la
+//! administrativo → sólo ver. Cambiar la validez extendida, crear y gestionar usuarios, cambiar la contraseña y editar los datos de la
 //! farmacia es sólo del titular.
 //!
 //! Lo que en el TS era el cierre de `crearSistema` (almacén, sesión, aviso, limitadores) aquí es [`Sistema`]: una vista
@@ -12,6 +12,7 @@ pub mod acceso;
 pub mod ajustes;
 pub mod auditoria;
 pub mod copias;
+pub mod gestion_usuarios;
 pub mod usuarios;
 
 #[cfg(test)]
