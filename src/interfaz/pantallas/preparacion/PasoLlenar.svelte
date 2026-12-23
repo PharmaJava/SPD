@@ -2,14 +2,15 @@
   /**
    * Paso 2 · Llenar: el mapa del blíster es el protagonista. Se elige un medicamento (clic, número o
    * escaneando su caja) y la pantalla resalta el SIGUIENTE alvéolo con las unidades que van.
-   * Lo marcado se guarda solo en este equipo para poder retomarlo tras una interrupción.
+   * Lo marcado se guarda solo (en la base cifrada, lib/llenado-guardado.ts) para retomarlo tras una interrupción.
    *
    * Dos modos (preferencia de este equipo): «alvéolo a alvéolo» (el de siempre) y «por medicamento»
    * (LlenarPorMedicamento: se escanea una caja y se encienden todos sus alvéolos). Al terminar por medicamento sale la
    * prerrevisión con el total de cada alvéolo.
    */
+  import { untrack } from 'svelte';
   import { spd } from '../../api.ts';
-  import type { Ajustes, AlveoloReabierto, CeldaBlister, EvaluacionPreparacion, MapaBlister, Resultado, SustitucionEntrada, VerificacionCaja } from '../../../servicios/api.ts';
+  import type { Ajustes, AlveoloReabierto, AvanceLlenado, CeldaBlister, EvaluacionPreparacion, MapaBlister, Resultado, PasoLlenado, SustitucionEntrada, VerificacionCaja } from '../../../servicios/api.ts';
   import CambiosMedicamento from './CambiosMedicamento.svelte';
   import LlenarPorMedicamento from './LlenarPorMedicamento.svelte';
   import OtraCaja from './OtraCaja.svelte';
@@ -31,7 +32,7 @@
   type Tarea = { clave: string; mapa: number; fila: number; columna: number; tratamientoId: number; unidades: number; lotes: { lote: string; unidades: number }[] };
   type Condiciones = { temperatura: number; humedad: number; observaciones?: string };
   let { evaluacion, claveGuardado, ajustes, marcando, errorMarcar, codigoMarcar = '', pacienteIdPrep, yaPreparado = false, rol = null, cambiosBloqueados = false,
-    onMarcar, onHoja, onAtras, onVerificar, onOmitir, onQuitarOmision, onSustituir, onQuitarSustitucion, onCancelar, onPdfEtiqueta, onCajaAnadida }: {
+    onMarcar, onHoja, onAtras, onVerificar, onOmitir, onQuitarOmision, onSustituir, onQuitarSustitucion, onCancelar, onPdfEtiqueta, onCajaAnadida, onAvance }: {
     evaluacion: EvaluacionPreparacion; claveGuardado: string; ajustes: Ajustes | null; marcando: boolean; errorMarcar: string; codigoMarcar?: string; pacienteIdPrep?: number; yaPreparado?: boolean;
     rol?: string | null; cambiosBloqueados?: boolean;
     onMarcar: (c: Condiciones) => void; onHoja: () => void; onAtras: () => void;
@@ -44,6 +45,8 @@
     onPdfEtiqueta: (c: Condiciones) => Promise<string>;
     /** Otra caja guardada: vuelve a repartir y devuelve la evaluación nueva (falla si el blíster ya está preparado). */
     onCajaAnadida?: (motivo: string) => Promise<EvaluacionPreparacion>;
+    /** Lo marcado ha cambiado: se guarda. `huella` es la del reparto con el que está comprobado. */
+    onAvance?: (huella: string, a: Pick<AvanceLlenado, 'hechos' | 'lineasHechas' | 'pila'>) => void;
   } = $props();
 
   // Modo de llenado: preferencia de ESTE equipo (no es un dato de nadie; se guarda junto al aspecto).
@@ -64,7 +67,8 @@
   const entradasOrden = $derived([evaluacion.mapas, ajustes?.posicionInicial ?? 'izquierda'] as [MapaBlister[], 'izquierda' | 'derecha']);
   $effect(() => { pedirOrden(entradasOrden); });
   const ordenR = $derived(vigente(pedidoOrden, entradasOrden));
-  const listo = $derived(!!ordenR?.ok);
+  let conciliando = $state(false);
+  const listo = $derived(!!ordenR?.ok && !conciliando);
   const tareas = $derived.by<Tarea[]>(() => {
     const out: Tarea[] = [];
     if (!ordenR?.ok) return out;
@@ -92,6 +96,41 @@
   let lineasHechas = $state<string[]>(leerLocal<string[]>(claveGuardado + '.lineas', []));
   let pila = $state<Completado[]>(leerLocal<Completado[]>(claveGuardado + '.pila', []));
   $effect(() => { guardarLocal(claveGuardado + '.lineas', lineasHechas); guardarLocal(claveGuardado + '.pila', pila); });
+
+  // ── el reparto con el que está comprobado lo marcado ──
+  // Si cambia (se omite o se sustituye un medicamento, otra caja, otra pauta), de lo marcado se conserva SÓLO lo que sigue igual:
+  // lo decide el programa (`conciliarLlenado`). Lo demás vuelve a pendiente y se enseña para comprobarlo con las manos.
+  type Base = { huella: string; pasos: PasoLlenado[] };
+  let base = $state.raw<Base | null>(leerLocal<Base | null>(claveGuardado + '.base', null));
+  let conciliacion: Promise<string> = Promise.resolve('');
+  function ponerAlDia(ev: EvaluacionPreparacion): Promise<string> {
+    const nueva = ev.huellaReparto ? { huella: ev.huellaReparto, pasos: $state.snapshot(ev.pasosLlenado ?? []) as PasoLlenado[] } : null;
+    if (!nueva || nueva.huella === base?.huella) return conciliacion;
+    const antes = base; base = nueva; guardarLocal(claveGuardado + '.base', nueva);
+    if (!antes || (!hechosLista.length && !lineasHechas.length)) return conciliacion;
+    conciliando = true;
+    return (conciliacion = conciliar(antes.pasos, nueva.pasos).finally(() => { conciliando = false; }));
+  }
+  /** Devuelve por qué no se ha podido comprobar ('' si se ha podido). */
+  async function conciliar(antes: PasoLlenado[], despues: PasoLlenado[]): Promise<string> {
+    const r = await spd.conciliarLlenado(antes, despues, $state.snapshot(hechosLista), $state.snapshot(lineasHechas));
+    if (!r.ok) {
+      // Ante la duda, nada de lo marcado se da por bueno.
+      hechosLista = []; lineasHechas = []; pila = []; reabiertos = [];
+      avisoOtraCaja = { g: 'bloqueo', t: `No se ha podido comprobar lo ya marcado con el reparto nuevo (${mensajeError(r)}): todo vuelve a pendiente. Revisa el blíster entero.` };
+      return avisoOtraCaja.t;
+    }
+    const k = new Set(r.datos.hechos); const l = new Set(r.datos.lineasHechas);
+    hechosLista = r.datos.hechos; lineasHechas = r.datos.lineasHechas;
+    pila = pila.map(p => ({ ...p, lineas: p.lineas.filter(x => l.has(x)), claves: p.claves.filter(x => k.has(x)) })).filter(p => p.lineas.length || p.claves.length);
+    reabiertos = r.datos.reabiertos;
+    return '';
+  }
+  $effect(() => { void evaluacion.huellaReparto; untrack(() => { void ponerAlDia(evaluacion); }); });
+  $effect(() => {
+    const a = { hechos: $state.snapshot(hechosLista), lineasHechas: $state.snapshot(lineasHechas), pila: $state.snapshot(pila) };
+    if (!conciliando && base && !yaPreparado) onAvance?.(base.huella, a);
+  });
 
   const progreso = $derived.by(() => {
     const p: Record<number, { hechos: number; total: number }> = {};
@@ -286,24 +325,13 @@
   async function otraCajaGuardada(c: { envaseId: number; lote: string; anterior: string | null }) {
     if (!onCajaAnadida || !otraCajaDe) return;
     const nombre = otraCajaDe.nombre;
-    const antes = $state.snapshot(evaluacion.pasosLlenado ?? []);
     const nueva = await onCajaAnadida(`Se ha acabado la caja de ${nombre}${c.anterior ? ` (lote ${c.anterior})` : ''}: se añade otra (nº ${c.envaseId}, lote ${c.lote})`);
-    const r = await spd.conciliarLlenado(antes, nueva.pasosLlenado ?? [], $state.snapshot(hechosLista), $state.snapshot(lineasHechas));
-    if (!r.ok) {
-      // Ante la duda, nada de lo marcado se da por bueno.
-      hechosLista = []; lineasHechas = []; pila = []; reabiertos = [];
-      avisoOtraCaja = { g: 'bloqueo', t: `No se ha podido comprobar lo ya marcado con el reparto nuevo (${mensajeError(r)}): todo vuelve a pendiente. Revisa el blíster entero.` };
-      return;
-    }
-    const k = new Set(r.datos.hechos); const l = new Set(r.datos.lineasHechas);
-    hechosLista = r.datos.hechos; lineasHechas = r.datos.lineasHechas;
-    pila = pila.map(p => ({ ...p, lineas: p.lineas.filter(x => l.has(x)), claves: p.claves.filter(x => k.has(x)) })).filter(p => p.lineas.length || p.claves.length);
-    reabiertos = r.datos.reabiertos;
+    if (await ponerAlDia(nueva)) return;
     activo = otraCajaDe.id;
     const sigue = modoLlenado === 'medicamento'
       ? `Escanea cada caja para encender sólo sus alvéolos: ${c.anterior ? `primero la anterior (lote ${c.anterior}) para comprobar lo que ya has puesto, después ` : ''}la nueva (lote ${c.lote}).`
       : 'En el mapa, cada alvéolo de este medicamento lleva el número de la caja con la que va.';
-    avisoOtraCaja = { g: r.datos.reabiertos.length ? 'atencion' : 'ok', t: `Caja nueva de ${nombre} guardada (lote ${c.lote}) y reparto rehecho con las dos cajas. ${sigue}` };
+    avisoOtraCaja = { g: reabiertos.length ? 'atencion' : 'ok', t: `Caja nueva de ${nombre} guardada (lote ${c.lote}) y reparto rehecho con las dos cajas. ${sigue}` };
   }
   const revisar = $derived(new Set(reabiertos.map(x => `${x.mapa}:${x.fila}:${x.columna}`)));
   function dondeReabierto(x: AlveoloReabierto): string {
@@ -311,7 +339,7 @@
     const f = m?.filas[x.fila]?.fecha;
     return `${f ? fecha(f) : x.fecha ? fecha(x.fecha) : 'fila ' + (x.fila + 1)} · ${m?.columnas[x.columna]?.nombre ?? ''}${evaluacion.mapas.length > 1 ? ` · blíster ${x.mapa + 1}` : ''}`;
   }
-  const cajasTexto = (cs: AlveoloReabierto['ahora']) => cs.length ? cs.map(c => `caja nº ${c.envaseId}, lote ${c.lote} (${c.cantidad})`).join(' y ') : 'ya no lleva este medicamento';
+  const cajasTexto = (cs: AlveoloReabierto['ahora']) => cs.length ? cs.map(c => `caja nº ${c.envaseId}, lote ${c.lote} (${c.cantidad})`).join(' y ') : 'ese alvéolo ya no lleva este medicamento, sácalo';
 
   const dia = (f: string | null) => f ? fecha(f) : '';
   const sigMapa = $derived(siguiente ? evaluacion.mapas.find(m => m.indice === siguiente!.mapa) : null);
@@ -331,10 +359,10 @@
 {#if avisoOtraCaja}<div aria-live="polite" data-prueba="aviso-otra-caja"><Nota gravedad={avisoOtraCaja.g}>{avisoOtraCaja.t}</Nota></div>{/if}
 {#if reabiertos.length}
   <div data-prueba="reabiertos"><Nota gravedad="atencion">
-    <strong>{reabiertos.length === 1 ? 'Este alvéolo estaba marcado y ahora va con otra caja' : `Estos ${reabiertos.length} alvéolos estaban marcados y ahora van con otra caja`}: comprueba lo que has puesto.</strong>
+    <strong>{reabiertos.length === 1 ? 'Este alvéolo estaba marcado y ahora va con otra caja o con otra cantidad' : `Estos ${reabiertos.length} alvéolos estaban marcados y ahora van con otra caja o con otra cantidad`}: comprueba lo que has puesto.</strong>
     Vuelven a estar pendientes (en el mapa, con el borde de aviso).
     <ul class="sin-margen">
-      {#each reabiertos as x (x.clave)}<li>{x.nombre} · {dondeReabierto(x)}: ahora va con {cajasTexto(x.ahora)}{x.antes.length ? ` (antes, lote ${x.antes.map(a => a.lote).join(' y ')})` : ''}.</li>{/each}
+      {#each reabiertos as x (x.clave)}<li>{x.nombre} · {dondeReabierto(x)}: {x.ahora.length ? 'ahora va con ' : ''}{cajasTexto(x.ahora)}{x.antes.length ? ` (antes, lote ${x.antes.map(a => a.lote).join(' y ')})` : ''}.</li>{/each}
     </ul>
     {#snippet accion()}<button class="btn mini" type="button" onclick={() => (reabiertos = [])} data-prueba="reabiertos-entendido">Entendido</button>{/snippet}
   </Nota></div>
@@ -451,7 +479,7 @@
   onOmitir={(m) => { if (medActivo) onOmitir(medActivo.tratamientoId, m); }} {onSustituir} />
 <Prerrevision bind:abierto={prerrevision} {evaluacion} ocupado={marcando || guardandoPdf} error={errorPre || errorMarcar} onContinuar={continuarPre} onPdf={pdfPre} />
 <Modal titulo="Cancelar la preparación" bind:abierto={cancelando}>
-  <p>{yaPreparado ? 'El blíster ya está guardado: se ANULARÁ con este motivo (queda en el historial).' : 'Se descarta lo marcado en pantalla. Ninguna caja se ha descontado.'}</p>
+  <p>{yaPreparado ? 'El blíster ya está guardado: se ANULARÁ con este motivo (queda en el historial).' : 'Se descarta lo que se ha puesto: vacía el blíster antes de volver a empezar. Ninguna caja se ha descontado.'}</p>
   <div class="campo"><label for="motivo-cancelar">Motivo</label><textarea id="motivo-cancelar" bind:value={motivoCancelar} data-prueba="motivo-cancelar"></textarea></div>
   {#if errorCancelar}<Nota gravedad="bloqueo">{errorCancelar}</Nota>{/if}
   {#snippet pie()}

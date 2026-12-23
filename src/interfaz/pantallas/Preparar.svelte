@@ -5,19 +5,22 @@
    */
   import { onMount } from 'svelte';
   import { spd, datos } from '../api.ts';
-  import type { Ajustes, EvaluacionPreparacion, EvaluarPreparacionParams, PlanAgenda, PreparacionDto, SustitucionEntrada, UsuarioPublico, VerificacionCaja } from '../../servicios/api.ts';
+  import type { Ajustes, EvaluacionPreparacion, EvaluarPreparacionParams, LlenadoEnCurso, LlenadoRecuperado, PlanAgenda, PreparacionDto, SustitucionEntrada, UsuarioPublico, VerificacionCaja } from '../../servicios/api.ts';
   import { diasHasta, fechaCorta, hoyIso, sumarDias } from '../lib/formato.ts';
   import '../estilos/u2.css';
   import { hojaTrabajoHtml } from './preparacion/hoja.ts';
   import Modal from './preparacion/Modal.svelte';
   import Nota from './preparacion/Nota.svelte';
+  import LlenadoAMedias from './preparacion/LlenadoAMedias.svelte';
+  import LlenadosPendientes from './preparacion/LlenadosPendientes.svelte';
   import PasoLlenar from './preparacion/PasoLlenar.svelte';
   import PasoRevisar from './preparacion/PasoRevisar.svelte';
   import PasoValidar from './preparacion/PasoValidar.svelte';
   import type { EntradaPreparar } from './preparacion/tipos.ts';
   import VistaPrevia from './preparacion/VistaPrevia.svelte';
   import { borrarLocal, cargarSesion, corto, guardarLocal, leerLocal, mensaje, nombrePdfSugerido, rutas, tomarPaso } from './preparacion/util.ts';
-  import { avisar, mensajeError } from '../componentes/util.ts';
+  import { avisar, guardarModoLlenado, leerModoLlenado, mensajeError } from '../componentes/util.ts';
+  import { guardaLlenado, type DatosLlenado, type FalloLlenado } from '../lib/llenado-guardado.ts';
   import Icono from '../componentes/Icono.svelte';
   import { abrirEnPreparar, dejarLote, leerLote, rutaResidencia, siguiente } from './residencia/lote.ts';
   import { abrirElemento, dejarLista, leerLista, posicion, type ListaTrabajo } from './preparacion/lista-trabajo.ts';
@@ -93,9 +96,13 @@
   onMount(async () => {
     sesion = await cargarSesion();
     try { ajustes = await datos(spd.obtenerAjustes()); } catch { /* sin ajustes: valores estándar */ }
-    const abrir = tomarPaso('spd.abrirPreparacion');
+    const abrir = tomarPaso('spd.abrirPreparacion'); const aMedias = Number(tomarPaso('spd.abrirLlenado'));
     try {
       if (abrir && Number(abrir)) await abrirExistente(Number(abrir));
+      else if (aMedias) {
+        const l = (await datos(spd.obtenerLlenado({ llenadoId: aMedias })))?.llenado;
+        if (l) await seguirLlenado(l); else avisar('Ese blíster ya no está a medio llenar.', 'atencion');
+      }
       else {
         const curso = leerLocal<{ preparacionId?: number; entrada?: EntradaPreparar; paso?: Paso } | null>(CLAVE_CURSO, null);
         if (curso?.preparacionId && (!pacienteId || curso.entrada?.paciente?.id === pacienteId)) await abrirExistente(curso.preparacionId, curso.paso);
@@ -190,10 +197,60 @@
   const claveVerif = $derived(claveLlenado + '.verificaciones');
   function verificar(v: VerificacionCaja) {
     const l = leerLocal<VerificacionCaja[]>(claveVerif, []);
-    if (!l.some(x => x.envaseId === v.envaseId && x.origen === v.origen)) guardarLocal(claveVerif, [...l, v]);
+    if (l.some(x => x.envaseId === v.envaseId && x.origen === v.origen)) return;
+    guardarLocal(claveVerif, [...l, v]);
+    if (ultimoAvance) guardarAvance(ultimoAvance.huella, ultimoAvance.a);
   }
+
+  // ── llenado a medias: lo marcado se guarda en la base cifrada según se marca (lib/llenado-guardado.ts) ──
+  /** Con qué se calculó la evaluación que hay en pantalla (lo marcado se guarda con ESO, no con lo que se esté cambiando). */
+  let evaluadoCon: EvaluarPreparacionParams | null = null;
+  type Avance = { hechos: string[]; lineasHechas: string[]; pila: DatosLlenado['avance']['pila'] };
+  let ultimoAvance: { huella: string; a: Avance } | null = null;
+  let errorGuardado = $state<FalloLlenado | null>(null);
+  guardaLlenado.alCambiar = (e) => { errorGuardado = e; };
+  let vueltaPuerta = $state(0);
+  function guardarAvance(huella: string, a: Avance) {
+    ultimoAvance = { huella, a };
+    const de = preparacion ? { preparacionId: preparacion.id } : evaluadoCon ? { evaluacion: evaluadoCon } : null;
+    if (!de || (preparacion && preparacion.estado !== 'borrador')) return;
+    if (!a.hechos.length && !a.lineasHechas.length && guardaLlenado.conoce(claveLlenado) === undefined) return;   // aún no hay nada puesto
+    guardaLlenado.anotar(claveLlenado, { ...de, huella, avance: { ...a, verificaciones: leerLocal<VerificacionCaja[]>(claveVerif, []), modo: leerModoLlenado() } });
+  }
+  const hayMarcas = () => leerLocal<unknown>(claveLlenado, null) !== null;
+  function borrarMarcas() {
+    for (const k of ['', '.lineas', '.pila', '.base']) borrarLocal(claveLlenado + k);
+    borrarLocal(claveVerif); guardaLlenado.olvidar(claveLlenado); ultimoAvance = null;
+  }
+  /** La persona ya lo ha comparado con el blíster: se pone lo marcado donde lo lee «Llenar». */
+  function recuperar(r: LlenadoRecuperado) {
+    const a = r.avance!, ev = r.evaluacion!, p = r.parametros;
+    if (p) {
+      entrada = { ...entrada, validez: p.diasValidez ?? entrada.validez, justificacion: p.justificacion ?? '', omisiones: p.omisiones, sustituciones: p.sustituciones };
+      seq++; evaluadoCon = p; errorEval = ''; evaluando = false;
+    }
+    evaluacion = ev;
+    guardarLocal(claveLlenado, a.hechos); guardarLocal(claveLlenado + '.lineas', a.lineasHechas); guardarLocal(claveLlenado + '.pila', a.pila);
+    guardarLocal(claveLlenado + '.base', { huella: ev.huellaReparto, pasos: ev.pasosLlenado ?? [] }); guardarLocal(claveVerif, a.verificaciones);
+    if (a.modo && a.modo !== leerModoLlenado()) guardarModoLlenado(a.modo);
+    guardaLlenado.adoptar(claveLlenado, r.llenado.id, { ...(p ? { evaluacion: p } : { preparacionId: r.llenado.preparacionId! }), huella: ev.huellaReparto!, avance: a });
+  }
+  /** Seguir con un blíster a medio llenar de la lista (o de «Hoy»): va directo a «Llenar», que enseña lo recuperado. */
+  async function seguirLlenado(l: LlenadoEnCurso) {
+    if (l.preparacionId) { await abrirExistente(l.preparacionId, 'llenar'); return; }
+    fechaDada = l.pacienteId;
+    entrada = { ...nuevaEntrada(), paciente: { id: l.pacienteId, nombre: l.pacienteNombre }, modoInicio: 'otra', desde: l.desde, dias: l.dias as 7 | 14 | 28 };
+    paso = 'llenar';
+  }
+  /** Lo marcado ya no es del reparto de ahora: se vuelve a calcular y, al volver a «Llenar», se comprueba alvéolo por alvéolo. */
+  async function volverACalcular() {
+    paso = 'revisar';
+    if (!preparacion) { vuelta++; return; }
+    try { await abrirExistente(preparacion.id, 'revisar'); } catch (e) { avisar(mensaje(e), 'bloqueo'); }
+  }
+  let vuelta = $state(0);
   $effect(() => {
-    const p = paramsEval(); const congelada = bloqueada; const ok = listo;
+    const p = paramsEval(); const congelada = bloqueada; const ok = listo; void vuelta;
     if (!ok || congelada) return;
     if (!p) { evaluacion = null; errorEval = ''; return; }
     if (esperandoFecha) { evaluando = true; return; }   // aún no se sabe desde qué día: no se evalúa un periodo que va a cambiar
@@ -202,7 +259,7 @@
       const r = await spd.evaluarPreparacion(p);
       if (mi !== seq) return;
       evaluando = false;
-      if (r.ok) { evaluacion = r.datos; errorEval = ''; } else { evaluacion = null; errorEval = r.error; }
+      if (r.ok) { evaluadoCon = p; evaluacion = r.datos; errorEval = ''; } else { evaluacion = null; errorEval = r.error; }
     }, 300);
     return () => clearTimeout(t);
   });
@@ -210,6 +267,11 @@
   async function marcarPreparado(c: { temperatura: number; humedad: number; observaciones?: string }, quedarse = false): Promise<boolean> {
     marcando = true; errorMarcar = ''; codigoMarcar = '';
     try {
+      // Lo que consta puesto tiene que estar guardado antes: con eso comprueba el programa que es del reparto que se va a guardar.
+      if (!preparacion || preparacion.estado === 'borrador') {
+        const mal = await guardaLlenado.vaciar();
+        if (mal) throw Object.assign(new Error(mal.texto), { codigo: mal.codigo });
+      }
       let id = preparacion?.id;
       if (!id) {
         const p = paramsEval()!;
@@ -217,7 +279,9 @@
         preparacion = creada; id = creada.id;
       }
       if (preparacion!.estado === 'borrador') {
-        const verificaciones = leerLocal<VerificacionCaja[]>(claveVerif, []);
+        // Una caja comprobada que ya no se usa (se omitió su medicamento) no se manda: no es de este blíster.
+        const usadas = new Set(evaluacion?.lineasReparto.map(l => l.envaseId));
+        const verificaciones = leerLocal<VerificacionCaja[]>(claveVerif, []).filter(v => usadas.has(v.envaseId));
         preparacion = await datos(spd.marcarPreparada(id, verificaciones.length ? { verificaciones } : undefined));
       }
       const r = await datos(spd.obtenerPreparacion(id));
@@ -246,9 +310,12 @@
   /** Cancelar la preparación: si ya está guardada se anula con el motivo; si no, se descarta lo marcado en pantalla. */
   async function cancelarPreparacion(motivo: string) {
     try {
+      await guardaLlenado.vaciar();
+      const aMedias = guardaLlenado.conoce(claveLlenado);
       if (preparacion) await datos(spd.anularPreparacion(preparacion.id, motivo));
-      borrarLocal(claveLlenado); borrarLocal(claveLlenado + '.lineas'); borrarLocal(claveLlenado + '.pila'); borrarLocal(claveVerif);
-      avisar(preparacion ? 'Preparación anulada. Queda en el historial con el motivo.' : 'Preparación cancelada: no se ha guardado nada.', 'ok');
+      else if (aMedias !== undefined) await datos(spd.descartarLlenado(aMedias, motivo));
+      borrarMarcas();
+      avisar(preparacion ? 'Preparación anulada. Queda en el historial con el motivo.' : aMedias !== undefined ? 'Preparación cancelada. Vacía el blíster: lo que se había puesto queda en el historial con el motivo.' : 'Preparación cancelada: no se ha guardado nada.', 'ok');
       nueva();
     } catch (e) { avisar(mensajeError(e), 'bloqueo'); }
   }
@@ -270,7 +337,7 @@
     if (!p) throw new Error('Falta el paciente o el primer día de toma.');
     seq++;   // una evaluación automática que esté en marcha ya no cuenta
     const r = await datos(spd.evaluarPreparacion(p));
-    evaluacion = r; errorEval = ''; evaluando = false;
+    evaluadoCon = p; evaluacion = r; errorEval = ''; evaluando = false;
     return r;
   }
   function cambioPreparacion(p: PreparacionDto) { preparacion = p; }
@@ -282,8 +349,7 @@
   function nueva() { vaciar(); if (pacienteId) location.hash = rutas.preparar(); }
   /** El blíster abierto se ha anulado porque ya no era lo que tocaba: mismo paciente y periodo, desde «Revisar» y sin nada marcado. */
   function repetir() {
-    for (const k of ['', '.lineas', '.pila']) borrarLocal(claveLlenado + k);
-    borrarLocal(claveVerif);
+    borrarMarcas();
     const { paciente, desde, dias, validez, justificacion } = entrada;
     vaciar();
     fechaDada = paciente?.id ?? null;   // se repite SU periodo: no se cambia por el que propone la agenda
@@ -362,16 +428,28 @@
 {#if !listo}
   <div class="cargando-linea">Cargando…</div>
 {:else if paso === 'revisar'}
+  {#if !preparacion}<LlenadosPendientes pacienteId={entrada.paciente?.id} onSeguir={(l) => { seguirLlenado(l).catch(e => avisar(mensaje(e), 'bloqueo')); }} />{/if}
   <PasoRevisar bind:entrada pacienteIdInicial={pacienteId} plan={sugerencia?.id === entrada.paciente?.id ? sugerencia?.plan ?? null : null} {ajustes} {evaluacion} {evaluando} {errorEval} {bloqueada}
     yaPreparado={!!preparacion && preparacion.estado !== 'borrador'} onCajaAnadida={cajaAnadida}
     onSiguiente={() => (paso = 'llenar')} onHoja={() => (hojaAbierta = true)} />
-{:else if paso === 'llenar' && evaluacion}
-  {#key claveLlenado}
+{:else if paso === 'llenar'}
+  {#snippet llenar()}{#if evaluacion}
+    {#if errorGuardado && preparacion?.estado !== 'preparado'}<Nota gravedad="bloqueo" id="error-guardar-llenado">No se está guardando por dónde vas: {errorGuardado.texto}
+      {#snippet accion()}
+        {#if errorGuardado?.codigo === 'REPARTO_CAMBIADO'}<button class="btn" type="button" onclick={volverACalcular}>Volver a revisar</button>
+        {:else if ['LLENADO_EN_CURSO', 'LLENADO_CERRADO', 'ESTADO'].includes(errorGuardado?.codigo ?? '')}<button class="btn" type="button" onclick={() => { borrarMarcas(); vueltaPuerta++; }}>Volver a abrir</button>
+        {:else}<button class="btn" type="button" onclick={() => { void guardaLlenado.vaciar(); }}>Reintentar</button>{/if}
+      {/snippet}</Nota>{/if}
     <PasoLlenar {evaluacion} claveGuardado={claveLlenado} {ajustes} {marcando} {errorMarcar} {codigoMarcar} {pacienteIdPrep} yaPreparado={preparacion?.estado === 'preparado'}
       rol={sesion?.rol} cambiosBloqueados={!!preparacion}
       onMarcar={(c) => { void marcarPreparado(c); }} onHoja={() => (hojaAbierta = true)} onAtras={() => (paso = 'revisar')}
       onVerificar={verificar} onOmitir={omitir} onQuitarOmision={quitarOmision} onSustituir={sustituir} onQuitarSustitucion={quitarSustitucion}
-      onCancelar={cancelarPreparacion} onPdfEtiqueta={pdfEtiqueta} onCajaAnadida={cajaAnadida} />
+      onCancelar={cancelarPreparacion} onPdfEtiqueta={pdfEtiqueta} onCajaAnadida={cajaAnadida} onAvance={guardarAvance} />
+  {:else}<div class="cargando-linea">Calculando el reparto…</div>{#if errorEval}<Nota gravedad="bloqueo">{errorEval}</Nota>{/if}{/if}{/snippet}
+  {#key `${claveLlenado}·${vueltaPuerta}`}
+    <LlenadoAMedias clave={claveLlenado} terminado={!!preparacion && preparacion.estado !== 'borrador'}
+      pedir={preparacion ? { preparacionId: preparacion.id } : { pacienteId: entrada.paciente?.id, desde: entrada.desde, dias: entrada.dias }}
+      {hayMarcas} onRecuperado={recuperar} onVacio={borrarMarcas} onRevisar={() => (paso = 'revisar')}>{@render llenar()}</LlenadoAMedias>
   {/key}
 {:else if paso === 'validar' && evaluacion && preparacion}
   <PasoValidar {evaluacion} {preparacion} {sesion} {ajustes} onCambio={cambioPreparacion} onAtras={() => (paso = 'llenar')} onNueva={nueva} onCorregida={abrirCorreccion} onRepetir={repetir} />

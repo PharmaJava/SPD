@@ -42,6 +42,13 @@ export function pita(): void {
 // Estado de trabajo con datos de pacientes: sólo en memoria (ver lib/efimero.ts), nunca en localStorage.
 export { leerEfimero as leerLocal, guardarEfimero as guardarLocal, borrarEfimero as borrarLocal } from '../../lib/efimero.ts';
 
+/** «a las 11:42» si es de hoy; si no, «el 23/12/2026 a las 11:42». */
+export function cuandoSeGuardo(iso: string, hoy = new Date()): string {
+  const d = new Date(iso); const dos = (n: number) => String(n).padStart(2, '0');
+  const dia = d.toDateString() === hoy.toDateString() ? '' : `el ${dos(d.getDate())}/${dos(d.getMonth() + 1)}/${d.getFullYear()} `;
+  return `${dia}a las ${dos(d.getHours())}:${dos(d.getMinutes())}`;
+}
+
 /** Lee y borra un valor de paso entre pantallas (sessionStorage). */
 export function tomarPaso(clave: string): string | null {
   try { const v = sessionStorage.getItem(clave); if (v !== null) sessionStorage.removeItem(clave); return v; } catch { return null; }

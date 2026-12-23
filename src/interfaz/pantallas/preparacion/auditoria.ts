@@ -3,7 +3,7 @@ const ACCIONES: Record<string, string> = {
   crear: 'Alta', modificar: 'Cambio', ver: 'Consulta de la ficha', imprimir: 'Impresión', validar: 'Validación', anular: 'Anulación',
   entregar: 'Entrega', revocar: 'Revocación', cerrar: 'Cierre', baja: 'Baja', login: 'Inicio de sesión', logout: 'Cierre de sesión', firmar: 'Firma registrada',
   confirmar_descripcion: 'Confirmación del aspecto', exportar: 'Exportación', crear_copia: 'Copia de seguridad', registrar_firma: 'Firma registrada', registrar: 'Registro',
-  entregar_lote: 'Entrega por lotes',
+  entregar_lote: 'Entrega por lotes', retomar_llenado: 'Llenado a medias retomado', descartar_llenado: 'Llenado a medias descartado',
 };
 const ENTIDADES: Record<string, string> = {
   paciente: 'Paciente', envase: 'Caja', preparacion: 'Blíster', tratamiento: 'Tratamiento', pauta: 'Pauta', medicamento: 'Medicamento',

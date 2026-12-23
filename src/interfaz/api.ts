@@ -25,11 +25,21 @@ const porHttp = (metodo: string, args: unknown[]): Promise<Resultado<unknown>> =
 
 const enTauri = typeof window !== 'undefined' && isTauri();
 
+const llamar = (metodo: string, args: unknown[]): Promise<Resultado<unknown>> => enTauri
+  ? invoke<Resultado<unknown>>('invocar', { metodo, args }).catch(sinConexion)
+  : porHttp(metodo, args);
+
+// Lo que hay que guardar ANTES de que cambie quién está delante (el llenado a medias, lib/llenado-guardado.ts). Va aquí, y no en
+// cada pantalla, para que ningún camino que bloquee o cambie de usuario se lo salte.
+const CAMBIAN_SESION = new Set(['bloquear', 'cerrarSesion', 'iniciarSesion', 'desbloquear', 'desbloquearConSistema']);
+let alCambiarSesion: () => Promise<void> = async () => {};
+export function antesDeCambiarSesion(f: () => Promise<void>): void { alCambiarSesion = f; }
+
 if (typeof window !== 'undefined' && !window.spd) {
   window.spd = new Proxy({}, {
-    get: (_o, metodo) => (...args: unknown[]) => enTauri
-      ? invoke<Resultado<unknown>>('invocar', { metodo: String(metodo), args }).catch(sinConexion)
-      : porHttp(String(metodo), args),
+    get: (_o, metodo) => (...args: unknown[]) => CAMBIAN_SESION.has(String(metodo))
+      ? alCambiarSesion().catch(() => {}).then(() => llamar(String(metodo), args))
+      : llamar(String(metodo), args),
   }) as ApiSpd;
 }
 

@@ -114,7 +114,7 @@ fn p9_evaluar_avisa_o_bloquea_si_ya_hay_una_preparacion_vigente_del_mismo_period
         .unwrap()
         .to_string();
     assert!(
-        txt.contains(&format!("nº {}", p.id)) && txt.contains("03/11/2026 al 09/11/2026"),
+        txt.contains(&p.id_publico[..8].to_uppercase()) && txt.contains("03/11/2026 al 09/11/2026"),
         "{txt}"
     );
     let f = ko(ciclo::crear_preparacion(&t, Some(&con("2026-11-05", 7.0))));
