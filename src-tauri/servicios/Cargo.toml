@@ -1,6 +1,6 @@
 [package]
 name = "spd-servicios"
-version = "2.4.1"
+version = "2.5.0"
 edition = "2021"
 publish = false
 description = "Servicios de SPD sin Tauri: base de datos cifrada (SQLCipher), claves, copias, CIMA."

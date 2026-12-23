@@ -1,6 +1,6 @@
 # SPD · Manual de usuario
 
-Guía rápida para el personal de la farmacia. Versión 2.4 · Programa gratuito para Windows.
+Guía rápida para el personal de la farmacia. Versión 2.5 · Programa gratuito para Windows.
 
 > **Importante.** SPD organiza, registra e imprime. **No decide dosis ni tratamientos** y no sustituye al farmacéutico ni a la ficha técnica. La farmacia es responsable de comprobar cada preparación y de los datos de sus pacientes.
 
@@ -330,6 +330,8 @@ Los datos están **solo en este ordenador**. Una avería o un robo sin copia sig
 **Ajustes → Actualizaciones**. El programa comprueba si hay una versión nueva en la página de versiones de GitHub (no envía ningún dato de la farmacia ni de pacientes). **Siempre pregunta antes**: nunca descarga ni instala nada sin que lo aceptes, y nunca se reinicia solo. Antes de instalar hace una **copia de seguridad** y comprueba el instalador. Puedes desactivar la búsqueda al abrir el programa y pulsar **Buscar actualizaciones** cuando te venga bien (no a mitad de una preparación).
 
 ![Actualizaciones](img/ajustes-actualizaciones.png)
+
+**Si tienes una versión de la 2.0 a la 2.4.0**, el botón de actualizar no funciona: tenía un fallo que se corrigió en la 2.4.1. Descarga el instalador una vez desde la página de versiones y ejecútalo encima; tus datos se conservan. A partir de ahí se actualiza sola.
 
 ## 12. Si algo falla
 

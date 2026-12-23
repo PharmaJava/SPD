@@ -115,6 +115,8 @@ jobs:
           token: ${{ secrets.DESCARGAS_TOKEN || secrets.GITHUB_TOKEN }}
           body: |
             Instalador de Windows (`SPD-Instalador-Windows.exe`) y manual de usuario en PDF (`Manual-de-usuario-SPD.pdf`). Comprueba el SHA-256 con `SHA256SUMS.txt`.
+            **Antes de actualizar, haz una copia de seguridad** (Ajustes → Copias de seguridad).
+            **Si tienes una versión de la 2.0 a la 2.4.0:** el botón de actualizar de esas versiones no funciona. Descarga `SPD-Instalador-Windows.exe` y ejecútalo encima: tus datos se conservan. Desde la 2.4.1 se actualiza desde el propio programa.
             **Si usas SPD 1.x:** la 2.0 es un programa nuevo que guarda los datos de otra forma y NO lee los de la 1.x (que siguen en tu equipo y en tus copias). Por eso la 1.x no se actualiza sola a la 2.0. Antes de pasarte, ten a mano la información de tus pacientes para volver a darla de alta, y no desinstales la 1.x hasta haberlo hecho.
             Esta versión no está firmada: Windows SmartScreen puede avisar de «aplicación no reconocida».
             SPD NO es un producto sanitario; lee la licencia incluida.
