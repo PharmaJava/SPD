@@ -18,6 +18,7 @@
 
 use std::cmp::Ordering;
 
+use chrono::{Duration, NaiveDate};
 use serde::{Deserialize, Serialize};
 
 use crate::js::{cmp_utf16, dias_del_mes, iso_fecha_js, partes_fecha_ascii, trim_js};
@@ -203,6 +204,18 @@ pub fn calcular_caducidad_spd(e: &EntradaCaducidad) -> ResultadoCaducidad {
     r.limitada_por = Some(limitada);
     r.ok = true;
     r
+}
+
+/// Primer día en que se puede preparar un blíster que acaba el `fin` con esa validez (el día de la preparación cuenta).
+/// None si la fecha o la validez no se entienden: no se propone un día inventado.
+pub fn primer_dia_preparacion(fin: &str, dias_validez: f64) -> Option<String> {
+    if !(dias_validez >= 1.0 && dias_validez.fract() == 0.0 && dias_validez <= 366.0) {
+        return None;
+    }
+    let (a, m, d) = partes_fecha_ascii(fin)?;
+    let f = NaiveDate::from_ymd_opt(i32::try_from(a).ok()?, m, d)?;
+    let primero = f.checked_sub_signed(Duration::days(dias_validez as i64 - 1))?;
+    Some(primero.format("%Y-%m-%d").to_string())
 }
 
 /// ¿El último día de administración cabe dentro de la caducidad del SPD?

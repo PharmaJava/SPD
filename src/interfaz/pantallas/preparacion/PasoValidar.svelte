@@ -89,6 +89,16 @@
   // Volver a preparar sólo tiene sentido si el paciente sigue en el servicio.
   const repetir = $derived(vieja || comprobacion?.salida === 'anular_y_preparar');
 
+  // Qué le falta a «Validar»: un botón apagado que no dice por qué obliga a buscarlo por toda la página.
+  const falta = $derived.by(() => {
+    const l: string[] = [];
+    if (alergiaSinConfirmar && !alergiaRevisada) l.push('confirmar la posible alergia');
+    if (omisionSinAceptar && !omisionesAceptadas) l.push('aceptar lo que no va en el blíster');
+    if (!comparado) l.push('marcar que lo has comparado con el mapa');
+    if (sinPin && (validadorId === null || !confirmoIdentidad)) l.push('decir quién valida');
+    return l;
+  });
+
   const lotes = $derived.by(() => {
     const m = new Map<number, { nombre: string; lote: string; caducidad: string; unidades: number }>();
     for (const l of ev.lineasReparto) {
@@ -338,11 +348,12 @@
 <AnularBlister bind:abierto={anulando} {preparacion} motivoInicial={motivoAnular} preparar={repetir} onAnulado={() => (repetir ? onRepetir() : onNueva())} />
 <Entrega bind:abierto={entregando} {preparacion} pacienteNombre={preparacion.pacienteNombre} {ajustes} onEntregada={onCambio} />
 
-<div class="barra-acciones">
+<div class="barra-acciones fija">
   <button class="btn" type="button" onclick={onAtras} disabled={validada}>← Volver a llenar</button>
   <span class="espacio"></span>
   {#if puedeCorregir}<CorregirBlister {preparacion} {onCorregida} bind:abierto={corrigiendo} />{/if}
   {#if !validada}
+    {#if puede && !vieja && falta.length}<span class="suave" data-prueba="falta-validar">Falta {falta.length > 1 ? falta.slice(0, -1).join(', ') + ' y ' + falta[falta.length - 1] : falta[0]}.</span>{/if}
     {#if puede && !vieja}<button class="btn principal grande" type="button" onclick={validar} disabled={!bloqueosR?.ok || !comparado || validando || (alergiaSinConfirmar && !alergiaRevisada) || (omisionSinAceptar && !omisionesAceptadas) || (sinPin && (validadorId === null || !confirmoIdentidad))} data-prueba="validar">{validando ? 'Validando…' : 'Validar el blíster'}</button>{/if}
   {:else if !entregada}
     <button class="btn principal grande" type="button" onclick={() => (entregando = true)} disabled={!comprobacion?.entregable} data-prueba="registrar-entrega">Registrar entrega</button>

@@ -24,6 +24,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::alertas_calidad::{clave_cn, clave_lote};
 use crate::gs1::{normalizar_cn, parsear_gs1, OpcionesGS1};
+use crate::indicaciones::fecha_es;
 use crate::js::{
     colapsar_espacios_js, numero_js, partes_fecha_ascii, trim_js, ultimo_dia_mes_js,
     CLASE_ESPACIO_JS,
@@ -332,11 +333,11 @@ pub fn validar_entrada_envase(
         match &cad_teclada {
             Some(ct) if ct != cc => atencion.push(av(
                 "CADUCIDAD_CONTRADICE_CODIGO",
-                format!("La caducidad tecleada ({ct}) no coincide con la del DataMatrix ({cc}). Se usa la del código."),
+                format!("La caducidad tecleada ({}) no coincide con la del DataMatrix ({}). Se usa la del código.", fecha_es(ct), fecha_es(cc)),
             )),
             None if !cad_tecleada_txt.is_empty() => atencion.push(av(
                 "CADUCIDAD_TECLEADA_NO_VALIDA",
-                format!("La caducidad tecleada («{cad_tecleada_txt}») no se entiende; se usa la del DataMatrix ({cc})."),
+                format!("La caducidad tecleada («{cad_tecleada_txt}») no se entiende; se usa la del DataMatrix ({}).", fecha_es(cc)),
             )),
             _ => {}
         }
@@ -351,7 +352,10 @@ pub fn validar_entrada_envase(
         if !fecha_iso_valida(cad_tecleada_txt) {
             info.push(av(
                 "CADUCIDAD_FIN_DE_MES",
-                format!("«{cad_tecleada_txt}» se interpreta como el último día del mes: {ct}."),
+                format!(
+                    "«{cad_tecleada_txt}» se interpreta como el último día del mes: {}.",
+                    fecha_es(&ct)
+                ),
             ));
         }
         caducidad = Some(ct);
@@ -359,14 +363,17 @@ pub fn validar_entrada_envase(
         bloqueos.push(av(
             "CADUCIDAD_INVALIDA",
             format!(
-                "La caducidad «{cad_tecleada_txt}» no es válida. Usa AAAA-MM-DD, MM/AAAA o MM/AA."
+                "La caducidad «{cad_tecleada_txt}» no es válida. Escribe mes y año (12/2028) o la fecha completa."
             ),
         ));
     }
 
     if let Some(cad) = caducidad.as_deref() {
         if cad < hoy {
-            bloqueos.push(av("CADUCADO", format!("El envase está caducado ({cad}).")));
+            bloqueos.push(av(
+                "CADUCADO",
+                format!("El envase está caducado ({}).", fecha_es(cad)),
+            ));
         } else {
             let dias = dias_entre(hoy, cad);
             let limite = contexto
@@ -377,22 +384,27 @@ pub fn validar_entrada_envase(
                 atencion.push(av(
                     "CADUCA_PRONTO",
                     format!(
-                        "Caduca en {} día{s} ({cad}). Confírmalo antes de admitirlo.",
-                        numero_js(dias)
+                        "Caduca en {} día{s} ({}). Confírmalo antes de admitirlo.",
+                        numero_js(dias),
+                        fecha_es(cad)
                     ),
                 ));
             }
             if dias > 3650.0 {
                 atencion.push(av(
                     "CADUCIDAD_LEJANA",
-                    format!("La caducidad ({cad}) está a más de 10 años: probablemente es un error al teclear el año. Compárala con la caja."),
+                    format!("La caducidad ({}) está a más de 10 años: probablemente es un error al teclear el año. Compárala con la caja.", fecha_es(cad)),
                 ));
             }
             if let Some(fin) = no_vacio(contexto.fin_previsto_periodo.as_deref()) {
                 if cad < fin {
                     atencion.push(av(
                         "CADUCA_ANTES_DEL_PERIODO",
-                        format!("Caduca ({cad}) antes del fin previsto del periodo ({fin})."),
+                        format!(
+                            "Caduca ({}) antes del fin previsto del periodo ({}).",
+                            fecha_es(cad),
+                            fecha_es(fin)
+                        ),
                     ));
                 }
             }

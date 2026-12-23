@@ -52,6 +52,8 @@
 .aviso-hueco { color: var(--atencion); }
 .barra-acciones { display: flex; gap: .8rem; align-items: center; justify-content: flex-end; flex-wrap: wrap; margin-top: 1.2rem; padding-top: 1rem; border-top: 1px solid var(--borde); }
 .barra-acciones .espacio { flex: 1; }
+/* Siempre a la vista: validar y entregar no se buscan al final de la página */
+.barra-acciones.fija { position: sticky; bottom: 0; z-index: 5; margin: 1rem -.5rem -3rem; padding: .7rem .5rem; background: var(--fondo); }
 
 /* Leyenda de medicamentos */
 .leyenda { display: flex; flex-direction: column; gap: .5rem; }
