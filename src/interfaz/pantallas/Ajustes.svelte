@@ -17,6 +17,7 @@
   import CalibracionTarjeta from '../componentes/CalibracionTarjeta.svelte';
   import LogoFarmacia from '../componentes/LogoFarmacia.svelte';
   import ListaUsuarios from './ajustes/ListaUsuarios.svelte';
+  import Centros from './ajustes/Centros.svelte';
   import { constantes } from '../lib/dominio.ts';
   import { crearIndicadorPantalla, type IndicadorPantalla } from '../lib/indicador-pantalla.ts';
   import type { TipoBlister } from '../../servicios/api.ts';
@@ -27,7 +28,7 @@
   } = $props();
 
   const SECCIONES = [
-    ['farmacia', 'Farmacia'], ['usuarios', 'Usuarios'], ['momentos', 'Momentos de toma'], ['validez', 'Validez del SPD'], ['consentimientos', 'Consentimientos'], ['entrega', 'Entrega'], ['blister', 'Disposición del blíster'],
+    ['farmacia', 'Farmacia'], ['usuarios', 'Usuarios'], ['centros', 'Centros'], ['momentos', 'Momentos de toma'], ['validez', 'Validez del SPD'], ['consentimientos', 'Consentimientos'], ['entrega', 'Entrega'], ['blister', 'Disposición del blíster'],
     ['lector', 'Lector de códigos'], ['impresoras', 'Impresoras'], ['copias', 'Copias de seguridad'], ['actualizaciones', 'Actualizaciones'], ['seguridad', 'Seguridad'], ['aspecto', 'Aspecto'], ['acerca', 'Acerca de'],
   ] as const;
   const activa = $derived(SECCIONES.some(s => s[0] === seccion) ? seccion! : 'farmacia');
@@ -398,6 +399,9 @@
         {#if !esTitular}<Aviso tipo="info">Solo el titular puede añadir, cambiar o desactivar usuarios.</Aviso>{/if}
         <p class="suave pequeno sin-margen">Cada persona entra con su PIN y todo lo que hace queda registrado a su nombre. Solo farmacéuticos y titular pueden validar un blíster.</p>
       </div>
+
+    {:else if activa === 'centros'}
+      <div class="tarjeta apilado"><h2>Centros y residencias</h2><Centros /></div>
 
     {:else if activa === 'momentos'}
       <div class="tarjeta apilado"><h2>Momentos de toma</h2>

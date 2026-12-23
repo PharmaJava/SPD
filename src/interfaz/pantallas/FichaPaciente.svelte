@@ -121,9 +121,9 @@
       {#if activa === 'resumen'}<Resumen {paciente} tratamientos={tratamientos ?? []} {consent} {contactos} {momentos} {centros} {afectados} {irA} puedeRevisar={!!rol && ROLES_PUEDE_VALIDAR.includes(rol)} alcambiar={cargar} />
       {:else if activa === 'datos'}<Datos {paciente} {centros} {salud} {contactos} alcambiar={cargar} />
       {:else if activa === 'tratamiento'}<Tratamientos pacienteId={id} {tratamientos} {momentos} alcambiar={cargar} {irA} />
-      {:else if activa === 'cajas'}<FichaCajas pacienteId={id} />
+      {:else if activa === 'cajas'}<FichaCajas pacienteId={id} alcambiar={cargar} />
       {:else if activa === 'blisteres'}<FichaBlisteres pacienteId={id} alcambiar={cargar} />
-      {:else if activa === 'documentos'}<FichaDocumentos pacienteId={id} />
+      {:else if activa === 'documentos'}<FichaDocumentos pacienteId={id} alcambiar={cargar} />
       {:else if activa === 'historial'}<FichaHistorial pacienteId={id} />{/if}
     </div>
   </div>

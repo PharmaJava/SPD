@@ -10,7 +10,8 @@
   import Nota from './preparacion/Nota.svelte';
   import { cargarSesion, corto, dejarPaso, ir, mensaje, puedeValidar, rutas } from './preparacion/util.ts';
 
-  let { pacienteId, alcambiar }: { pacienteId: number; /** Se ha anulado un blíster: la cabecera de la ficha cuenta lo pendiente. */ alcambiar?: () => void } = $props();
+  /** `alcambiar`: algo de aquí ha cambiado lo que enseña la cabecera de la ficha (cobertura, pendientes). */
+  let { pacienteId, alcambiar }: { pacienteId: number; alcambiar?: () => void } = $props();
   let lista = $state<PreparacionDto[]>([]); let cargando = $state(true); let error = $state('');
   let anulando = $state<PreparacionDto | null>(null); let abierto = $state(false); let motivo = $state(''); let errorAnular = $state(''); let trabajando = $state(false); let recogido = $state(false);
   // Blísteres hechos que no coinciden con el tratamiento de hoy. `null`: no se ha podido comprobar.

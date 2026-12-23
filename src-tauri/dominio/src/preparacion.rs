@@ -55,6 +55,7 @@ use crate::consumo_envases::{repartir_tomas, OpcionesReparto};
 use crate::disposicion_blister::{
     construir_mapas, ubicar_toma, MapaBlister, OpcionesDisposicionParcial,
 };
+use crate::documentos_gestion::nombre_documento;
 use crate::indicaciones::{
     aviso_aparte_sin_posologia, fecha_es, vigencia_en_periodo, VigenciaPeriodo,
 };
@@ -565,6 +566,19 @@ impl Evaluacion<'_> {
 
 /// `c.campo?.length ? `titulo: ${c.campo.join(', ')}` : ''` de un campo del estado de consentimientos, que puede
 /// venir con cualquier forma. Una cadena no vacía lanzaba en el TS (`.join is not a function`).
+/// Aviso de que otro blíster del paciente ya cubre días de este periodo. `codigo`: el corto que lleva en la etiqueta (no el
+/// número interno); `desde` y `hasta`, ya con formato.
+pub fn texto_periodo_solapado(estado: &str, codigo: &str, desde: &str, hasta: &str) -> String {
+    let que = match estado {
+        "borrador" => "un blíster en borrador",
+        "preparado" => "un blíster preparado, sin validar,",
+        "validado" => "un blíster validado",
+        "entregado" => "un blíster ya entregado",
+        _ => "un blíster",
+    };
+    format!("El paciente ya tiene {que} ({codigo}) del {desde} al {hasta} que se solapa con este periodo.")
+}
+
 fn parte_consentimiento(c: &Value, campo: &str, titulo: &str) -> Result<String, String> {
     match c.get(campo) {
         Some(Value::Array(a)) if !a.is_empty() => Ok(format!(
@@ -572,7 +586,7 @@ fn parte_consentimiento(c: &Value, campo: &str, titulo: &str) -> Result<String, 
             a.iter()
                 .map(|x| match x {
                     Value::Null => String::new(),
-                    otro => texto_js(Some(otro)),
+                    otro => nombre_documento(&texto_js(Some(otro))),
                 })
                 .collect::<Vec<_>>()
                 .join(", ")

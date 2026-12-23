@@ -13,7 +13,8 @@
   import Nota from './preparacion/Nota.svelte';
   import { ir, mensaje, rutas } from './preparacion/util.ts';
 
-  let { pacienteId }: { pacienteId: number } = $props();
+  /** `alcambiar`: algo de aquí ha cambiado lo que enseña la cabecera de la ficha (cobertura, pendientes). */
+  let { pacienteId, alcambiar }: { pacienteId: number; alcambiar?: () => void } = $props();
 
   let envases = $state<EnvaseDto[]>([]);
   let cargando = $state(true);
@@ -61,7 +62,7 @@
     }
     trabajando = false;
     const hechas = cerrando.length - pendientes.length;
-    if (hechas) await cargar();
+    if (hechas) { alcambiar?.(); await cargar(); }
     if (pendientes.length) { cerrando = pendientes; errorCierre = (hechas ? `Se han cerrado ${hechas}. Sin cerrar: ` : '') + porque.join(' '); return; }
     abierto = false;
   }

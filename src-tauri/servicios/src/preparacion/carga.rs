@@ -27,9 +27,9 @@ use spd_dominio::indicaciones::{
 };
 use spd_dominio::js::{numero_js, trim_js};
 use spd_dominio::preparacion::{
-    evaluar_preparacion, Aparte, Aviso, Bloqueo, CodigoAviso, CodigoBloqueo, EntradaPreparacion,
-    LineaReparto, MedicamentoPreparacion, ResultadoPreparacion, TomaPreparacion,
-    TratamientoPreparacion,
+    evaluar_preparacion, texto_periodo_solapado, Aparte, Aviso, Bloqueo, CodigoAviso,
+    CodigoBloqueo, EntradaPreparacion, LineaReparto, MedicamentoPreparacion, ResultadoPreparacion,
+    TomaPreparacion, TratamientoPreparacion,
 };
 use spd_dominio::tipos::{DosisMomento, Envase, EstadoEnvase, MomentoToma, PatronPauta, Pauta};
 use unicode_normalization::UnicodeNormalization;
@@ -1131,22 +1131,21 @@ pub fn cargar_evaluacion(ctx: &dyn Contexto, o: &OpcionesCarga) -> ResultadoSpd<
     if let Some(fin) = res.fin_periodo.clone() {
         let solapadas = todas(
             bd,
-            "SELECT id, fecha_inicio, fecha_fin, estado FROM preparacion
+            "SELECT id_publico, fecha_inicio, fecha_fin, estado FROM preparacion
               WHERE paciente_id = ? AND id <> ? AND estado IN ('borrador','preparado','validado','entregado') AND fecha_inicio <= ? AND fecha_fin >= ? ORDER BY id",
             rusqlite::params![o.paciente_id, o.excluir_preparacion_id.unwrap_or(0), fin, o.desde],
         )?;
         for x in solapadas {
-            let texto = format!(
-                "El paciente ya tiene una preparación {} (nº {}) del {} al {} que se solapa con este periodo.",
-                js_texto(campo(&x, "estado")),
-                js_texto(campo(&x, "id")),
-                formato_fecha_v(campo(&x, "fecha_inicio")),
-                formato_fecha_v(campo(&x, "fecha_fin"))
+            let texto = texto_periodo_solapado(
+                &js_texto(campo(&x, "estado")),
+                &codigo_corto(&js_texto(campo(&x, "id_publico"))),
+                &formato_fecha_v(campo(&x, "fecha_inicio")),
+                &formato_fecha_v(campo(&x, "fecha_fin")),
             );
             if campo(&x, "estado").as_str() == Some("borrador") {
                 res.avisos.push(Aviso {
                     codigo: CodigoAviso::BorradorSolapado,
-                    texto: format!("{texto} (es un borrador: revisa si sobra)."),
+                    texto: format!("{texto} Revisa si el borrador sobra."),
                 });
             } else {
                 anadir_bloqueo(&mut res, CodigoBloqueo::PeriodoSolapado, texto);

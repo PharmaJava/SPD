@@ -24,6 +24,19 @@ pub enum OrigenDocumento {
 pub const GESTIONABLES_SIN_FIRMA: &[&str] =
     &["consentimiento_spd", "info_rgpd", "comunicacion_medico"];
 
+/// Nombre de un documento para enseñarlo en un aviso. El código («consentimiento_spd») es una clave interna: no se enseña.
+pub fn nombre_documento(codigo: &str) -> String {
+    match codigo {
+        "consentimiento_spd" => "consentimiento del servicio".into(),
+        "info_rgpd" => "información sobre protección de datos".into(),
+        "autorizacion_terceros" => "autorización a otra persona para recoger".into(),
+        "comunicacion_medico" => "comunicación al médico".into(),
+        "recibi_devolucion" => "recibí de devolución de medicación".into(),
+        "revocacion" => "revocación del consentimiento".into(),
+        otro => otro.replace('_', " "),
+    }
+}
+
 /// Datos de `textoGestionadoSinFirma`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

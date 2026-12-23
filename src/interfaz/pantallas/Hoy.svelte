@@ -4,12 +4,13 @@
    * los que están a medias → el resto de avisos, juntos por tipo.
    */
   import { spd } from '../api.ts';
-  import type { PanelHoy, PedidoSemanal, PreparacionDto, TareaHoy } from '../../servicios/api.ts';
+  import type { BlisterAfectadoDto, PanelHoy, PedidoSemanal, PreparacionDto, TareaHoy } from '../../servicios/api.ts';
   import { ir } from '../router.ts';
   import { fecha, fechaLarga } from '../lib/formato.ts';
   import Cargando from '../componentes/Cargando.svelte';
   import Icono from '../componentes/Icono.svelte';
   import Aviso from '../componentes/Aviso.svelte';
+  import BlisteresAfectados from '../componentes/BlisteresAfectados.svelte';
   import { mensajeError } from '../componentes/util.ts';
   import { aplicarEstado } from '../lib/reglas-avisos.ts';
   import { estadoAvisos, mostrarQuitados, sacarAviso, sacarVistos, verAviso } from '../lib/avisos.ts';
@@ -28,6 +29,9 @@
     else errorCurso = mensajeError(p);
   }
   $effect(() => { cargar(); });
+  // Blísteres ya hechos que no coinciden con el tratamiento de hoy: lo primero de la pantalla. `null`: no se ha podido comprobar.
+  let afectados = $state<BlisterAfectadoDto[] | null>([]);
+  $effect(() => { spd.blisteresAfectados().then(r => { afectados = r.ok ? r.datos : null; }); });
   // «Qué cajas pedir»: un resumen y el enlace a la lista. Si falla, se dice (no se da por hecho que no falta nada).
   let pedido = $state<PedidoSemanal | null>(null); let errorPedido = $state<string | null>(null);
   $effect(() => { spd.necesidadesPedido().then(r => { if (r.ok) pedido = r.datos; else errorPedido = mensajeError(r); }); });
@@ -119,6 +123,12 @@
   <button class="btn" type="button" onclick={() => { error = null; cargar(); }}>Reintentar</button>
 {:else if !panel}<Cargando />
 {:else}
+  {#if afectados === null}<Aviso tipo="atencion" titulo="Sin comprobar">No se ha podido comprobar si los blísteres ya hechos coinciden con los tratamientos de hoy. Vuelve a abrir esta pantalla.</Aviso>
+  {:else if afectados.length}
+    <section class="seccion apilado" aria-label="Blísteres que ya no coinciden con el tratamiento" data-prueba="hoy-afectados">
+      <BlisteresAfectados lista={afectados} conPaciente>{#snippet acciones(b)}<button class="btn" type="button" onclick={() => ir(`pacientes/${b.pacienteId}/blisteres`)}>Resolver</button>{/snippet}</BlisteresAfectados>
+    </section>
+  {/if}
   {#if arriba.length}<section class="seccion" aria-label="Hay que resolver ya" data-prueba="resumen-hoy">{@render listaAvisos(arriba)}</section>{/if}
 
   {#if panel.cifras.pacientesActivos === 0}
