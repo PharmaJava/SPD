@@ -366,12 +366,26 @@ export interface TratamientoDto {
   indicacion?: string | null; emblistable: boolean; motivoNoEmblistable?: string | null; notaFarmaceutico?: string | null;
   creadoEn: string; finalizadoEn?: string | null; motivoFin?: string | null;
   pautas: PautaDto[];
-  /** Resumen legible de la pauta vigente hoy: «1 desayuno + 1 cena, a diario». */
+  /** Resumen legible de la pauta vigente hoy: «1 desayuno + 1 cena, a diario, hasta el 08/01/2027», «La pauta terminó el…». */
   pautaVigenteTexto: string;
+  /** Último día con pauta, si lo tiene. Terminada: sigue abierto, pero no entra en más blísteres. */
+  finPauta?: { hasta: string; terminada: boolean; /** «hasta el 08/01/2027» o «terminó el…». */ texto: string; /** Las cajas llegan hasta ese día. */ cubierta: boolean };
+  /** «Instrucciones para la toma» de la pauta de hoy. */
+  instruccionesVigentes?: string;
   coberturaDias: number | null;
   medicamento?: MedicamentoDto | null;
   /** Avisos de seguridad de la pauta (semanal de alto riesgo, fracciones, blísteres ya preparados afectados…). */
   avisos?: string[];
+  /** Al guardarlo, al guardar su pauta o al finalizarlo: blísteres ya hechos que han quedado mal por él. */
+  blisteresAfectados?: BlisterAfectadoDto[];
+}
+/** Blíster preparado, validado o entregado que ya no coincide con el tratamiento de hoy. Se calcula: no se marca como «visto». */
+export interface BlisterAfectadoDto {
+  preparacionId: number; idPublico: string; pacienteId: number; paciente: string; estado: EstadoPreparacion; fechaInicio: string; fechaFin: string;
+  /** `texto` sigue a «Este blíster…»; `aviso` es la frase entera, con el blíster y lo que se puede hacer. */
+  desajustes: { tratamientoId: number; texto: string; aviso: string }[];
+  /** «Corrígelo o da instrucciones al paciente.» (depende de si está validado y de si ya ha empezado). */
+  queHacer: string;
 }
 
 export interface EnvaseDto {
@@ -435,6 +449,10 @@ export interface EvaluacionPreparacion extends ResultadoPreparacion {
     omitido?: string | null;
     /** Nombre del medicamento al que sustituye en este blíster. */
     sustituyeA?: string | null;
+    /** «Instrucciones para la toma» en los días de este blíster: salen en la hoja del paciente. */
+    instrucciones?: string[];
+    /** Nota del farmacéutico: interna (al preparar y en la hoja de trabajo), no sale en los papeles del paciente. */
+    nota?: string;
   }[];
   /** Celdas ya resueltas: qué hay en cada alvéolo (pintar sin recalcular nada). */
   alveolos: { mapa: number; fila: number; columna: number; fecha: string | null; momentoId: number; contenido: { tratamientoId: number; unidades: number; envaseId?: number; lote?: string }[] }[];
@@ -529,6 +547,8 @@ export interface ApiClinica {
   /** Añade una versión nueva de la pauta (la anterior queda en el historial). */
   guardarPauta(tratamientoId: number, pauta: PautaDto): Promise<Resultado<TratamientoDto>>;
   finalizarTratamiento(id: number, motivo: string): Promise<Resultado<TratamientoDto>>;
+  /** Blísteres hechos que ya no coinciden con el tratamiento de hoy, hasta que se corrijan. Sin paciente: los de todos los activos. */
+  blisteresAfectados(pacienteId?: number): Promise<Resultado<BlisterAfectadoDto[]>>;
 
   listarEnvases(pacienteId: number, incluirCerrados?: boolean): Promise<Resultado<EnvaseDto[]>>;
   /** Comprueba una entrada SIN guardar (para enseñar bloqueos y avisos mientras se teclea). */
@@ -815,6 +835,8 @@ export interface ApiDominio {
   normalizarCN(entrada: string): Promise<Resultado<string | null>>;
   tomasDelPeriodo(pauta: PautaDto, desde: string, hasta: string): Promise<Resultado<TomaDia[]>>;
   avisosPauta(pauta: PautaDto, principioActivo?: string): Promise<Resultado<string[]>>;
+  /** Qué pasa al terminar la pauta que se está escribiendo y qué le va a faltar a la hoja del paciente. */
+  explicarPauta(pauta: PautaDto, emblistable: boolean, hoy: string): Promise<Resultado<{ fin?: { texto: string; atencion: boolean }; avisos: string[] }>>;
   normalizarConfigImpresion(raw: unknown): Promise<Resultado<ConfigImpresion>>;
   tamanoDeEtiqueta(config: ConfigImpresion, modo?: ModoImpresion): Promise<Resultado<{ anchoMm: number; altoMm: number }>>;
   componerImpresion(htmlEtiqueta: string, config: ConfigImpresion, modo?: ModoImpresion, copias?: number): Promise<Resultado<HtmlComponer>>;

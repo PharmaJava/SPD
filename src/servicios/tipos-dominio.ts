@@ -84,7 +84,7 @@ export type CodigoAviso =
   | 'APARTE_NO_EMBLISTABLE' | 'A_DEMANDA' | 'PAUTA_SIN_COBERTURA' | 'SIN_TOMAS_EN_PERIODO' | 'CAJA_EXCLUIDA_POR_CADUCIDAD' | 'CAJA_SIN_UNIDADES'
   | 'TOMA_DOS_LOTES' | 'REPARTO_AVISO' | 'PAUTA_AVISO' | 'VALIDEZ_FUERA_DE_ESTANDAR' | 'CADUCIDAD_AVISO'
   | 'POSIBLE_ALERGIA' | 'ALERGIA_GRUPO_NO_COMPROBABLE' | 'BORRADOR_SOLAPADO' | 'CONSENTIMIENTO_NO_EXIGIDO'
-  | 'MEDICAMENTO_OMITIDO' | 'MEDICAMENTO_SUSTITUIDO';
+  | 'MEDICAMENTO_OMITIDO' | 'MEDICAMENTO_SUSTITUIDO' | 'APARTE_SIN_POSOLOGIA' | 'PAUTA_TERMINADA';
 
 // ── preparacion.ts: Aviso (aquí AvisoPreparacion: el «Aviso» del contrato es el de la entrada de envases)
 export interface AvisoPreparacion { codigo: CodigoAviso; texto: string }
@@ -110,9 +110,9 @@ export interface ResultadoPreparacion {
   tomas: TomaPreparacion[];
   /**
    * Medicación «aparte»: no entra en el blíster pero sale en la etiqueta. `ademanda`: pauta «si precisa»
-   * (PRN) de un tratamiento marcado emblistable: se lista siempre, nunca se omite.
+   * (PRN) de un tratamiento marcado emblistable: se lista siempre, nunca se omite. `texto`: lo que se imprime.
    */
-  aparte: { tratamientoId: number; nombre: string; ademanda?: boolean }[];
+  aparte: { tratamientoId: number; nombre: string; ademanda?: boolean; texto?: string }[];
   mapas: MapaBlister[];
   /** Medicamentos que NO van en este blíster (con su motivo). En la etiqueta: «medicamento saltado (*)». */
   omitidos?: Omitido[];

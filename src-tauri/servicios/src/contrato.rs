@@ -1427,6 +1427,34 @@ pub struct PautaDto {
     pub dosis: Vec<DosisPautaDto>,
 }
 
+/// En qué ya no coincide un blíster hecho con el tratamiento de hoy.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesajusteDto {
+    pub tratamiento_id: i64,
+    /// Sigue a «Este blíster…»: «contiene la pauta anterior de Enalapril 20 mg del jue 07/01/2027 al dom 10/01/2027».
+    pub texto: String,
+    /// La frase entera, con el blíster y lo que se puede hacer.
+    pub aviso: String,
+}
+
+/// Blíster preparado, validado o entregado que ya no coincide con el tratamiento de hoy (docs/04 §4.6).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlisterAfectadoDto {
+    pub preparacion_id: i64,
+    pub id_publico: String,
+    pub paciente_id: i64,
+    /// Nombre completo.
+    pub paciente: String,
+    pub estado: String,
+    pub fecha_inicio: String,
+    pub fecha_fin: String,
+    pub desajustes: Vec<DesajusteDto>,
+    /// «Corrígelo o da instrucciones al paciente.» (depende de si está validado y de si ya ha empezado).
+    pub que_hacer: String,
+}
+
 /// Fin del tratamiento según sus pautas (`TratamientoDto.finPauta`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1477,9 +1505,9 @@ pub struct TratamientoDto {
     pub medicamento: Option<MedicamentoDto>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub avisos: Option<Vec<String>>,
-    /// No está en `api.ts`, pero el servicio TS lo devuelve (`TratamientoConAvisos` de clinica/tratamientos.ts).
+    /// Al guardar el tratamiento o su pauta, o al finalizarlo: los blísteres ya hechos que han quedado mal por él.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub blisteres_afectados: Option<Vec<Value>>,
+    pub blisteres_afectados: Option<Vec<BlisterAfectadoDto>>,
 }
 
 /// Parámetro de `guardarTratamiento`.

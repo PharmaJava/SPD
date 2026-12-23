@@ -1,13 +1,15 @@
 //! Grupo «Clínica base» del contrato: `ApiClinica` hasta `importarAlertaCalidad`: panel, pacientes, centros, contactos,
 //! salud, medicamentos, tratamientos, pautas y envases.
 //!
-//! Los 31 métodos están portados: cada uno lee sus argumentos y llama al servicio de `spd_servicios::clinica`. Este
+//! Los métodos están portados: cada uno lee sus argumentos y llama al servicio de `spd_servicios::clinica`. Este
 //! fichero es sólo de este grupo.
 
 use std::sync::Arc;
 
 use serde_json::Value;
-use spd_servicios::clinica::{envases, medicamentos, pacientes, panel, pedido, tratamientos};
+use spd_servicios::clinica::{
+    afectados, envases, medicamentos, pacientes, panel, pedido, tratamientos,
+};
 use spd_servicios::contrato::{
     AlertaCalidadEntrada, AtcEntrada, CentroEntrada, CentroNombreTipo, ContactoEntrada,
     EntradaEnvaseParams, EstadoBajaPaciente, EstadoCierreEnvase, FiltroPacientes,
@@ -41,6 +43,7 @@ pub const METODOS: &[&str] = &[
     "guardarTratamiento",
     "guardarPauta",
     "finalizarTratamiento",
+    "blisteresAfectados",
     "listarEnvases",
     "comprobarEntradaEnvase",
     "registrarEnvase",
@@ -201,6 +204,11 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
             con_contexto(estado, |ctx| {
                 tratamientos::finalizar_tratamiento(ctx, id, m.as_deref())
             })
+        }),
+        // blisteresAfectados(pacienteId?: number) → BlisterAfectadoDto[]
+        "blisteresAfectados" => responder(|| {
+            let id: Option<f64> = arg_opcional(args, 0)?;
+            con_contexto(estado, |ctx| afectados::listar_blisteres_afectados(ctx, id))
         }),
         // listarEnvases(pacienteId: number, incluirCerrados?: boolean) → EnvaseDto[]
         "listarEnvases" => responder(|| {

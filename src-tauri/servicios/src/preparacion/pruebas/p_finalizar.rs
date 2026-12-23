@@ -14,8 +14,8 @@ fn finalizar_tratamiento_devuelve_los_blisteres_preparados_que_aun_contienen_el_
     ));
     let af = r.blisteres_afectados.clone().unwrap_or_default();
     assert_eq!(af.len(), 1);
-    assert_eq!(af[0]["estado"], "preparado");
-    assert_eq!(af[0]["fechaFin"], "2026-11-09");
+    assert_eq!(af[0].estado, "preparado");
+    assert_eq!(af[0].fecha_fin, "2026-11-09");
     let id_publico: String =
         t.bd.query_row(
             "SELECT id_publico FROM preparacion WHERE id = ?",
@@ -23,7 +23,7 @@ fn finalizar_tratamiento_devuelve_los_blisteres_preparados_que_aun_contienen_el_
             |r| r.get(0),
         )
         .unwrap();
-    assert_eq!(af[0]["idPublico"], id_publico.as_str());
+    assert_eq!(af[0].id_publico, id_publico);
     assert!(r
         .avisos
         .unwrap_or_default()
