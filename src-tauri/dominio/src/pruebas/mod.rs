@@ -23,6 +23,7 @@ mod etiqueta_tarjeta;
 mod etiquetas;
 mod etiquetas_ampliacion;
 mod etiquetas_hoja;
+mod gestion_usuarios;
 mod gs1;
 mod gs1_legible;
 mod integracion;

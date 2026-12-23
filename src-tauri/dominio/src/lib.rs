@@ -24,6 +24,7 @@ pub mod entrada_envase;
 pub mod etiqueta_blister;
 pub mod etiquetas;
 pub mod etiquetas_hoja;
+pub mod gestion_usuarios;
 pub mod gs1;
 pub mod js;
 pub mod llenado;

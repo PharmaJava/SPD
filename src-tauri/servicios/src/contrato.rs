@@ -596,6 +596,32 @@ pub struct UsuarioCreado {
     pub avisos: Option<Vec<String>>,
 }
 
+/// Fila de la gestión de usuarios (`listarUsuariosGestion`): también los desactivados.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UsuarioGestion {
+    #[serde(flatten)]
+    pub usuario: UsuarioPublico,
+    #[serde(default)]
+    pub num_colegiado: Option<String>,
+    pub activo: bool,
+    /// Cuándo se desactivó.
+    #[serde(default)]
+    pub baja_en: Option<String>,
+    /// El programa se abre solo con este usuario, sin pedir nada.
+    pub entra_solo: bool,
+}
+
+/// `UsuarioGestion & { avisos?: string[] }`: resultado de desactivar, reactivar, cambiar la función o el PIN.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UsuarioGestionado {
+    #[serde(flatten)]
+    pub usuario: UsuarioGestion,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avisos: Option<Vec<String>>,
+}
+
 /// Elemento de `guardarMomentos`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

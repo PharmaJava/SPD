@@ -39,6 +39,16 @@ export type EstadoPreparacion = 'borrador' | 'preparado' | 'validado' | 'entrega
 // ───────────────────────────── Sistema ─────────────────────────────
 
 export interface UsuarioPublico { id: number; nombre: string; iniciales: string; rol: RolUsuario }
+/** Fila de la gestión de usuarios: también los desactivados (no se borra a nadie: su nombre sigue en el historial). */
+export interface UsuarioGestion extends UsuarioPublico {
+  numColegiado: string | null;
+  activo: boolean;
+  /** Cuándo se desactivó. */
+  bajaEn: string | null;
+  /** El programa se abre solo con este usuario, sin pedir nada. */
+  entraSolo: boolean;
+}
+export type UsuarioGestionado = UsuarioGestion & { avisos?: string[] };
 
 export interface EstadoSistema {
   /** ¿Existe ya una base de datos creada (primer uso hecho)? */
@@ -232,6 +242,16 @@ export interface ApiSistema {
   cerrarSesion(): Promise<Resultado<null>>;
   /** `avisos`: no bloquean (p. ej. otro usuario con las mismas iniciales, que saldrían iguales en los registros impresos). */
   crearUsuario(u: { nombre: string; iniciales: string; rol: RolUsuario; numColegiado?: string; pin: string }): Promise<Resultado<UsuarioPublico & { avisos?: string[] }>>;
+  /** Todos los usuarios, también los desactivados. Sólo el titular, como los cuatro siguientes: todos con motivo y auditados. */
+  listarUsuariosGestion(): Promise<Resultado<UsuarioGestion[]>>;
+  /** Deja de poder entrar y validar. Ni a uno mismo ni al último titular. Si el programa se abría con su cuenta, deja de hacerlo. */
+  desactivarUsuario(id: number, motivo: string): Promise<Resultado<UsuarioGestionado>>;
+  reactivarUsuario(id: number, motivo: string): Promise<Resultado<UsuarioGestionado>>;
+  cambiarRolUsuario(id: number, rol: RolUsuario, motivo: string): Promise<Resultado<UsuarioGestionado>>;
+  /** Pone un PIN nuevo a OTRA persona (el propio, con `cambiarMiPin`). */
+  restablecerPin(id: number, pin: string, motivo: string): Promise<Resultado<UsuarioGestionado>>;
+  /** Cada cual cambia su PIN escribiendo el actual, con el mismo límite de intentos que al entrar. */
+  cambiarMiPin(actual: string, nuevo: string): Promise<Resultado<void>>;
 
   obtenerFarmacia(): Promise<Resultado<DatosFarmacia>>;
   guardarFarmacia(d: DatosFarmacia): Promise<Resultado<DatosFarmacia>>;
