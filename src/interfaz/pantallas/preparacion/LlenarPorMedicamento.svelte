@@ -230,6 +230,7 @@
           {:else}
             <div>Escanea su caja para encender los alvéolos. <button class="btn enlace en-linea" type="button" onclick={cargarUltimos} disabled={!pacienteId} data-prueba="cargar-ultimos">¿Sin lector? Cargar últimos datos</button></div>
           {/if}
+          {#each evaluacion.leyenda.filter(l => l.tratamientoId === actual!.tratamientoId && l.nota) as l (l.tratamientoId)}<div class="negrita" style="white-space:pre-line" data-prueba="nota-activo">Nota: {l.nota}</div>{/each}
         </div>
         <div class="linea-escaneo">
           <input id="escanear-med" bind:value={escaneo} placeholder={cajaVale ? 'Siguiente caja…' : 'Pasa el lector por la caja…'} aria-label="Escanea la caja" autocomplete="off" data-prueba="escaneo-medicamento"

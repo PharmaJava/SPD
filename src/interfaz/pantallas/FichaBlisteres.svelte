@@ -72,10 +72,10 @@
             <td class="negrita mono">{corto(p.idPublico)}</td>
             <td class="nowrap">{fecha(p.fechaInicio)} – {fecha(p.fechaFin)}</td>
             <td class="nowrap">{fecha(p.caducidadSpd)}{#if p.fueraDeEstandar} <span class="etiqueta atencion">ampliada</span>{/if}</td>
-            <td><span class="etiqueta {afectado(p.id) ? 'atencion' : e.c}">{e.t}</span>{#if afectado(p.id)} <span class="etiqueta atencion" data-prueba="fila-afectada">No coincide con el tratamiento de hoy</span>{/if}
+            <td><span class="etiqueta {afectado(p.id) ? 'atencion' : e.c}">{e.t}</span>{#if afectado(p.id)} <span class="etiqueta atencion" data-prueba="fila-afectada">Ya no coincide</span>{/if}
               {#if p.corregidoPor}<br /><span class="pequeno negrita">Sustituido por {corto(p.corregidoPorIdPublico ?? '')}</span>{/if}
               {#if p.corrigeA}<br /><span class="pequeno negrita">Corrige a {corto(p.corrigeAIdPublico ?? '')}</span>{/if}</td>
-            <td class="derecha nowrap">
+            <td class="derecha">
               {#if p.estado !== 'anulado'}<button class="btn mini" type="button" onclick={() => abrir(p)} aria-label="{p.estado === 'validado' || p.estado === 'entregado' ? 'Abrir y reimprimir' : 'Abrir'} el blíster {corto(p.idPublico)}">{p.estado === 'validado' || p.estado === 'entregado' ? 'Abrir y reimprimir' : 'Abrir'}</button>{/if}
               {#if puede && hecho(p)}<button class="btn mini" type="button" onclick={() => corregir(p.id)} data-prueba="corregir-fila" aria-label="Corregir el blíster {corto(p.idPublico)}">Corregir</button>{/if}
               {#if p.estado !== 'anulado' && (p.estado !== 'entregado' || (puede && afectado(p.id)))}<button class="btn mini peligro" type="button" onclick={() => pedirAnular(p)} aria-label="Anular el blíster {corto(p.idPublico)}">Anular</button>{/if}

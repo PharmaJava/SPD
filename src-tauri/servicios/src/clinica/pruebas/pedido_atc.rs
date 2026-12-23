@@ -179,7 +179,7 @@ fn pedido_sin_cn_preferente_se_agrupa_por_principio_activo_sin_cajas_y_con_aviso
 }
 
 #[test]
-fn pedido_pacientes_en_pausa_y_tratamientos_finalizados_no_entran_la_medicacion_aparte_si() {
+fn pedido_pacientes_en_pausa_y_finalizados_no_entran_y_lo_que_va_aparte_se_mira_a_mano() {
     let m = montaje_con_med();
     let (p1, _) = paciente_con_trat(&m, "Ana", json!({}));
     let (p2, _) = paciente_con_trat(&m, "Berta", json!({}));
@@ -203,21 +203,47 @@ fn pedido_pacientes_en_pausa_y_tratamientos_finalizados_no_entran_la_medicacion_
         .iter()
         .map(|x| x["pacienteId"].as_i64().unwrap())
         .collect();
-    assert_eq!(ps.len(), 2, "{v}");
-    assert!(ps.contains(&p1) && ps.contains(&p4));
-    let dora = v["medicamentos"][0]["pacientes"]
-        .as_array()
+    assert_eq!(ps, [p1], "{v}");
+    // Lo que va aparte con pauta no inventa cajas (podrían ser inhalaciones): se dice que hay que mirarlo.
+    let a_mano = v["revisarAMano"].as_array().unwrap();
+    assert_eq!(a_mano.len(), 1, "{v}");
+    assert_eq!(a_mano[0]["pacienteId"], p4);
+    assert!(a_mano[0]["motivo"]
+        .as_str()
         .unwrap()
-        .iter()
-        .find(|x| x["pacienteId"] == p4)
-        .unwrap()
-        .clone();
-    assert_eq!(dora["aparte"], true);
+        .starts_with("Va aparte"));
     assert!(v["avisos"]
         .as_array()
         .unwrap()
         .iter()
         .any(|a| a.as_str().unwrap().contains("1 paciente en pausa")));
+}
+
+#[test]
+fn pedido_una_pauta_con_fin_solo_pide_lo_que_queda_hasta_su_ultimo_dia() {
+    let m = montaje_con_med();
+    let (_, t) = paciente_con_trat(&m, "Ana", json!({}));
+    let faltan = |m: &Montaje| {
+        pedido(m, json!(14))["medicamentos"][0]["pacientes"][0]["unidadesFaltan"].clone()
+    };
+    let sin_fin = faltan(&m).as_f64().unwrap();
+    // Mismas tomas, pero sólo cinco días contando hoy (2 de noviembre).
+    m.bd()
+        .run(
+            "UPDATE pauta_version SET vigente_hasta = '2026-11-06' WHERE tratamiento_id = ?",
+            [t],
+        )
+        .unwrap();
+    assert_eq!(faltan(&m).as_f64().unwrap(), sin_fin * 5.0 / 14.0);
+    // Acabada: no se pide nada.
+    m.bd()
+        .run("UPDATE pauta_version SET vigente_desde = '2026-10-01', vigente_hasta = '2026-11-01' WHERE tratamiento_id = ?", [t])
+        .unwrap();
+    let v = pedido(&m, json!(14));
+    assert_eq!(
+        (&v["medicamentos"], &v["revisarAMano"]),
+        (&json!([]), &json!([]))
+    );
 }
 
 // ───────────────────────────── Código ATC ─────────────────────────────

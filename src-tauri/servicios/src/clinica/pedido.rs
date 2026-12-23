@@ -9,7 +9,8 @@
 //! Es una LISTA para el farmacéutico: no se pide nada a nadie ni se escribe nada en la base.
 //!
 //! DECISIONES PENDIENTES DEL FARMACÉUTICO (anotadas, no tomadas): N por defecto 14 días; sólo pacientes «activos»
-//! (los «en pausa» se cuentan en un aviso); entra también la medicación «aparte»; las cajas aproximadas se cuentan por
+//! (los «en pausa» se cuentan en un aviso); de la medicación «aparte» se dice que hay que mirarla, sin calcular cajas (sus
+//! unidades pueden ser inhalaciones o ml, y las cajas que ya tiene el paciente no se descuentan); las cajas aproximadas se cuentan por
 //! paciente (cada paciente tiene sus cajas en custodia) y se suman.
 
 use std::collections::BTreeMap;
@@ -148,6 +149,14 @@ pub fn necesidades_pedido(ctx: &dyn Contexto, dias: Option<f64>) -> ResultadoSpd
             }
         }
         if nec.faltan == 0.0 {
+            continue;
+        }
+        // «2 inhalaciones al día» no son 2 unidades de una caja de 1 inhalador: la cuenta saldría disparatada.
+        if !f.emblistable {
+            a_mano(
+                "Va aparte: no se calcula cuántas cajas. Decide a mano si le hace falta otra."
+                    .to_string(),
+            );
             continue;
         }
         let (clave, cn, nombre, ud) = match &f.cn_preferente {

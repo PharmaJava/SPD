@@ -101,7 +101,7 @@
 </div>
 
 {#if avisosTrasCambio.length}
-  <div data-prueba="avisos-tras-cambio">
+  <div data-prueba="avisos-tras-cambio" style="margin-bottom:1rem">
     <Aviso tipo="atencion" titulo="Revisa esto antes de seguir">{#each avisosTrasCambio as a}<span style="display:block">{a}</span>{/each}</Aviso>
     {#if hayBlisteres}<p class="suave pequeno">Los blísteres seguirán a la vista en el Resumen y en Blísteres hasta que se arreglen.</p>{/if}
     <div class="fila">{#if hayBlisteres}<button class="btn principal" type="button" onclick={() => irA('blisteres')} data-prueba="ver-blisteres-afectados">Ver sus blísteres</button>{/if}
