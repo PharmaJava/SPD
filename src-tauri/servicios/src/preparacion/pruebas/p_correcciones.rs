@@ -114,7 +114,10 @@ fn p9_evaluar_avisa_o_bloquea_si_ya_hay_una_preparacion_vigente_del_mismo_period
         .unwrap()
         .to_string();
     assert!(
-        txt.contains(&format!("nº {}", p.id)) && txt.contains("03/11/2026 al 09/11/2026"),
+        txt.contains(&crate::preparacion::util::codigo_corto(&p.id_publico))
+            && txt.contains("blíster preparado, sin validar")
+            && !txt.contains("nº")
+            && txt.contains("03/11/2026 al 09/11/2026"),
         "{txt}"
     );
     let f = ko(ciclo::crear_preparacion(&t, Some(&con("2026-11-05", 7.0))));

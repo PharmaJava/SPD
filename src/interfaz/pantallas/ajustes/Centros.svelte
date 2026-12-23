@@ -66,7 +66,7 @@
     <label class="marca"><input type="checkbox" bind:checked={f.activo} data-prueba="centro-activo" />La farmacia trabaja con este centro</label>
     {#if editando?.activo && !f.activo}
       {#if dentro === null}<Aviso tipo="atencion" titulo="No se ha podido comprobar si le quedan pacientes">Míralo en Pacientes antes de desactivarlo.</Aviso>
-      {:else if dentro}<Aviso tipo="atencion" titulo={dentro === 1 ? 'Le queda 1 paciente activo' : `Le quedan ${dentro} pacientes activos`}>Dejarán de salir en «Residencia», donde se preparan y entregan todos juntos. Cámbialos antes de centro, o a «Individual», si siguen en el servicio.</Aviso>
+      {:else if dentro}<Aviso tipo="atencion" titulo={dentro === 1 ? 'Le queda 1 paciente activo' : `Le quedan ${dentro} pacientes activos`}>Al desactivarlo, el centro deja de salir en «Residencia», donde se prepara y se entrega a todos juntos. Si alguien sigue en el servicio, cámbialo antes de centro o a «Individual» en su ficha.</Aviso>
       {:else}<Aviso tipo="info">Dejará de ofrecerse al dar de alta pacientes. Su historial se conserva.</Aviso>{/if}
     {/if}
     {#if error}<Aviso tipo="bloqueo" titulo="No se ha guardado">{error}</Aviso>{/if}

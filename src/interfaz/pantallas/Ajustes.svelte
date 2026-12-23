@@ -364,7 +364,7 @@
   <nav class="ajustes-menu" aria-label="Secciones de ajustes">
     {#each SECCIONES as [id, texto]}<button class:activo={activa === id} aria-current={activa === id ? 'page' : undefined} onclick={() => ir_(id)}>{texto}</button>{/each}
   </nav>
-  <div>
+  <div style="min-width:0">
     {#if cargaError}<Aviso tipo="bloqueo" titulo="No se han podido cargar los ajustes">{cargaError}</Aviso>{/if}
 
     {#if activa === 'farmacia'}
