@@ -6,10 +6,12 @@ use std::collections::{HashMap, HashSet};
 use rusqlite::{params, Row};
 use serde::Serialize;
 use serde_json::{json, Map, Value};
+use spd_dominio::blisteres_afectados::{blisteres_afectados, BlisterHecho, CambioTratamiento};
 use spd_dominio::calendario_pauta::{
     avisos_pauta, comprobar_continuidad_pauta, pauta_vigente_en, validar_pauta,
 };
 use spd_dominio::gs1::normalizar_cn;
+use spd_dominio::indicaciones::{cubre_hasta_el_final, fin_de_pauta};
 use spd_dominio::js::{longitud_js, trim_js};
 use spd_dominio::tipos::Pauta;
 
@@ -23,11 +25,11 @@ use super::pautas::{
 use crate::bd::Bd;
 use crate::contexto::{Contexto, DatosAuditoria};
 use crate::contrato::{
-    OrigenPauta, PatronPauta, PautaDto, SpdAptitud, TratamientoDto, TratamientoEntrada,
+    FinPautaDto, OrigenPauta, PatronPauta, PautaDto, SpdAptitud, TratamientoDto, TratamientoEntrada,
 };
 use crate::error::ResultadoSpd;
 
-/// Blíster preparado/validado/entregado que lleva el tratamiento.
+/// Blíster preparado/validado/entregado que un cambio deja mal (`TratamientoDto.blisteresAfectados`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BlisterAfectado {
@@ -37,31 +39,55 @@ pub struct BlisterAfectado {
     pub fecha_fin: String,
 }
 
-/// Blísteres preparados/validados/entregados que llevan el tratamiento (en blíster o «aparte») y llegan a `desde` o
-/// después.
-fn blisteres_afectados(
+/// docs/04 §4.6: los blísteres ya hechos que el cambio deja mal se dicen, no se tocan en silencio. Añade los avisos y la
+/// lista al resultado. Qué blísteres son lo decide el dominio.
+fn avisar_de_blisteres(
     bd: &Bd,
-    paciente_id: i64,
-    tratamiento_id: i64,
-    desde: &str,
-) -> ResultadoSpd<Vec<BlisterAfectado>> {
-    todas(
+    trat: (i64, i64, bool),
+    cambio: CambioTratamiento,
+    resultado: &mut TratamientoDto,
+) -> ResultadoSpd<()> {
+    let (paciente_id, tratamiento_id, emblistable) = trat;
+    let hechos: Vec<BlisterHecho> = todas(
         bd,
-        "SELECT id_publico, estado, fecha_inicio, fecha_fin FROM preparacion p
-      WHERE p.paciente_id = ? AND p.estado IN ('preparado','validado','entregado') AND p.fecha_fin >= ?
-        AND (EXISTS (SELECT 1 FROM preparacion_linea l WHERE l.preparacion_id = p.id AND l.tratamiento_id = ?)
-          OR EXISTS (SELECT 1 FROM preparacion_aparte a WHERE a.preparacion_id = p.id AND a.tratamiento_id = ?))
-      ORDER BY p.id",
-        params![paciente_id, desde, tratamiento_id, tratamiento_id],
+        "SELECT id_publico, estado, fecha_inicio, fecha_fin,
+                (EXISTS (SELECT 1 FROM preparacion_linea l WHERE l.preparacion_id = p.id AND l.tratamiento_id = ?2)
+              OR EXISTS (SELECT 1 FROM preparacion_aparte a WHERE a.preparacion_id = p.id AND a.tratamiento_id = ?2)) AS lo_lleva
+           FROM preparacion p
+          WHERE p.paciente_id = ?1 AND p.estado IN ('preparado','validado','entregado')
+          ORDER BY p.id",
+        params![paciente_id, tratamiento_id],
         |r| {
-            Ok(BlisterAfectado {
+            Ok(BlisterHecho {
                 id_publico: r.get(0)?,
                 estado: r.get(1)?,
                 fecha_inicio: r.get(2)?,
                 fecha_fin: r.get(3)?,
+                lo_lleva: col_verdad(r, "lo_lleva")?,
             })
         },
-    )
+    )?;
+    let afectados = blisteres_afectados(&hechos, cambio, !emblistable);
+    resultado.blisteres_afectados = Some(
+        afectados
+            .iter()
+            .map(|a| {
+                let b = &hechos[a.indice];
+                serde_json::to_value(BlisterAfectado {
+                    id_publico: b.id_publico.clone(),
+                    estado: b.estado.clone(),
+                    fecha_inicio: b.fecha_inicio.clone(),
+                    fecha_fin: b.fecha_fin.clone(),
+                })
+                .unwrap_or(Value::Null)
+            })
+            .collect(),
+    );
+    resultado
+        .avisos
+        .get_or_insert_with(Vec::new)
+        .extend(afectados.into_iter().map(|a| a.aviso));
+    Ok(())
 }
 
 #[derive(Debug, Clone)]
@@ -123,6 +149,29 @@ fn construir(bd: &Bd, hoy: &str, filas: Vec<FilaTrat>) -> ResultadoSpd<Vec<Trata
         } else {
             pauta_vigente_en(&dominio, hoy).map_err(interno)?
         };
+        let c = cobertura.get(&f.id);
+        let cobertura_dias = match c {
+            // La misma cifra que usan la lista de pacientes y «Hoy» (cobertura_por_paciente): una sola fuente.
+            Some(c) if f.emblistable && !lleno(&f.finalizado_en) => c.dias.map(|d| d as f64),
+            _ => None,
+        };
+        let fin_pauta = if lleno(&f.finalizado_en) {
+            None
+        } else {
+            fin_de_pauta(&dominio, hoy)
+                .map_err(interno)?
+                .map(|x| FinPautaDto {
+                    texto: format!(
+                        "{} el {}",
+                        if x.terminada { "terminó" } else { "hasta" },
+                        formato_fecha(&x.hasta)
+                    ),
+                    cubierta: cobertura_dias.is_some_and(|d| cubre_hasta_el_final(d, &x, hoy)),
+                    hasta: x.hasta,
+                    terminada: x.terminada,
+                })
+        };
+        let mut instrucciones_vigentes = None;
         let mut avisos: Vec<String> = Vec::new();
         let texto = if lleno(&f.finalizado_en) {
             "Finalizado".to_string()
@@ -131,7 +180,22 @@ fn construir(bd: &Bd, hoy: &str, filas: Vec<FilaTrat>) -> ResultadoSpd<Vec<Trata
         } else if let Some(v) = vigente {
             let i = dominio.iter().position(|p| std::ptr::eq(p, v)).unwrap_or(0);
             avisos = avisos_pauta(v, Some(&f.principio_activo));
-            texto_pauta(&dtos[i], &momentos)
+            instrucciones_vigentes = dtos[i]
+                .instrucciones
+                .as_deref()
+                .map(trim_js)
+                .filter(|x| !x.is_empty())
+                .map(str::to_string);
+            let texto = texto_pauta(&dtos[i], &momentos);
+            // Si detrás viene otra pauta, ésta no es el final: no se dice.
+            match &fin_pauta {
+                Some(x) if v.vigente_hasta.as_deref() == Some(x.hasta.as_str()) => {
+                    format!("{texto}, {}", x.texto)
+                }
+                _ => texto,
+            }
+        } else if let Some(x) = fin_pauta.as_ref().filter(|x| x.terminada) {
+            format!("La pauta {}", x.texto)
         } else {
             let mut futuras: Vec<&str> = dominio
                 .iter()
@@ -146,12 +210,6 @@ fn construir(bd: &Bd, hoy: &str, filas: Vec<FilaTrat>) -> ResultadoSpd<Vec<Trata
                 ),
                 None => "Sin pauta vigente".to_string(),
             }
-        };
-        let c = cobertura.get(&f.id);
-        let cobertura_dias = match c {
-            // La misma cifra que usan la lista de pacientes y «Hoy» (cobertura_por_paciente): una sola fuente.
-            Some(c) if f.emblistable && !lleno(&f.finalizado_en) => c.dias.map(|d| d as f64),
-            _ => None,
         };
         let medicamento = match &f.cn_preferente {
             Some(cn) if !cn.is_empty() => leer_medicamento(bd, cn)?,
@@ -172,6 +230,8 @@ fn construir(bd: &Bd, hoy: &str, filas: Vec<FilaTrat>) -> ResultadoSpd<Vec<Trata
             motivo_fin: f.motivo_fin,
             pautas: dtos,
             pauta_vigente_texto: texto,
+            fin_pauta,
+            instrucciones_vigentes,
             cobertura_dias,
             medicamento,
             avisos: Some(avisos),
@@ -238,6 +298,9 @@ fn tratamiento_para_auditoria(t: &TratamientoDto) -> Value {
     if let Some(o) = v.as_object_mut() {
         o.shift_remove("pautas");
         o.shift_remove("medicamento");
+        // Se deducen de las pautas (que tienen sus propias entradas).
+        o.shift_remove("finPauta");
+        o.shift_remove("instruccionesVigentes");
     }
     v
 }
@@ -305,11 +368,17 @@ pub fn guardar_tratamiento(
                 params![pid, principio, dosis, cn, indicacion, bool_db(emblistable), motivo_guardado, nota, ahora_iso(ctx)],
             )?
             .ultimo_id;
-        let creado = leer_tratamiento(ctx, bd, id as f64)?;
+        let mut creado = leer_tratamiento(ctx, bd, id as f64)?;
         ctx.auditar(
             DatosAuditoria::new("crear", "tratamiento")
                 .con_id(id)
                 .con_despues(tratamiento_para_auditoria(&creado)),
+        )?;
+        avisar_de_blisteres(
+            bd,
+            (pid, id, emblistable),
+            CambioTratamiento::Nuevo { hoy: &hoy_iso(ctx) },
+            &mut creado,
         )?;
         Ok(creado)
     })?;
@@ -511,18 +580,13 @@ pub fn guardar_pauta(
         ctx.auditar(aud)?;
 
         let mut resultado = leer_tratamiento(ctx, bd, tratamiento_id)?;
-        // docs/04 §4.6: los blísteres ya preparados que cubren fechas afectadas se dicen, no se tocan en silencio.
-        let afectados = blisteres_afectados(bd, trat.paciente_id, trat.id, &pauta.vigente_desde)?;
+        avisar_de_blisteres(
+            bd,
+            (trat.paciente_id, trat.id, trat.emblistable),
+            CambioTratamiento::Pauta(&dominio),
+            &mut resultado,
+        )?;
         let avisos = resultado.avisos.get_or_insert_with(Vec::new);
-        for a in &afectados {
-            avisos.push(format!(
-                "El blíster {} ({}), del {} al {}, contiene la pauta anterior en las fechas afectadas: rehazlo o da instrucciones al paciente.",
-                a.id_publico.chars().take(8).collect::<String>(),
-                a.estado,
-                formato_fecha(&a.fecha_inicio),
-                formato_fecha(&a.fecha_fin)
-            ));
-        }
         // Una pauta temporal que corta una indefinida deja el tratamiento SIN pauta al terminar: se dice.
         if let Some(hasta) = pauta.vigente_hasta.as_deref().filter(|h| !h.is_empty()) {
             let cerradas: Vec<&VersionPrevia> = previas
@@ -536,7 +600,6 @@ pub fn guardar_pauta(
                 ));
             }
         }
-        resultado.blisteres_afectados = Some(afectados.iter().map(|a| serde_json::to_value(a).unwrap_or(Value::Null)).collect());
         Ok(resultado)
     })?;
     ctx.persistir();
@@ -568,19 +631,12 @@ pub fn finalizar_tratamiento(
                 .con_despues(tratamiento_para_auditoria(&despues))
                 .con_motivo(m),
         )?;
-        // Como guardarPauta: los blísteres ya hechos que aún cubren fechas futuras siguen llevando este medicamento.
-        let afectados = blisteres_afectados(bd, antes.paciente_id, antes.id, &hoy_iso(ctx))?;
-        let avisos = despues.avisos.get_or_insert_with(Vec::new);
-        for a in &afectados {
-            avisos.push(format!(
-                "El blíster {} ({}), del {} al {}, todavía contiene este medicamento: rehazlo o indica al paciente que no lo tome.",
-                a.id_publico.chars().take(8).collect::<String>(),
-                a.estado,
-                formato_fecha(&a.fecha_inicio),
-                formato_fecha(&a.fecha_fin)
-            ));
-        }
-        despues.blisteres_afectados = Some(afectados.iter().map(|a| serde_json::to_value(a).unwrap_or(Value::Null)).collect());
+        avisar_de_blisteres(
+            bd,
+            (antes.paciente_id, antes.id, antes.emblistable),
+            CambioTratamiento::Fin { hoy: &hoy_iso(ctx) },
+            &mut despues,
+        )?;
         Ok(despues)
     })?;
     ctx.persistir();

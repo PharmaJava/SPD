@@ -1427,6 +1427,20 @@ pub struct PautaDto {
     pub dosis: Vec<DosisPautaDto>,
 }
 
+/// Fin del tratamiento según sus pautas (`TratamientoDto.finPauta`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FinPautaDto {
+    /// AAAA-MM-DD.
+    pub hasta: String,
+    /// Ese día ya ha pasado: el tratamiento sigue abierto, pero no entra en más blísteres.
+    pub terminada: bool,
+    /// «hasta el 08/01/2027» o «terminó el 08/01/2027».
+    pub texto: String,
+    /// Las cajas que tiene llegan hasta ese día: no hay que pedir más.
+    pub cubierta: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TratamientoDto {
@@ -1451,6 +1465,12 @@ pub struct TratamientoDto {
     pub motivo_fin: Option<String>,
     pub pautas: Vec<PautaDto>,
     pub pauta_vigente_texto: String,
+    /// Último día con pauta, si el tratamiento lo tiene.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fin_pauta: Option<FinPautaDto>,
+    /// «Instrucciones para la toma» de la pauta de hoy.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instrucciones_vigentes: Option<String>,
     #[serde(serialize_with = "numero::opcional::serialize")]
     pub cobertura_dias: Option<f64>,
     #[serde(default)]
@@ -1738,6 +1758,13 @@ pub struct ElementoLeyenda {
     /// «Nombre (CN …)» del medicamento al que sustituye en este blíster.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sustituye_a: Option<String>,
+    /// «Instrucciones para la toma» de la pauta que manda en los días de este blíster, tal como las escribió el
+    /// farmacéutico (una por tramo, con sus fechas, si cambian). Se imprimen en la hoja del paciente.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub instrucciones: Vec<String>,
+    /// Nota del farmacéutico: INTERNA. Se ve al preparar y en la hoja de trabajo; no sale en los papeles del paciente.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nota: Option<String>,
 }
 
 /// Elemento de `alveolos[].contenido`.

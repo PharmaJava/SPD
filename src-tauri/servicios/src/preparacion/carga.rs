@@ -22,6 +22,9 @@ use spd_dominio::documentos::{
     OpcionesEstadoConsentimientos, OrigenDocumento, PlantillaVigente, REQUERIDOS_PARA_VALIDAR_SPD,
 };
 use spd_dominio::etiquetas::formatear_unidades;
+use spd_dominio::indicaciones::{
+    fin_de_pauta, posologia_con_vigencia, textos_con_fechas, tramos_de_pauta,
+};
 use spd_dominio::js::{numero_js, trim_js};
 use spd_dominio::preparacion::{
     evaluar_preparacion, Aparte, Aviso, Bloqueo, CodigoAviso, CodigoBloqueo, EntradaPreparacion,
@@ -54,6 +57,20 @@ pub struct InfoTrat {
     pub versiones: Vec<Pauta>,
     /// Id de la versión de pauta de cada `versiones[i]`.
     pub version_ids: Vec<i64>,
+    /// «Instrucciones para la toma» de cada `versiones[i]`.
+    pub instrucciones: Vec<Option<String>>,
+}
+
+impl InfoTrat {
+    /// No entra en el reparto pase lo que pase: va aparte, o todas sus pautas son «si precisa».
+    fn va_fuera(&self) -> bool {
+        !self.emblistable
+            || (!self.versiones.is_empty()
+                && self
+                    .versiones
+                    .iter()
+                    .all(|v| v.patron == PatronPauta::SiPrecisa))
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -121,6 +138,16 @@ impl Cargado {
             })
             .collect();
         mapa.insert("lineasReparto".into(), Value::Array(lineas));
+        // Lo que va aparte, con el texto que saldrá en la etiqueta y en la hoja: se revisa antes de imprimirlo.
+        if let Some(Value::Array(aparte)) = mapa.get_mut("aparte") {
+            for (v, a) in aparte.iter_mut().zip(&self.res.aparte) {
+                if let (Value::Object(o), Some(t)) =
+                    (v, self.aux.aparte_textos.get(&a.tratamiento_id))
+                {
+                    o.insert("texto".into(), Value::String(t.clone()));
+                }
+            }
+        }
         // Llenado por medicamento: las celdas de cada medicamento con su lote. Sólo si el reparto se puede ubicar
         // entero en el mapa; si no, la interfaz se queda con el llenado alvéolo a alvéolo.
         if !self.res.lineas_reparto.is_empty() {
@@ -383,6 +410,10 @@ pub struct ItemLeyenda {
     pub omitido: Option<String>,
     /// «Nombre (CN …)» del medicamento al que sustituye, si lo hay.
     pub sustituye_a: Option<String>,
+    /// Instrucciones para la toma en los días de este blíster.
+    pub instrucciones: Vec<String>,
+    /// Nota del farmacéutico (interna).
+    pub nota: Option<String>,
 }
 
 /// A…Z, luego AA, AB…
@@ -416,6 +447,8 @@ pub fn construir_leyenda(mut items: Vec<ItemLeyenda>) -> Vec<ElementoLeyenda> {
             descripcion: it.descripcion.filter(|d| !d.is_empty()),
             omitido: it.omitido,
             sustituye_a: it.sustituye_a,
+            instrucciones: it.instrucciones,
+            nota: it.nota,
         })
         .collect()
 }
@@ -618,6 +651,55 @@ pub fn texto_pauta(p: &Pauta, nombre_momento: &dyn Fn(i64) -> String) -> String 
     }
 }
 
+/// Cómo se toma lo que va aparte en los días `desde`…`hasta`: la pauta que manda cada día, con sus fechas, y las
+/// instrucciones tal como se escribieron. `None` si no hay ninguna pauta para esos días.
+/// `a_demanda`: va en el blíster, pero su pauta es «si precisa»: sólo se dicen esos tramos.
+fn posologia_aparte(
+    t: &InfoTrat,
+    a_demanda: bool,
+    desde: &str,
+    hasta: &str,
+    nombre_momento: &dyn Fn(i64) -> String,
+) -> ResultadoSpd<Option<String>> {
+    let mut tramos = tramos_de_pauta(&t.versiones, desde, hasta).map_err(interno)?;
+    if a_demanda {
+        tramos.retain(|x| t.versiones[x.indice].patron == PatronPauta::SiPrecisa);
+    }
+    let Some(ultimo) = tramos.last().map(|x| x.indice) else {
+        return Ok(None);
+    };
+    let instrucciones = |i: usize| t.instrucciones.get(i).and_then(|x| x.as_deref());
+    let iguales = tramos
+        .iter()
+        .all(|x| instrucciones(x.indice) == instrucciones(ultimo));
+    let textos: Vec<String> = tramos
+        .iter()
+        .map(|x| {
+            let pauta = texto_pauta(&t.versiones[x.indice], nombre_momento);
+            match instrucciones(x.indice) {
+                Some(i) if !iguales => format!("{pauta}. {i}"),
+                _ => pauta,
+            }
+        })
+        .collect();
+    // Sólo se dice «hasta el…» si detrás no viene otra pauta: si viene, la siguiente hoja la dirá.
+    let fin = fin_de_pauta(&t.versiones, desde)
+        .map_err(interno)?
+        .map(|f| f.hasta)
+        .filter(|f| t.versiones[ultimo].vigente_hasta.as_deref() == Some(f.as_str()));
+    let mut texto = posologia_con_vigencia(&tramos, &textos, desde, hasta, fin.as_deref());
+    if let Some(i) = instrucciones(ultimo).filter(|_| iguales) {
+        texto = format!("{texto} — {i}");
+    }
+    Ok(Some(texto))
+}
+
+/// Instrucciones de cada tratamiento en los días que tiene tomas en este blíster (de `(fecha, instrucciones)`).
+fn instrucciones_por_dia(mut dias: Vec<(String, Option<String>)>) -> Vec<String> {
+    dias.sort_by(|a, b| a.0.cmp(&b.0)); // estable: fechas ISO
+    textos_con_fechas(&dias)
+}
+
 // ───────────────────────── carga + evaluación ─────────────────────────
 
 fn nombre_de(t: &R) -> String {
@@ -800,6 +882,7 @@ pub fn cargar_evaluacion(ctx: &dyn Contexto, o: &OpcionesCarga) -> ResultadoSpd<
         let tid = js_num(campo(&t, "id")) as i64;
         let mut versiones = Vec::new();
         let mut version_ids = Vec::new();
+        let mut instrucciones = Vec::new();
         for v in todas(
             bd,
             "SELECT * FROM pauta_version WHERE tratamiento_id = ? ORDER BY version",
@@ -807,6 +890,8 @@ pub fn cargar_evaluacion(ctx: &dyn Contexto, o: &OpcionesCarga) -> ResultadoSpd<
         )? {
             versiones.push(pauta_de_fila(bd, &v)?);
             version_ids.push(js_num(campo(&v, "id")) as i64);
+            instrucciones
+                .push(texto_no_vacio(campo(&v, "instrucciones")).map(|s| trim_js(s).to_string()));
         }
         trats.push(InfoTrat {
             id: tid,
@@ -819,6 +904,7 @@ pub fn cargar_evaluacion(ctx: &dyn Contexto, o: &OpcionesCarga) -> ResultadoSpd<
             cn_preferente: opt_texto(campo(&t, "cn_preferente")),
             versiones,
             version_ids,
+            instrucciones,
         });
     }
 
@@ -831,7 +917,12 @@ pub fn cargar_evaluacion(ctx: &dyn Contexto, o: &OpcionesCarga) -> ResultadoSpd<
     );
     for e in todas(bd, &sql, [o.paciente_id])? {
         let id = js_num(campo(&e, "id")) as i64;
-        if o.solo_envases.as_ref().is_some_and(|s| !s.contains(&id)) {
+        // Las cajas de lo que va aparte no están en el reparto, pero salen en la etiqueta y en la hoja: se miran
+        // siempre (una alerta o una caducidad de última hora también cuenta al validar).
+        let suelta = trats
+            .iter()
+            .any(|t| Some(t.id) == campo(&e, "tratamiento_id").as_i64() && t.va_fuera());
+        if !suelta && o.solo_envases.as_ref().is_some_and(|s| !s.contains(&id)) {
             continue;
         }
         if campo(&e, "tratamiento_id").is_null() {
@@ -918,6 +1009,7 @@ pub fn cargar_evaluacion(ctx: &dyn Contexto, o: &OpcionesCarga) -> ResultadoSpd<
             versiones: t.versiones.clone(),
             envases: envases_por_trat.get(&t.id).cloned().unwrap_or_default(),
             medicamentos_atc: Some(medicamentos_atc.get(&t.id).cloned().unwrap_or_default()),
+            nota: t.nota.clone(),
         })
         .collect();
     // Regla 2: lo que llega al blíster se identifica por una descripción física CONFIRMADA.
@@ -1068,14 +1160,18 @@ pub fn cargar_evaluacion(ctx: &dyn Contexto, o: &OpcionesCarga) -> ResultadoSpd<
         let Some(t) = trats.iter().find(|t| t.id == a.tratamiento_id) else {
             continue;
         };
-        let v = pauta_vigente_en(&t.versiones, &o.desde)
-            .map_err(interno)?
-            .or_else(|| t.versiones.last());
-        let mut partes = vec![t.nombre.clone()];
-        if let Some(v) = v {
-            partes.push(texto_pauta(v, &nombre_momento));
-        }
         let ademanda = a.ademanda == Some(true);
+        let mut partes = vec![t.nombre.clone()];
+        // Sin periodo válido no hay días que mirar (ya está bloqueado): sólo el nombre.
+        if let Some(fin) = res.fin_periodo.as_deref() {
+            partes.extend(posologia_aparte(
+                t,
+                ademanda,
+                &o.desde,
+                fin,
+                &nombre_momento,
+            )?);
+        }
         let texto = format!(
             "{}{}",
             if ademanda { "A DEMANDA: " } else { "" },
@@ -1126,6 +1222,11 @@ pub fn cargar_evaluacion(ctx: &dyn Contexto, o: &OpcionesCarga) -> ResultadoSpd<
             }
         }
         let sust = res.sustituciones.iter().find(|x| x.tratamiento_id == t.id);
+        let mut dias = Vec::new();
+        for x in res.tomas.iter().filter(|x| x.tratamiento_id == t.id) {
+            let i = indice_de_version(t, &x.fecha)?;
+            dias.push((x.fecha.clone(), i.and_then(|i| t.instrucciones[i].clone())));
+        }
         items.push(ItemLeyenda {
             tratamiento_id: t.id,
             cn: sust
@@ -1144,6 +1245,12 @@ pub fn cargar_evaluacion(ctx: &dyn Contexto, o: &OpcionesCarga) -> ResultadoSpd<
                 .find(|x| x.tratamiento_id == t.id)
                 .map(|x| x.motivo.clone()),
             sustituye_a: sust.map(|x| format!("{} (CN {})", x.nombre_original, x.cn_original)),
+            instrucciones: instrucciones_por_dia(dias),
+            // Lo que va aparte ya lleva la nota en su texto (ahí sí se imprime).
+            nota: t
+                .nota
+                .clone()
+                .filter(|_| !res.aparte.iter().any(|a| a.tratamiento_id == t.id)),
         });
     }
 
@@ -1213,16 +1320,18 @@ pub fn alertas_sobre_cajas(bd: &Bd, ids: &[i64]) -> ResultadoSpd<Vec<String>> {
         .collect())
 }
 
+/// Posición de la versión de pauta que manda el día `fecha`.
+fn indice_de_version(t: &InfoTrat, fecha: &str) -> ResultadoSpd<Option<usize>> {
+    let p = pauta_vigente_en(&t.versiones, fecha).map_err(interno)?;
+    Ok(p.and_then(|p| t.versiones.iter().position(|v| std::ptr::eq(v, p))))
+}
+
 /// Versión de pauta (id) que aplicaba a una línea el día `fecha`.
 pub fn version_de_linea(aux: &Aux, tratamiento_id: i64, fecha: &str) -> ResultadoSpd<Option<i64>> {
     let Some(t) = aux.trat(tratamiento_id) else {
         return Ok(None);
     };
-    let p = pauta_vigente_en(&t.versiones, fecha).map_err(interno)?;
-    Ok(
-        p.and_then(|p| t.versiones.iter().position(|v| std::ptr::eq(v, p)))
-            .map(|i| t.version_ids[i]),
-    )
+    Ok(indice_de_version(t, fecha)?.map(|i| t.version_ids[i]))
 }
 
 // ───────────────────────── instantánea de una preparación guardada ─────────────────────────
@@ -1247,8 +1356,10 @@ pub fn cargar_instantanea(ctx: &dyn Contexto, prep: &R) -> ResultadoSpd<Cargado>
     let lineas_db = todas(
         bd,
         "SELECT l.*, t.principio_activo, t.dosis_texto, e.lote AS e_lote, e.caducidad AS e_caducidad, e.cn AS e_cn,
-                m.nombre AS med_nombre, m.descripcion_estado, m.descripcion_fisica, m.marcas_grabado
+                m.nombre AS med_nombre, m.descripcion_estado, m.descripcion_fisica, m.marcas_grabado,
+                v.instrucciones AS pauta_instrucciones
            FROM preparacion_linea l
+           LEFT JOIN pauta_version v ON v.id = l.pauta_version_id
            JOIN tratamiento t ON t.id = l.tratamiento_id
            JOIN envase e ON e.id = l.envase_id
            JOIN medicamento m ON m.cn = e.cn
@@ -1293,6 +1404,7 @@ pub fn cargar_instantanea(ctx: &dyn Contexto, prep: &R) -> ResultadoSpd<Cargado>
         cn_preferente: None,
         versiones: Vec::new(),
         version_ids: Vec::new(),
+        instrucciones: Vec::new(),
     };
     for l in &lineas_db {
         let env_id = js_num(campo(l, "envase_id")) as i64;
@@ -1492,6 +1604,20 @@ pub fn cargar_instantanea(ctx: &dyn Contexto, prep: &R) -> ResultadoSpd<Cargado>
                     .iter()
                     .find(|x| x.tratamiento_id == t.id)
                     .map(|x| format!("{} (CN {})", x.nombre_original, x.cn_original)),
+                // Las de la pauta con la que se hizo, no las de la pauta de hoy.
+                instrucciones: instrucciones_por_dia(
+                    lineas_db
+                        .iter()
+                        .filter(|l| js_num(campo(l, "tratamiento_id")) as i64 == t.id)
+                        .map(|l| {
+                            (
+                                js_texto(campo(l, "fecha")),
+                                texto_no_vacio(campo(l, "pauta_instrucciones")).map(str::to_string),
+                            )
+                        })
+                        .collect(),
+                ),
+                nota: None,
             }
         })
         .collect();
