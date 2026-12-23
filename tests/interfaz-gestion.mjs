@@ -125,7 +125,7 @@ try {
   await pag.locator('#motivo-usuario').fill('Deja la farmacia'); await foto('02-desactivar'); await pag.keyboard.press('Enter');
   await fila('Diego').getByText(/Desactivado el/).waitFor(); comprobar(true, 'la lista dice desde cuándo está desactivado');
   comprobar((await crudo('listarUsuarios')).datos.every(u => u.id !== diego.id), 'ya no sale al elegir usuario');
-  comprobar(await pag.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.contenido .tarjeta')].every(e => e.getBoundingClientRect().right <= innerWidth)), 'la tabla de usuarios no se sale de la pantalla'); await foto('03-desactivado');
+  comprobar(await pag.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.contenido .tarjeta')].every(e => e.getBoundingClientRect().right <= innerWidth) && [...document.querySelectorAll('.contenido .scroll-x')].every(e => e.scrollWidth <= e.clientWidth + 1)), 'la tabla de usuarios no se sale de la pantalla'); await foto('03-desactivado');
   await fila('Diego').getByRole('button', { name: 'Volver a activar' }).click(); await pag.locator('#motivo-usuario').fill('Vuelve a la farmacia'); await P('aplicar-usuario').click();
   await fila('Diego').getByRole('button', { name: /Desactivar/ }).waitFor(); comprobar(true, 'se puede volver a activar');
   await cerrarTostadas();
