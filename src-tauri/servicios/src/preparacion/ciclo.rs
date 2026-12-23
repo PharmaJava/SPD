@@ -19,6 +19,7 @@ use spd_dominio::preparacion::{Bloqueo, CodigoAviso, CodigoBloqueo};
 use spd_dominio::tipos::{Envase, EstadoEnvase};
 
 use super::carga::*;
+use super::llenado;
 use super::util::*;
 use super::vigencia;
 use crate::bd::Bd;
@@ -102,7 +103,7 @@ fn dto_de(bd: &Bd, id: i64) -> ResultadoSpd<PreparacionDto> {
     a_dto(&leer_prep(bd, id as f64)?)
 }
 
-fn exigir_preparador(u: &UsuarioPublico) -> ResultadoSpd<()> {
+pub(super) fn exigir_preparador(u: &UsuarioPublico) -> ResultadoSpd<()> {
     if u.rol == RolUsuario::Administrativo {
         return Err(ErrorSpd::new(
             "Un usuario administrativo no puede preparar un SPD.",
@@ -217,7 +218,7 @@ fn condiciones(
     })
 }
 
-fn comprobar_params(
+pub(super) fn comprobar_params(
     p: Option<&EvaluarPreparacionParams>,
 ) -> ResultadoSpd<&EvaluarPreparacionParams> {
     match p {
@@ -838,6 +839,11 @@ fn crear_borrador(
             .ultimo_id;
         guardar_reparto(bd, nuevo, &c)?;
         guardar_cambios(ctx, bd, nuevo, &u, &cambios, &c)?;
+        // Lo que se estuviera llenando de este blíster pasa a ser de este borrador. Una corrección es OTRO blíster
+        // físico del mismo periodo: no hereda nada.
+        if corrige.is_none() {
+            llenado::enlazar_borrador(bd, nuevo, p.paciente_id, &p.desde, p.dias)?;
+        }
         let material = super::tarjeta::anotar_material(bd, nuevo, &c.aux.ajustes.disposicion)?;
         let mut d = DatosAuditoria::new("crear", "preparacion").con_id(nuevo).con_despues(json!({
             "estado": "borrador", "pacienteId": p.paciente_id, "desde": p.desde, "hasta": fin,
@@ -950,6 +956,7 @@ pub fn marcar_preparada_con(
         &txt(&prep, "fecha_inicio"),
         &txt(&prep, "fecha_fin"),
     )?;
+    let llenado = llenado::exigir_del_reparto(bd, &prep, &c)?;
     bd.transaccion(|bd| {
         bd.run("DELETE FROM preparacion_linea WHERE preparacion_id = ?", [pid])?;
         bd.run("DELETE FROM preparacion_aparte WHERE preparacion_id = ?", [pid])?;
@@ -964,6 +971,9 @@ pub fn marcar_preparada_con(
         }
         guardar_reparto(bd, pid, &c)?;
         guardar_cambios(ctx, bd, pid, &u, &nuevos, &c)?;
+        if let Some(l) = llenado {
+            llenado::cerrar_preparado(ctx, bd, l)?;
+        }
         if let Some(v) = opciones.and_then(|o| o.verificaciones.as_ref()) {
             guardar_verificaciones(ctx, bd, pid, &u, v, &c)?;
         }
@@ -1330,6 +1340,7 @@ pub(crate) fn anular_dentro(
         if r.cambios != 1 {
             return Err(ErrorSpd::new("La preparación ha cambiado de estado: vuelve a abrirla.", "ESTADO"));
         }
+        llenado::cerrar_anulado(ctx, bd, pid, &m)?;
         ctx.auditar(
             DatosAuditoria::new("anular", "preparacion")
                 .con_id(pid)

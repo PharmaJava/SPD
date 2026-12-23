@@ -425,6 +425,36 @@ export interface OpcionesMarcarPreparada {
   omisiones?: OmisionEntrada[]; sustituciones?: SustitucionEntrada[]; verificaciones?: VerificacionCaja[];
   temperatura?: number; humedad?: number; observaciones?: string;
 }
+/** Por dónde va el llenado de un blíster. Las claves son las de la pantalla («mapa:fila:columna:tratamiento», y «…:envase» las líneas). */
+export interface AvanceLlenado {
+  hechos: string[]; lineasHechas: string[]; pila: { tratamientoId: number; lineas: string[]; claves: string[] }[];
+  verificaciones: VerificacionCaja[]; modo?: 'alveolo' | 'medicamento';
+}
+export interface GuardarLlenadoParams {
+  /** El que devolvió el guardado anterior (o el recuperado). Sin él sólo se puede empezar uno nuevo. */
+  llenadoId?: number;
+  /** El borrador, si el blíster ya está guardado; si no, `evaluacion`: con qué se evaluó. */
+  preparacionId?: number; evaluacion?: EvaluarPreparacionParams;
+  /** `huellaReparto` de la evaluación con la que se ha marcado: si ya no es la de ahora, no se guarda (REPARTO_CAMBIADO). */
+  huella: string; avance: AvanceLlenado;
+}
+/** Un blíster a medio llenar. `hechos` y `total` son puestos: un medicamento en un alvéolo. */
+export interface LlenadoEnCurso {
+  id: number; pacienteId: number; pacienteNombre: string; desde: string; hasta: string; dias: number;
+  /** Su borrador, si ya está guardado (entonces también sale en `listarPreparaciones`). */
+  preparacionId: number | null;
+  hechos: number; total: number; empezadoPor: string; empezadoEn: string; guardadoPor: string; guardadoEn: string;
+}
+export interface LlenadoRecuperado {
+  llenado: LlenadoEnCurso; recuperable: boolean;
+  /** Por qué no se puede retomar (vacío si se puede). */
+  motivos: string[];
+  /** Lo marcado, SÓLO si se puede retomar. */
+  avance?: AvanceLlenado;
+  /** Con qué se evaluaba (si el blíster no estaba guardado como borrador). */
+  parametros?: EvaluarPreparacionParams;
+  evaluacion?: EvaluacionPreparacion;
+}
 /** Evaluación completa: todo lo que la interfaz necesita pintar (mapa, bloqueos, avisos, líneas). */
 export interface EvaluacionPreparacion extends ResultadoPreparacion {
   paciente: { id: number; nombreCompleto: string };
@@ -440,6 +470,8 @@ export interface EvaluacionPreparacion extends ResultadoPreparacion {
   alveolos: { mapa: number; fila: number; columna: number; fecha: string | null; momentoId: number; contenido: { tratamientoId: number; unidades: number; envaseId?: number; lote?: string }[] }[];
   /** Llenado por medicamento: las celdas de cada medicamento con su lote (ausente si el reparto no se puede ubicar). */
   pasosLlenado?: PasoLlenado[];
+  /** Identifica este reparto (qué va en cada alvéolo y de qué caja): se manda al guardar el llenado. */
+  huellaReparto?: string;
   /** Prerrevisión: unidades totales de cada alvéolo que lleva algo (suma de todos los medicamentos). */
   totalesAlveolo?: TotalAlveolo[];
 }
@@ -592,6 +624,21 @@ export interface ApiClinica {
    * Errores: PERMISO, ESTADO (borrador, preparado o anulado), CORRECCION_VIGENTE, VALIDACION (motivo), RETIRADA_SIN_CONFIRMAR.
    */
   corregirPreparacion(id: number, p: OpcionesCorreccion): Promise<Resultado<PreparacionDto>>;
+  /**
+   * Llenado a medias. Se guarda en la base cifrada mientras se marca (agrupando: una llamada cada pocas décimas) para que bloquear,
+   * cerrar o cambiar de usuario no deje un blíster físico medio lleno con la pantalla a cero. Devuelve `null` si no hay nada que
+   * guardar. Errores: REPARTO_CAMBIADO (lo marcado ya no es del reparto de ahora), LLENADO_EN_CURSO (hay otro sin retomar),
+   * LLENADO_CERRADO, ESTADO, PERMISO. Marcar preparado o anular el blíster lo cierra solo.
+   */
+  guardarLlenado(p: GuardarLlenadoParams): Promise<Resultado<LlenadoEnCurso | null>>;
+  /** El llenado a medias de un blíster (por su id, su borrador o paciente y periodo): lo necesario para seguir o por qué no se puede. */
+  obtenerLlenado(p: { llenadoId?: number; preparacionId?: number; pacienteId?: number; desde?: string; dias?: number }): Promise<Resultado<LlenadoRecuperado | null>>;
+  /** Se ha comparado con el blíster físico y se sigue: queda en el historial del paciente. */
+  retomarLlenado(id: number): Promise<Resultado<LlenadoEnCurso>>;
+  /** Se empieza de cero (el blíster físico se ha vaciado). Con motivo; queda en el historial del paciente. */
+  descartarLlenado(id: number, motivo: string): Promise<Resultado<null>>;
+  /** Blísteres a medio llenar (con algo puesto), de todos o de un paciente. */
+  listarLlenados(pacienteId?: number): Promise<Resultado<LlenadoEnCurso[]>>;
   listarPreparaciones(filtro?: { pacienteId?: number; estado?: EstadoPreparacion | 'todas' }): Promise<Resultado<PreparacionDto[]>>;
   obtenerPreparacion(id: number): Promise<Resultado<{ preparacion: PreparacionDto; evaluacion: EvaluacionPreparacion }>>;
   /** `tamano` (mm): para un rollo o una celda de hoja de etiquetas distintos del estándar 100×150; la etiqueta se compone para ese espacio (y no es imprimible si no cabe). */
