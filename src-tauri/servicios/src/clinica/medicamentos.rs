@@ -13,7 +13,7 @@ use crate::bd::Bd;
 use crate::contexto::{Contexto, DatosAuditoria};
 use crate::contrato::{
     AnalisisFichaTecnica, AtcEntrada, DescripcionEstado, MedicamentoDto, MedicamentoParcial,
-    NivelAtc, NombreGrupoAtc, SpdAptitud,
+    NivelAtc, NombreGrupoAtc, PropuestaTratamiento, SpdAptitud,
 };
 use crate::error::{ErrorSpd, ResultadoSpd};
 use spd_dominio::alergias_atc::{leer_lista_atc, normalizar_codigo_atc};
@@ -74,6 +74,37 @@ pub fn principios_a_texto(raw: Option<&str>) -> Option<String> {
             .collect::<Vec<_>>()
             .join(" + "),
     )
+}
+
+/// Principio activo (y dosis, sólo si TODOS los principios la traen como dato) para rellenar un tratamiento. De un texto
+/// libre no se separa la dosis: va tal cual y el farmacéutico la mira.
+pub fn propuesta_tratamiento(raw: Option<&str>) -> Option<PropuestaTratamiento> {
+    let texto = |p: &serde_json::Map<String, Value>, k: &str| {
+        p.get(k)
+            .filter(|v| !v.is_null())
+            .map(cadena_js)
+            .map(|x| trim_js(&x).to_string())
+            .filter(|x| !x.is_empty())
+    };
+    let l = match leer_principios(raw) {
+        Some(l) if !l.is_empty() => l,
+        _ => {
+            let t = trim_js(raw?);
+            return (!t.is_empty() && !t.starts_with('[')).then(|| PropuestaTratamiento {
+                principio_activo: t.to_string(),
+                dosis_texto: None,
+            });
+        }
+    };
+    let nombres: Option<Vec<String>> = l.iter().map(|p| texto(p, "nombre")).collect();
+    let dosis: Option<Vec<String>> = l
+        .iter()
+        .map(|p| Some(format!("{} {}", texto(p, "cantidad")?, texto(p, "unidad")?)))
+        .collect();
+    Some(PropuestaTratamiento {
+        principio_activo: nombres?.join(" + "),
+        dosis_texto: dosis.map(|d| d.join(" + ")),
+    })
 }
 
 /// Parte `s` por `\s*(?:sep1|sep2|…)\s*` (la `split` de JS con esa expresión).
@@ -269,6 +300,7 @@ pub fn medicamento_dto(r: &Row<'_>) -> rusqlite::Result<MedicamentoDto> {
         nombre: f.nombre,
         nregistro: f.nregistro,
         principios_activos: principios_a_texto(f.principios_activos.as_deref()),
+        propuesta_tratamiento: propuesta_tratamiento(f.principios_activos.as_deref()),
         laboratorio: f.laboratorio,
         forma_farmaceutica: f.forma_farmaceutica,
         unidades_envase: f.unidades_envase,
@@ -458,6 +490,9 @@ pub fn guardar_medicamento(
         let nregistro = elegir_texto(&m.nregistro, p.nregistro.clone(), "nº de registro", 40)?;
         let principios = match &m.principios_activos {
             None => p.principios_activos.clone(),
+            // La pantalla devuelve el texto que se le enseñó: si es el mismo, se conserva el dato con sus partes
+            // (cantidad y unidad por separado), que es lo que se compara al sustituir un medicamento.
+            Some(x) if *x == principios_a_texto(p.principios_activos.as_deref()) => p.principios_activos.clone(),
             Some(x) => texto_a_principios(texto(x.as_deref(), "principios activos", 500)?),
         };
         let laboratorio = elegir_texto(&m.laboratorio, p.laboratorio.clone(), "laboratorio", 150)?;

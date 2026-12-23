@@ -67,6 +67,43 @@ fn avisos(v: &Value) -> Vec<String> {
 // ───────────────────────────── Tratamientos ─────────────────────────────
 
 #[test]
+fn el_catalogo_propone_el_principio_activo_y_la_dosis_solo_si_es_un_dato() {
+    use crate::clinica::medicamentos::propuesta_tratamiento as pt;
+    let p = |x: &str| pt(Some(x)).map(|p| (p.principio_activo, p.dosis_texto));
+    let s = |a: &str, d: Option<&str>| Some((a.to_string(), d.map(String::from)));
+    assert_eq!(
+        p(
+            r#"[{"nombre":"metformina","cantidad":850,"unidad":"mg"},{"nombre":"sitagliptina","cantidad":"50","unidad":"mg"}]"#
+        ),
+        s("metformina + sitagliptina", Some("850 mg + 50 mg"))
+    );
+    // Falta la cantidad de uno: no se propone media dosis.
+    assert_eq!(
+        p(r#"[{"nombre":"metformina","cantidad":850,"unidad":"mg"},{"nombre":"sitagliptina"}]"#),
+        s("metformina + sitagliptina", None)
+    );
+    // Texto escrito a mano: va tal cual; la dosis no se saca de él.
+    assert_eq!(
+        p(r#"[{"nombre":"metformina 850 mg"}]"#),
+        s("metformina 850 mg", None)
+    );
+    assert_eq!(p("  "), None);
+    assert_eq!(p("[]"), None);
+    assert_eq!(pt(None), None);
+    // Guardar la ficha desde la pantalla (que devuelve el texto que vio) no pierde las partes del dato.
+    let m = farma();
+    med(&m, json!({}));
+    m.bd().exec(r#"UPDATE medicamento SET principios_activos = '[{"nombre":"metformina","cantidad":"850","unidad":"mg"}]' WHERE cn = '712729'"#).unwrap();
+    let visto = bien(m.api().llamar("obtenerMedicamento", json!(["712729"])));
+    assert_eq!(visto["principiosActivos"], "metformina 850 mg");
+    let r = bien(m.api().llamar("guardarMedicamento", json!([visto, false])));
+    assert_eq!(
+        r["propuestaTratamiento"],
+        json!({ "principioActivo": "metformina", "dosisTexto": "850 mg" })
+    );
+}
+
+#[test]
 fn tratamiento_alta_validaciones_y_paciente_inexistente() {
     let m = farma();
     let p = pac(&m, json!({}));

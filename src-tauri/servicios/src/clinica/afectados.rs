@@ -6,7 +6,8 @@ use std::collections::HashMap;
 
 use rusqlite::params;
 use spd_dominio::blisteres_afectados::{
-    aviso_de_blister, desajustes, que_hacer, BlisterHecho, PautaHoy, TomaHecha, TratamientoHoy,
+    aviso_de_blister, desajustes, que_hacer, se_puede_corregir, BlisterHecho, PautaHoy, TomaHecha,
+    TratamientoHoy,
 };
 
 use super::comun::*;
@@ -201,6 +202,7 @@ pub fn blisteres_afectados(
                 })
                 .collect(),
             que_hacer: que_hacer(&h.blister, hoy).to_string(),
+            se_puede_corregir: se_puede_corregir(&h.blister, hoy),
             id_publico: h.blister.id_publico,
             estado: h.blister.estado,
             fecha_inicio: h.blister.fecha_inicio,

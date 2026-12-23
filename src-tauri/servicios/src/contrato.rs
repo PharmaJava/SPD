@@ -1151,6 +1151,16 @@ pub enum SpdAptitud {
     NoApto,
 }
 
+/// Lo que el catálogo sabe para rellenar un tratamiento nuevo (editable). La dosis sólo si es un dato propio del
+/// catálogo: no se deduce del nombre.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PropuestaTratamiento {
+    pub principio_activo: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dosis_texto: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MedicamentoDto {
@@ -1160,6 +1170,8 @@ pub struct MedicamentoDto {
     pub nregistro: Option<String>,
     #[serde(default)]
     pub principios_activos: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub propuesta_tratamiento: Option<PropuestaTratamiento>,
     #[serde(default)]
     pub laboratorio: Option<String>,
     #[serde(default)]
@@ -1495,6 +1507,8 @@ pub struct BlisterAfectadoDto {
     pub desajustes: Vec<DesajusteDto>,
     /// «Corrígelo o da instrucciones al paciente.» (depende de si está validado y de si ya ha empezado).
     pub que_hacer: String,
+    /// Sirve «Corregir» (validado o entregado y sin empezar).
+    pub se_puede_corregir: bool,
 }
 
 /// Fin del tratamiento según sus pautas (`TratamientoDto.finPauta`).

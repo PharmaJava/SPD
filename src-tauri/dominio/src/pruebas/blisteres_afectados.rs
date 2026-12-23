@@ -290,10 +290,12 @@ fn la_frase_completa_dice_que_blister_es_y_que_se_puede_hacer() {
     );
     // Empezado: corregir repetiría días pasados y el programa no lo deja. No se manda a un botón que no funciona.
     assert!(que_hacer(&b, "2027-01-05").contains("anúlalo y prepara otro desde hoy"));
+    assert!(se_puede_corregir(&b, "2027-01-04") && !se_puede_corregir(&b, "2027-01-05"));
     let b = BlisterHecho {
         estado: "preparado".into(),
         papeles_de: None,
         ..b
     };
-    assert!(aviso_de_blister(&b, x, "2027-01-05").ends_with("Anúlalo y vuelve a prepararlo."));
+    assert!(aviso_de_blister(&b, x, "2027-01-04").ends_with("Anúlalo y vuelve a prepararlo."));
+    assert!(!se_puede_corregir(&b, "2027-01-04"));
 }

@@ -11,9 +11,10 @@
    */
   import { onMount } from 'svelte';
   import { spd, datos } from '../api.ts';
-  import type { AlertaCalidadDto, CentroDto, ColumnaOrden, EstadoPreparacion, FilaBlister, FiltroBlisteres, PaginaBlisteres, PreparacionDto, ResultadoBuscarLote, TarjetaCola } from '../../servicios/api.ts';
+  import type { AlertaCalidadDto, BlisterAfectadoDto, CentroDto, ColumnaOrden, EstadoPreparacion, FilaBlister, FiltroBlisteres, PaginaBlisteres, PreparacionDto, ResultadoBuscarLote, TarjetaCola } from '../../servicios/api.ts';
   import { fecha, fechaHora } from '../lib/formato.ts';
   import '../estilos/u2.css';
+  import BlisteresAfectados from '../componentes/BlisteresAfectados.svelte';
   import Pestanas from '../componentes/Pestanas.svelte';
   import Nota from './preparacion/Nota.svelte';
   import { cargarSesion, corto, dejarPaso, ir, puedeValidar, rutas, tomarPaso } from './preparacion/util.ts';
@@ -36,12 +37,18 @@
 
   // Corregir un blíster validado o entregado (farmacéutico o titular): abre el nuevo en Preparar.
   let puedeCorregir = $state(false);
-  let corrigiendo = $state<FilaBlister | null>(null); let abiertoCorregir = $state(false);
+  let corrigiendo = $state<Pick<PreparacionDto, 'id' | 'idPublico' | 'estado' | 'fechaInicio' | 'fechaFin' | 'pacienteNombre'> | null>(null); let abiertoCorregir = $state(false);
   function corregida(n: PreparacionDto) { abrir(n.pacienteId, n.id); }
+
+  // Blísteres hechos que no coinciden con el tratamiento de hoy, de todos los pacientes activos. Los entregados no salen en la
+  // consulta sin pedir el histórico: por eso van aparte y arriba. `null`: no se ha podido comprobar.
+  let afectados = $state<BlisterAfectadoDto[] | null>([]);
+  const afectado = (id: number) => afectados?.some(a => a.preparacionId === id) ?? false;
 
   let centros = $state<CentroDto[]>([]);
   onMount(async () => {
     puedeCorregir = puedeValidar((await cargarSesion())?.rol);
+    spd.blisteresAfectados().then(r => (afectados = r.ok ? r.datos : null));
     try { centros = await datos(spd.listarCentros()); } catch { /* sin centros: el filtro sólo ofrece «todos» */ }
     const l = tomarPaso('spd.buscarLote');
     if (l) { activa = 'lote'; lote = l; void buscar(); }
@@ -106,6 +113,11 @@
 <Pestanas pestanas={PESTANAS.map(p => p.id === 'revision' ? { ...p, contador: totalCola || null } : p)} bind:activa />
 
 {#if activa === 'consulta'}
+  {#if afectados}
+    <BlisteresAfectados lista={afectados} conPaciente>{#snippet acciones(b)}
+      {#if puedeCorregir && b.sePuedeCorregir}<button class="btn principal" type="button" onclick={() => { corrigiendo = { ...b, id: b.preparacionId, pacienteNombre: b.paciente }; abiertoCorregir = true; }}>Corregir</button>{/if}
+      <button class="btn" type="button" onclick={() => ir(rutas.paciente(b.pacienteId, 'blisteres'))}>Ver en su ficha</button>{/snippet}</BlisteresAfectados>
+  {:else}<Nota gravedad="atencion">No se ha podido comprobar si los blísteres ya hechos coinciden con el tratamiento de hoy. Vuelve a abrir esta pantalla.</Nota>{/if}
   <section class="tarjeta" id="panel-consulta" role="tabpanel" aria-labelledby="pest-consulta">
     <div class="filtros fila" style="gap:.6rem;align-items:end;flex-wrap:wrap">
       <div class="campo"><label for="f-texto">Buscar</label><input id="f-texto" bind:value={texto} placeholder="Paciente, centro o código" data-prueba="consulta-texto" /></div>
@@ -140,7 +152,7 @@
                 <td><button class="btn enlace" type="button" onclick={(ev) => { ev.stopPropagation(); abrir(f.pacienteId, f.id); }}>{f.pacienteNombre}</button></td>
                 <td>{f.centroNombre ?? '—'}</td>
                 <td class="mono">{corto(f.idPublico)}</td>
-                <td><span class="etiqueta {e.c}">{e.t}</span>
+                <td><span class="etiqueta {afectado(f.id) ? 'atencion' : e.c}">{e.t}</span>{#if afectado(f.id)}<br /><span class="etiqueta atencion" data-prueba="fila-afectada">No coincide con el tratamiento de hoy</span>{/if}
                   {#if f.corregidoPor}<br /><span class="pequeno negrita" data-prueba="sustituido-por">Sustituido por {corto(f.corregidoPorIdPublico ?? '')}</span>{/if}
                   {#if f.corrigeA}<br /><span class="pequeno negrita" data-prueba="corrige-a">Corrige a {corto(f.corrigeAIdPublico ?? '')}</span>{/if}
                   {#if puedeCorregir && (f.estado === 'validado' || f.estado === 'entregado')}<br /><button class="btn mini" type="button" onclick={(ev) => { ev.stopPropagation(); corrigiendo = f; abiertoCorregir = true; }} data-prueba="corregir-fila" aria-label="Corregir el blíster {corto(f.idPublico)}">Corregir</button>{/if}</td>

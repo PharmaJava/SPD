@@ -321,6 +321,8 @@ export interface CentroDto { id: number; nombre: string; direccion?: string | nu
 
 export interface MedicamentoDto {
   cn: string; nombre: string; nregistro?: string | null; principiosActivos?: string | null; laboratorio?: string | null;
+  /** Para rellenar un tratamiento nuevo (editable). `dosisTexto` sólo si es un dato propio del catálogo, nunca sacada del nombre. */
+  propuestaTratamiento?: { principioActivo: string; dosisTexto?: string };
   formaFarmaceutica?: string | null; unidadesEnvase?: number | null; receta?: boolean | null; estupefaciente: boolean; psicotropo: boolean;
   descripcionFisica?: string | null; color?: string | null; forma?: string | null; marcasGrabado?: string | null; ranurado?: boolean | null;
   descripcionEstado: 'sin_datos' | 'propuesta' | 'confirmada';
@@ -408,6 +410,8 @@ export interface BlisterAfectadoDto {
   desajustes: { tratamientoId: number; texto: string; aviso: string }[];
   /** «Corrígelo o da instrucciones al paciente.» (depende de si está validado y de si ya ha empezado). */
   queHacer: string;
+  /** Sirve «Corregir» (validado o entregado y sin empezar). */
+  sePuedeCorregir: boolean;
 }
 
 export interface EnvaseDto {
