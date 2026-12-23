@@ -15,11 +15,12 @@ use serde_json::{json, Value};
 use spd_dominio::caducidad_spd::puede_validar;
 use spd_dominio::consumo_envases::{aplicar_consumo, LineaConsumo};
 use spd_dominio::js::{cmp_utf16, longitud_js, numero_js, trim_js};
-use spd_dominio::preparacion::{Bloqueo, CodigoAviso};
+use spd_dominio::preparacion::{Bloqueo, CodigoAviso, CodigoBloqueo};
 use spd_dominio::tipos::{Envase, EstadoEnvase};
 
 use super::carga::*;
 use super::util::*;
+use super::vigencia;
 use crate::bd::Bd;
 use crate::contexto::{Contexto, DatosAuditoria, Validador};
 use crate::contrato::{
@@ -260,7 +261,8 @@ fn guardar_reparto(bd: &Bd, preparacion_id: i64, c: &Cargado) -> ResultadoSpd<()
             params![preparacion_id, a.tratamiento_id, texto],
         )?;
     }
-    Ok(())
+    // Con qué pauta se prepara: es lo que se compara al validar y al entregar.
+    vigencia::guardar_pauta_preparada(bd, preparacion_id, c)
 }
 
 /// Evaluación para mostrar/imprimir una preparación guardada (en vivo si aún no está validada).
@@ -293,7 +295,7 @@ pub fn cargado_de(
         } else {
             hoy_iso(ctx)
         };
-        return cargar_evaluacion(
+        let c = cargar_evaluacion(
             ctx,
             &OpcionesCarga {
                 paciente_id: js_num(campo(prep, "paciente_id")),
@@ -308,9 +310,130 @@ pub fn cargado_de(
                 excluir_preparacion_id: Some(id_de(prep)),
                 cambios: cambios_guardados(bd, id_de(prep))?,
             },
-        );
+        )?;
+        if preparado {
+            if let Some(d) = desactualizada(bd, prep, &c)? {
+                return lo_que_se_lleno(ctx, prep, c, d);
+            }
+        }
+        return Ok(c);
     }
     cargar_instantanea(ctx, prep)
+}
+
+/// Por qué un blíster ya PREPARADO no es lo que toca hoy.
+struct Desactualizada {
+    texto: String,
+    /// Ha cambiado la pauta (no sólo las cajas o la caducidad).
+    por_pauta: bool,
+}
+
+/// Lo preparado tiene que ser EXACTAMENTE lo que dicen hoy la pauta y las cajas: mismas líneas (tratamiento, día,
+/// momento, caja y unidades), misma medicación aparte y misma caducidad. `None` si coincide. Es la única comparación:
+/// la usan la pantalla de validar (al abrir) y la propia validación.
+fn desactualizada(bd: &Bd, prep: &R, c: &Cargado) -> ResultadoSpd<Option<Desactualizada>> {
+    let pid = id_de(prep);
+    let contraste = vigencia::contrastar(bd, prep, c)?;
+    if !contraste.cambios.is_empty() {
+        return Ok(Some(Desactualizada {
+            texto: format!(
+                "La pauta ha cambiado desde que se llenó este blíster y ya no es lo que toca. {} {HACER_DESACTUALIZADA}",
+                contraste.texto()
+            ),
+            por_pauta: true,
+        }));
+    }
+    let clave = |l: &R| {
+        clave_linea(
+            js_num(campo(l, "tratamiento_id")) as i64,
+            &js_texto(campo(l, "fecha")),
+            js_num(campo(l, "momento_id")) as i64,
+            js_num(campo(l, "envase_id")) as i64,
+            js_num(campo(l, "unidades")),
+        )
+    };
+    let mut a: Vec<String> = todas(
+        bd,
+        "SELECT tratamiento_id, fecha, momento_id, envase_id, unidades FROM preparacion_linea WHERE preparacion_id = ?",
+        [pid],
+    )?
+    .iter()
+    .map(clave)
+    .collect();
+    let mut b: Vec<String> = c
+        .res
+        .lineas_reparto
+        .iter()
+        .map(|l| {
+            clave_linea(
+                l.tratamiento_id,
+                &l.fecha,
+                l.momento_id,
+                l.envase_id,
+                l.unidades,
+            )
+        })
+        .collect();
+    a.sort_by(|x, y| cmp_utf16(x, y));
+    b.sort_by(|x, y| cmp_utf16(x, y));
+    let aparte_guardado: Vec<i64> = todas(
+        bd,
+        "SELECT tratamiento_id FROM preparacion_aparte WHERE preparacion_id = ? ORDER BY tratamiento_id",
+        [pid],
+    )?
+    .iter()
+    .map(|x| js_num(campo(x, "tratamiento_id")) as i64)
+    .collect();
+    let mut aparte_hoy: Vec<i64> = c.res.aparte.iter().map(|x| x.tratamiento_id).collect();
+    aparte_hoy.sort_unstable();
+    let caducidad_hoy = c
+        .res
+        .caducidad_spd
+        .as_ref()
+        .and_then(|x| x.caducidad_spd.as_deref());
+    let igual = a == b
+        && aparte_guardado == aparte_hoy
+        && caducidad_hoy == Some(txt(prep, "caducidad_spd").as_str());
+    Ok((!igual).then(|| Desactualizada {
+        texto: format!(
+            "Las cajas o la caducidad con las que se llenó este blíster han cambiado y su reparto ya no es el que toca. {HACER_DESACTUALIZADA}"
+        ),
+        por_pauta: false,
+    }))
+}
+
+const HACER_DESACTUALIZADA: &str =
+    "No se puede validar: anúlalo y vuelve a prepararlo con los datos de hoy.";
+
+/// Un blíster preparado que se ha quedado viejo se enseña TAL COMO SE LLENÓ (lo que hay en la mesa), con el motivo por
+/// el que no se puede validar: enseñar el mapa de la pauta nueva haría comparar el blíster con algo que no lleva.
+fn lo_que_se_lleno(
+    ctx: &dyn Contexto,
+    prep: &R,
+    hoy: Cargado,
+    d: Desactualizada,
+) -> ResultadoSpd<Cargado> {
+    // Con otra pauta, lo que «falta» en las cajas usadas es consecuencia del cambio, no otro problema.
+    const CONSECUENCIAS: [&str; 4] = [
+        "UNIDADES_INSUFICIENTES",
+        "UNIDADES_NO_CUADRAN",
+        "SIN_LOTES_USADOS",
+        "NADA_QUE_PREPARAR",
+    ];
+    let mut c = cargar_instantanea(ctx, prep)?;
+    c.res.bloqueos = vec![Bloqueo {
+        codigo: CodigoBloqueo::PreparacionDesactualizada,
+        texto: d.texto,
+    }];
+    c.res.bloqueos.extend(
+        hoy.res
+            .bloqueos
+            .into_iter()
+            .filter(|b| !(d.por_pauta && CONSECUENCIAS.contains(&b.codigo.as_str()))),
+    );
+    c.res.avisos = hoy.res.avisos;
+    c.res.validable = false;
+    Ok(c)
 }
 
 fn clave_linea(
@@ -830,6 +953,7 @@ pub fn marcar_preparada_con(
     bd.transaccion(|bd| {
         bd.run("DELETE FROM preparacion_linea WHERE preparacion_id = ?", [pid])?;
         bd.run("DELETE FROM preparacion_aparte WHERE preparacion_id = ?", [pid])?;
+        bd.run("DELETE FROM preparacion_pauta WHERE preparacion_id = ?", [pid])?;
         let r = bd.run(
             "UPDATE preparacion SET estado = 'preparado', preparado_por = ?, preparado_en = ?, caducidad_spd = ?, fuera_de_estandar = ?
               WHERE id = ? AND estado = 'borrador'",
@@ -897,22 +1021,16 @@ pub fn validar_preparacion(
     }
     let pid = id_de(&prep);
     struct Guardada {
-        tratamiento_id: i64,
-        fecha: String,
-        momento_id: i64,
         envase_id: i64,
         unidades: f64,
     }
     let guardadas: Vec<Guardada> = todas(
         bd,
-        "SELECT tratamiento_id, fecha, momento_id, envase_id, unidades FROM preparacion_linea WHERE preparacion_id = ?",
+        "SELECT envase_id, unidades FROM preparacion_linea WHERE preparacion_id = ?",
         [pid],
     )?
     .iter()
     .map(|l| Guardada {
-        tratamiento_id: js_num(campo(l, "tratamiento_id")) as i64,
-        fecha: js_texto(campo(l, "fecha")),
-        momento_id: js_num(campo(l, "momento_id")) as i64,
         envase_id: js_num(campo(l, "envase_id")) as i64,
         unidades: js_num(campo(l, "unidades")),
     })
@@ -938,6 +1056,12 @@ pub fn validar_preparacion(
             },
         },
     )?;
+    // Lo preparado tiene que ser exactamente lo que dicen hoy la pauta y las cajas. Si ha cambiado la pauta se dice eso
+    // antes que nada: lo demás (faltan unidades del medicamento nuevo…) es su consecuencia.
+    let vieja = desactualizada(bd, &prep, &c)?;
+    if let Some(d) = vieja.as_ref().filter(|d| d.por_pauta) {
+        return Err(ErrorSpd::new(d.texto.clone(), "PREPARACION_DESACTUALIZADA"));
+    }
     if !c.res.bloqueos.is_empty() {
         let todos: Vec<&Bloqueo> = c.res.bloqueos.iter().collect();
         return Err(ErrorSpd::new(
@@ -953,56 +1077,8 @@ pub fn validar_preparacion(
         &txt(&prep, "fecha_fin"),
     )?;
 
-    // Lo preparado tiene que ser exactamente lo que dicen hoy la pauta y las cajas.
-    let mut a: Vec<String> = guardadas
-        .iter()
-        .map(|l| {
-            clave_linea(
-                l.tratamiento_id,
-                &l.fecha,
-                l.momento_id,
-                l.envase_id,
-                l.unidades,
-            )
-        })
-        .collect();
-    let mut b: Vec<String> = c
-        .res
-        .lineas_reparto
-        .iter()
-        .map(|l| {
-            clave_linea(
-                l.tratamiento_id,
-                &l.fecha,
-                l.momento_id,
-                l.envase_id,
-                l.unidades,
-            )
-        })
-        .collect();
-    a.sort_by(|x, y| cmp_utf16(x, y));
-    b.sort_by(|x, y| cmp_utf16(x, y));
-    let aparte_guardado: Vec<String> =
-        todas(bd, "SELECT tratamiento_id FROM preparacion_aparte WHERE preparacion_id = ? ORDER BY tratamiento_id", [pid])?
-            .iter()
-            .map(|x| numero_js(js_num(campo(x, "tratamiento_id"))))
-            .collect();
-    let mut aparte_ids: Vec<i64> = c.res.aparte.iter().map(|x| x.tratamiento_id).collect();
-    aparte_ids.sort_unstable();
-    let aparte_actual: Vec<String> = aparte_ids.iter().map(|x| x.to_string()).collect();
-    let caducidad_guardada = txt(&prep, "caducidad_spd");
-    let distintas = a != b
-        || aparte_guardado.join(",") != aparte_actual.join(",")
-        || c.res
-            .caducidad_spd
-            .as_ref()
-            .and_then(|x| x.caducidad_spd.as_deref())
-            != Some(caducidad_guardada.as_str());
-    if distintas {
-        return Err(ErrorSpd::new(
-            "No se puede validar: la pauta, las cajas o la medicación aparte han cambiado desde que se preparó y el blíster ya no coincide con lo que toca. Anula la preparación y vuelve a prepararla.",
-            "PREPARACION_DESACTUALIZADA",
-        ));
+    if let Some(d) = vieja {
+        return Err(ErrorSpd::new(d.texto, "PREPARACION_DESACTUALIZADA"));
     }
 
     let mismo_usuario = !campo(&prep, "preparado_por").is_null()
@@ -1407,6 +1483,7 @@ pub fn rehacer_reparto_borrador(
         let antes = lineas_para_auditar(bd, pid)?;
         bd.run("DELETE FROM preparacion_linea WHERE preparacion_id = ?", [pid])?;
         bd.run("DELETE FROM preparacion_aparte WHERE preparacion_id = ?", [pid])?;
+        bd.run("DELETE FROM preparacion_pauta WHERE preparacion_id = ?", [pid])?;
         let r = bd.run(
             "UPDATE preparacion SET caducidad_spd = ?, fuera_de_estandar = ? WHERE id = ? AND estado = 'borrador'",
             params![caducidad.0, i64::from(caducidad.1), pid],

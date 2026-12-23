@@ -9,7 +9,7 @@ use crate::contrato::{
 };
 use crate::preparacion::flujo;
 
-fn omision(tid: i64, motivo: &str) -> OmisionPreparacion {
+pub(super) fn omision(tid: i64, motivo: &str) -> OmisionPreparacion {
     OmisionPreparacion {
         tratamiento_id: tid,
         motivo: motivo.into(),
@@ -148,7 +148,7 @@ fn omision_sin_motivo_suficiente_no_se_guarda() {
 // ───────────────────────────── Sustituir ─────────────────────────────
 
 /// Otra metformina 850 mg comprimido (CN 654322) con su caja asociada al tratamiento 1.
-fn con_equivalente(t: &ContextoPruebas) -> i64 {
+pub(super) fn con_equivalente(t: &ContextoPruebas) -> i64 {
     let f = uid(t, RolUsuario::Farmaceutico);
     let pa = r#"[{"nombre":"METFORMINA HIDROCLORURO","cantidad":"850","unidad":"mg"}]"#;
     t.bd.run(
@@ -160,7 +160,7 @@ fn con_equivalente(t: &ContextoPruebas) -> i64 {
     envase(t, "654322", Some(1), "OTR1", "2028-01-31", 50.0)
 }
 
-fn sustitucion() -> SustitucionEntrada {
+pub(super) fn sustitucion() -> SustitucionEntrada {
     SustitucionEntrada {
         tratamiento_id: 1,
         cn_sustituto: "654322".into(),

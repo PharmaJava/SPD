@@ -9,6 +9,7 @@ pub mod flujo;
 pub mod residencia;
 pub mod tarjeta;
 pub mod util;
+pub mod vigencia;
 pub mod vistas;
 
 #[cfg(test)]

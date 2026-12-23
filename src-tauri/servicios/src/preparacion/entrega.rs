@@ -18,14 +18,17 @@ use spd_dominio::recogida::{
     comprobar_recogida, documento_enmascarado, relacion_de_contacto, DatosRecogida,
     PoliticaRecogida, RecogidaValida, RelacionRecoge,
 };
+use spd_dominio::vigencia_blister::{revisar_entrega, DatosEntrega, RevisionEntrega};
 
-use super::carga::alertas_sobre_cajas;
+use super::carga::{alertas_sobre_cajas, cambios_guardados, cargar_evaluacion, OpcionesCarga};
 use super::ciclo::{a_dto, leer_prep, SQL_PREP};
 use super::util::*;
+use super::vigencia;
 use crate::bd::Bd;
 use crate::contexto::{Contexto, DatosAuditoria};
 use crate::contrato::{
-    EntregaDto, EntregaEntrada, PreparacionDto, TipoDocumento, UsuarioPublico, VistaImprimible,
+    ComprobacionEntrega, EntregaDto, EntregaEntrada, PreparacionDto, TipoDocumento, UsuarioPublico,
+    VistaImprimible,
 };
 use crate::error::{ErrorSpd, ResultadoSpd};
 
@@ -156,17 +159,33 @@ pub fn comprobar_recoge(bd: &Bd, paciente_id: i64, e: &EntregaEntrada) -> Result
     })
 }
 
-/// Lo que impide entregar un blíster YA cargado: que no esté validado o que una alerta de calidad haya llegado
-/// después de validar. Es la misma barrera para la entrega de una en una y para la de lotes.
-pub fn comprobar_entregable(bd: &Bd, prep: &R) -> ResultadoSpd<()> {
-    let estado = js_texto(campo(prep, "estado"));
-    if estado != "validado" {
-        return Err(ErrorSpd::new(
-            format!("Sólo se entrega una preparación validada (está «{estado}»)."),
-            "ESTADO",
-        ));
-    }
+/// Revisa un blíster VALIDADO antes de entregarlo, con los datos de AHORA: que la pauta de los días que cubre siga
+/// siendo la que se validó, que no haya caducado, que el paciente esté activo y que sus cajas no tengan una alerta de
+/// calidad. La regla es de `spd_dominio::vigencia_blister`. No escribe nada.
+pub fn revisar(ctx: &dyn Contexto, bd: &Bd, prep: &R) -> ResultadoSpd<RevisionEntrega> {
     let pid = js_num(campo(prep, "id")) as i64;
+    let paciente_id = js_num(campo(prep, "paciente_id"));
+    let (desde, hasta) = (
+        js_texto(campo(prep, "fecha_inicio")),
+        js_texto(campo(prep, "fecha_fin")),
+    );
+    // Con las omisiones y sustituciones de ESTE blíster: no son un cambio de pauta. De la evaluación sólo se miran las
+    // tomas; las cajas ya se descontaron al validar y no tienen por qué dar para otro blíster igual.
+    let c = cargar_evaluacion(
+        ctx,
+        &OpcionesCarga {
+            paciente_id,
+            desde: desde.clone(),
+            dias: dias_entre(&desde, &hasta) + 1.0,
+            fecha_preparacion: fecha_local_de_texto(&js_texto(campo(prep, "preparado_en")))?,
+            dias_validez: Some(js_num(campo(prep, "validez_dias"))),
+            justificacion: texto_o_null_v(campo(prep, "justificacion_validez")),
+            excluir_preparacion_id: Some(pid),
+            cambios: cambios_guardados(bd, pid)?,
+            ..Default::default()
+        },
+    )?;
+    let contraste = vigencia::contrastar(bd, prep, &c)?;
     let ids: Vec<i64> = todas(
         bd,
         "SELECT DISTINCT envase_id FROM preparacion_linea WHERE preparacion_id = ?",
@@ -176,16 +195,52 @@ pub fn comprobar_entregable(bd: &Bd, prep: &R) -> ResultadoSpd<()> {
     .map(|l| js_num(campo(l, "envase_id")) as i64)
     .collect();
     let alertas = alertas_sobre_cajas(bd, &ids)?;
-    if !alertas.is_empty() {
+    Ok(revisar_entrega(&DatosEntrega {
+        hoy: &hoy_iso(ctx),
+        fecha_inicio: &desde,
+        caducidad_spd: &js_texto(campo(prep, "caducidad_spd")),
+        estado_paciente: &js_texto(campo(&c.aux.paciente, "estado")),
+        cambios: &contraste.cambios,
+        pauta_no_comprobable: contraste.no_comprobable.as_deref(),
+        alertas: &alertas,
+    }))
+}
+
+fn exigir_validado(prep: &R) -> ResultadoSpd<()> {
+    let estado = js_texto(campo(prep, "estado"));
+    if estado != "validado" {
         return Err(ErrorSpd::new(
-            format!(
-                "No se puede entregar: {} Rehaz el blíster o anula la preparación.",
-                alertas.join(" ")
-            ),
-            "ALERTA_CALIDAD",
+            format!("Sólo se entrega una preparación validada (está «{estado}»)."),
+            "ESTADO",
         ));
     }
     Ok(())
+}
+
+/// Lo que impide entregar un blíster. Es la misma barrera para la entrega de una en una y para la de lotes; no hay
+/// forma de saltársela.
+pub fn comprobar_entregable(ctx: &dyn Contexto, bd: &Bd, prep: &R) -> ResultadoSpd<()> {
+    exigir_validado(prep)?;
+    let r = revisar(ctx, bd, prep)?;
+    match r.impedimentos.first() {
+        None => Ok(()),
+        Some(i) => Err(ErrorSpd::new(r.mensaje(), i.codigo.como_str())),
+    }
+}
+
+/// `comprobarEntrega`: lo mismo que se comprueba al entregar, para enseñarlo ANTES de pedir quién recoge.
+pub fn comprobar_entrega(ctx: &dyn Contexto, id: f64) -> ResultadoSpd<ComprobacionEntrega> {
+    exigir_sesion(ctx)?;
+    let bd = bd(ctx)?;
+    let prep = leer_prep(bd, id)?;
+    exigir_validado(&prep)?;
+    let r = revisar(ctx, bd, &prep)?;
+    Ok(ComprobacionEntrega {
+        entregable: r.entregable(),
+        que_hacer: r.salida.map(|s| s.texto().to_string()),
+        salida: r.salida,
+        impedimentos: r.impedimentos,
+    })
 }
 
 /// Escribe la entrega de UN blíster (cambio de estado, fila de entrega y auditoría del blíster y del paciente) en su
@@ -280,20 +335,14 @@ pub fn registrar_entrega(
     let u = exigir_sesion(ctx)?;
     let bd = bd(ctx)?;
     let prep = leer_prep(bd, id)?;
-    let estado = js_texto(campo(&prep, "estado"));
-    if estado != "validado" {
-        return Err(ErrorSpd::new(
-            format!("Sólo se entrega una preparación validada (está «{estado}»)."),
-            "ESTADO",
-        ));
-    }
+    // Lo primero, si el blíster se puede entregar: no tiene sentido pedir un DNI para decir después que no.
+    comprobar_entregable(ctx, bd, &prep)?;
     let e = e.ok_or_else(|| invalido("Faltan los datos de la entrega."))?;
     if trim_js(&e.entregado_a).is_empty() {
         return Err(invalido("Indica a quién se entrega."));
     }
     let paciente_id = js_num(campo(&prep, "paciente_id")) as i64;
     let recoge = comprobar_recoge(bd, paciente_id, e)?;
-    comprobar_entregable(bd, &prep)?;
     escribir_entrega(
         ctx,
         bd,

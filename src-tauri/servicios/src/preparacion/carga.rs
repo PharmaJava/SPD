@@ -620,7 +620,7 @@ pub fn texto_pauta(p: &Pauta, nombre_momento: &dyn Fn(i64) -> String) -> String 
 
 // ───────────────────────── carga + evaluación ─────────────────────────
 
-fn nombre_de(t: &R) -> String {
+pub(super) fn nombre_de(t: &R) -> String {
     ["principio_activo", "dosis_texto"]
         .iter()
         .filter_map(|k| texto_no_vacio(campo(t, k)))

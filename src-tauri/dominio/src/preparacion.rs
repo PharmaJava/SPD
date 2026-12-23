@@ -206,6 +206,8 @@ pub enum CodigoBloqueo {
     OmisionSinAceptar,
     /// Sustitución no equivalente, sin comprobar, sin permiso, sin motivo o sin confirmar la apariencia.
     SustitucionInvalida,
+    /// Un blíster ya preparado que no coincide con la pauta o las cajas de hoy: no se valida, se anula y se rehace.
+    PreparacionDesactualizada,
 }
 
 impl CodigoBloqueo {
@@ -246,6 +248,7 @@ impl CodigoBloqueo {
             Self::OmisionInvalida => "OMISION_INVALIDA",
             Self::OmisionSinAceptar => "OMISION_SIN_ACEPTAR",
             Self::SustitucionInvalida => "SUSTITUCION_INVALIDA",
+            Self::PreparacionDesactualizada => "PREPARACION_DESACTUALIZADA",
         }
     }
 }

@@ -105,11 +105,12 @@ fn solo_para_validar(c: CodigoBloqueo, estado: Option<EstadoPreparacionLote>) ->
 ///
 /// - `preparacion`: estado de la preparación guardada del periodo (`None` = no hay).
 /// - `bloqueos`: los de la evaluación con los datos de AHORA (para lo que aún no está validado).
-/// - `alertas_tras_validar`: alertas de calidad sobre las cajas de un blíster ya validado (frenan la entrega).
+/// - `impedimentos_entrega`: lo que impide entregar un blíster ya validado (la pauta ha cambiado, ha caducado, una
+///   alerta de calidad sobre sus cajas…; ver `vigencia_blister`).
 pub fn clasificar(
     preparacion: Option<EstadoPreparacionLote>,
     bloqueos: &[Bloqueo],
-    alertas_tras_validar: &[String],
+    impedimentos_entrega: &[String],
 ) -> Clasificacion {
     let sin = |estado| Clasificacion {
         estado,
@@ -119,12 +120,12 @@ pub fn clasificar(
     match preparacion {
         Some(EstadoPreparacionLote::Entregado) => return sin(EstadoBlisterLote::Entregado),
         Some(EstadoPreparacionLote::Validado) => {
-            if alertas_tras_validar.is_empty() {
+            if impedimentos_entrega.is_empty() {
                 return sin(EstadoBlisterLote::Listo);
             }
             return Clasificacion {
                 estado: EstadoBlisterLote::Bloqueado,
-                motivos: alertas_tras_validar.to_vec(),
+                motivos: impedimentos_entrega.to_vec(),
                 pendientes_validar: Vec::new(),
             };
         }

@@ -14,6 +14,7 @@ mod p_flujo;
 mod p_otra_caja;
 mod p_residencia;
 mod p_tarjeta;
+mod p_vigencia;
 mod p_vistas;
 
 use chrono::{DateTime, Utc};

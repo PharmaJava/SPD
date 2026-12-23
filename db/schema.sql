@@ -1,8 +1,12 @@
 -- =============================================================================
 -- SPD — esquema de base de datos (SQLite + SQLCipher)
 -- Versión de esquema 3 (v2: centro con tipo, activo y nombre normalizado; v3: documentos «gestionados sin
--- firma individual»). Las anteriores
--- se actualizan con las migraciones numeradas de src/servicios/db.ts.
+-- firma individual»). Este fichero se queda en la versión 3: una base nueva lo recibe entero y después pasa por
+-- las migraciones numeradas de src-tauri/servicios/src/migracion_v4.rs … migracion_v9_llenado.rs, que sólo añaden.
+-- Una tabla nueva va en su migración, NO aquí (si no, la migración fallaría al crearla otra vez).
+--   v4 código ATC y alergias por grupo · v5 residencia y entrega · v6 omisiones, sustituciones y cajas comprobadas ·
+--   v7 tarjeta y tipo de blíster · v8 corrección de un blíster · v9 llenado a medias (llenado_en_curso) y pauta con la
+--   que se preparó cada blíster (preparacion_pauta).
 --
 -- Convenciones:
 --   * Claves primarias INTEGER autoincrementales; id_publico (UUID) donde un

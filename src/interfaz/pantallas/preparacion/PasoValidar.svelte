@@ -1,7 +1,7 @@
 <script lang="ts">
   /** Paso 3 · Validar (segunda persona: farmacéutico o titular), etiqueta, hoja del paciente y entrega. */
   import { spd } from '../../api.ts';
-  import type { Ajustes, Bloqueo, EntregaDto, EvaluacionPreparacion, PreparacionDto, UsuarioPublico, VistaImprimible } from '../../../servicios/api.ts';
+  import type { Ajustes, Bloqueo, ComprobacionEntrega, EntregaDto, EvaluacionPreparacion, PreparacionDto, UsuarioPublico, VistaImprimible } from '../../../servicios/api.ts';
   import { fecha, fechaHora, numero } from '../../lib/formato.ts';
   import '../../estilos/u2.css';
   import Entrega from './Entrega.svelte';
@@ -10,17 +10,20 @@
   import Nota from './Nota.svelte';
   import VistaPrevia from './VistaPrevia.svelte';
   import ImpresionEtiqueta from './ImpresionEtiqueta.svelte';
+  import AnularBlister from './AnularBlister.svelte';
   import CorregirBlister from './CorregirBlister.svelte';
   import { corto, ir, nombrePdfSugerido, NOMBRE_ROL, puedeValidar } from './util.ts';
   import { QUE_HACER, solucionComun } from './ayuda-bloqueos.ts';
   import { entradasBloqueos, pedidor, vigente, type Pedido } from '../../lib/dominio.ts';
   import { mensajeError } from '../../componentes/util.ts';
 
-  let { evaluacion, preparacion, sesion, ajustes, onCambio, onAtras, onNueva, onCorregida }: {
+  let { evaluacion, preparacion, sesion, ajustes, onCambio, onAtras, onNueva, onCorregida, onRepetir }: {
     evaluacion: EvaluacionPreparacion; preparacion: PreparacionDto; sesion: UsuarioPublico | null; ajustes: Ajustes | null;
     onCambio: (p: PreparacionDto) => void; onAtras: () => void; onNueva: () => void;
     /** Se ha corregido este blíster: abre el nuevo. */
     onCorregida: (nueva: PreparacionDto) => void;
+    /** Se ha anulado este blíster para volver a prepararlo: mismo paciente y periodo, desde el principio. */
+    onRepetir: () => void;
   } = $props();
   // Corregir un blíster validado o entregado: sólo farmacéutico o titular CON SU SESIÓN (el servicio lo vuelve a comprobar).
   const puedeCorregir = $derived((preparacion.estado === 'validado' || preparacion.estado === 'entregado') && puedeValidar(sesion?.rol));
@@ -67,6 +70,24 @@
   const bloqueosR = $derived(vigente(pedidoBloqueos, entradasB));
   const bloqueosVistos = $derived(bloqueosR?.ok ? bloqueosR.datos.filter(b => !OCULTOS.includes(b.codigo)) : []);
   let entregando = $state(false);
+  // Un blíster preparado que se ha quedado viejo (cambió la pauta o las cajas): el programa enseña lo que se llenó y por qué ya no vale.
+  const vieja = $derived(!validada && ev.bloqueos.some(b => b.codigo === 'PREPARACION_DESACTUALIZADA'));
+
+  // ── ¿se puede entregar? ── Se pregunta al abrir el blíster validado, antes de pedir quién recoge (la entrega lo vuelve a comprobar).
+  let comprobacion = $state<ComprobacionEntrega | null>(null); let errorComprobar = $state('');
+  $effect(() => {
+    const id = preparacion.id; const toca = preparacion.estado === 'validado';
+    comprobacion = null; errorComprobar = '';
+    if (!toca) return;
+    let vale = true;
+    spd.comprobarEntrega(id).then(r => { if (!vale) return; if (r.ok) comprobacion = r.datos; else errorComprobar = mensajeError(r); });
+    return () => { vale = false; };
+  });
+  const noEntregable = $derived(!!comprobacion && !comprobacion.entregable);
+  let corrigiendo = $state(false); let anulando = $state(false);
+  const motivoAnular = $derived(noEntregable ? comprobacion!.impedimentos.map(i => i.texto).join(' ') : vieja ? 'La pauta o las cajas han cambiado desde que se llenó.' : '');
+  // Volver a preparar sólo tiene sentido si el paciente sigue en el servicio.
+  const repetir = $derived(vieja || comprobacion?.salida === 'anular_y_preparar');
 
   const lotes = $derived.by(() => {
     const m = new Map<number, { nombre: string; lote: string; caducidad: string; unidades: number }>();
@@ -124,7 +145,16 @@
     <Nota gravedad="ok" id="entregada"><strong>Entregado.</strong> {corto(preparacion.idPublico)} · {fechaHora(preparacion.validadoEn)} validado por {preparacion.validadoPor ?? '—'}.
       {#if entrega}<span data-prueba="recogido-por">Lo recogió {entrega.entregadoA}{entrega.documentoEnmascarado ? ` (${entrega.documentoEnmascarado})` : ''} el {fechaHora(entrega.entregadoEn)}{entrega.conFirma ? ', con firma' : ''}{entrega.noAutorizado ? '; no figuraba como autorizado (confirmado al entregar)' : ''}.</span>{/if}
       {#snippet accion()}<button class="btn" type="button" onclick={onNueva}>Preparar otro</button>{/snippet}</Nota>
+  {:else if noEntregable && comprobacion}
+    <Nota gravedad="bloqueo" id="no-entregable"><strong>Este blíster está validado, pero ya no se puede entregar.</strong>
+      <ul class="margen-s" data-prueba="impedimentos">{#each comprobacion.impedimentos as i (i.codigo + i.texto)}<li>{i.texto}</li>{/each}</ul>
+      {puedeCorregir ? comprobacion.queHacer : 'Apártalo y avisa a un farmacéutico (o al titular): es quien puede corregirlo o anularlo.'}
+      {#snippet accion()}{#if puedeCorregir}
+        {#if comprobacion?.salida === 'corregir'}<button class="btn principal" type="button" onclick={() => (corrigiendo = true)} data-prueba="corregir-desde-aviso">Corregir este blíster</button>
+        {:else}<button class="btn principal" type="button" onclick={() => (anulando = true)} data-prueba="anular-desde-aviso">{repetir ? 'Anular y volver a preparar' : 'Anular el blíster'}</button>{/if}
+      {/if}{/snippet}</Nota>
   {:else if validada}
+    {#if errorComprobar}<Nota gravedad="bloqueo">No se ha podido comprobar si este blíster se puede entregar: {errorComprobar}</Nota>{/if}
     <Nota gravedad="ok" id="validada"><strong>Blíster validado</strong> por {preparacion.validadoPor ?? '—'} el {fechaHora(preparacion.validadoEn)}. Ya puedes imprimir la etiqueta y la hoja del paciente.</Nota>
   {:else if !puede}
     <Nota gravedad="info" id="sin-permiso">
@@ -213,7 +243,8 @@
   {#if !validada}
     <div class="dos-col">
       <section class="tarjeta" aria-labelledby="t-comp">
-        <h2 id="t-comp">Comprueba el blíster contra el mapa</h2>
+        <h2 id="t-comp">{vieja ? 'Lo que se puso en el blíster' : 'Comprueba el blíster contra el mapa'}</h2>
+        {#if vieja}<p class="suave sin-margen">Es el mapa con el que se llenó, no el de la pauta de hoy.</p>{/if}
         {#each ev.mapas as m (m.indice)}
           {#if ev.mapas.length > 1}<h3>Blíster {m.indice + 1} · {fecha(m.desde)} – {fecha(m.hasta)}</h3>{/if}
           <Mapa mapa={m} alveolos={ev.alveolos} leyenda={ev.leyenda} />
@@ -240,12 +271,14 @@
     {#each bloqueosVistos as b (b.codigo + b.texto)}
       {@const s = solucionComun(b.codigo, b.texto, preparacion.pacienteId)}
       <Nota gravedad="bloqueo">{b.texto}{#if QUE_HACER[b.codigo]}<br /><span class="suave">{QUE_HACER[b.codigo]}</span>{/if}
-        {#snippet accion()}{#if s}<button class="btn" type="button" onclick={() => (s.hacer ? s.hacer() : ir(s.ruta!))}>{s.texto}</button>{/if}{/snippet}
+        {#snippet accion()}{#if b.codigo === 'PREPARACION_DESACTUALIZADA'}<button class="btn principal" type="button" onclick={() => (anulando = true)} data-prueba="anular-y-repetir">Anular y volver a preparar</button>
+          {:else if s}<button class="btn" type="button" onclick={() => (s.hacer ? s.hacer() : ir(s.ruta!))}>{s.texto}</button>{/if}{/snippet}
       </Nota>
     {/each}
-    {#if errorValidar}<Nota gravedad="bloqueo">{errorValidar}</Nota>{/if}
+    {#if errorValidar && !vieja}<Nota gravedad="bloqueo">{errorValidar}</Nota>{/if}
 
-    {#if puede}
+    {#if vieja}<!-- nada que validar: la salida es el botón del aviso -->
+    {:else if puede}
       <section class="tarjeta fuerte">
         <label class="fila" style="gap:.8rem;cursor:pointer">
           <input type="checkbox" bind:checked={comparado} style="width:1.6rem;min-height:1.6rem" data-prueba="he-comparado" />
@@ -302,16 +335,17 @@
   {/if}
 </div>
 
+<AnularBlister bind:abierto={anulando} {preparacion} motivoInicial={motivoAnular} preparar={repetir} onAnulado={() => (repetir ? onRepetir() : onNueva())} />
 <Entrega bind:abierto={entregando} {preparacion} pacienteNombre={preparacion.pacienteNombre} {ajustes} onEntregada={onCambio} />
 
 <div class="barra-acciones">
   <button class="btn" type="button" onclick={onAtras} disabled={validada}>← Volver a llenar</button>
   <span class="espacio"></span>
-  {#if puedeCorregir}<CorregirBlister {preparacion} {onCorregida} />{/if}
+  {#if puedeCorregir}<CorregirBlister {preparacion} {onCorregida} bind:abierto={corrigiendo} />{/if}
   {#if !validada}
-    {#if puede}<button class="btn principal grande" type="button" onclick={validar} disabled={!bloqueosR?.ok || !comparado || validando || (alergiaSinConfirmar && !alergiaRevisada) || (omisionSinAceptar && !omisionesAceptadas) || (sinPin && (validadorId === null || !confirmoIdentidad))} data-prueba="validar">{validando ? 'Validando…' : 'Validar el blíster'}</button>{/if}
+    {#if puede && !vieja}<button class="btn principal grande" type="button" onclick={validar} disabled={!bloqueosR?.ok || !comparado || validando || (alergiaSinConfirmar && !alergiaRevisada) || (omisionSinAceptar && !omisionesAceptadas) || (sinPin && (validadorId === null || !confirmoIdentidad))} data-prueba="validar">{validando ? 'Validando…' : 'Validar el blíster'}</button>{/if}
   {:else if !entregada}
-    <button class="btn principal grande" type="button" onclick={() => (entregando = true)} data-prueba="registrar-entrega">Registrar entrega</button>
+    <button class="btn principal grande" type="button" onclick={() => (entregando = true)} disabled={!comprobacion?.entregable} data-prueba="registrar-entrega">Registrar entrega</button>
   {:else}
     <button class="btn principal grande" type="button" onclick={onNueva}>Preparar otro blíster</button>
   {/if}

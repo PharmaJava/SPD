@@ -693,7 +693,14 @@ fn validar_una_medicacion_nueva_sin_cajas_bloquea() {
     let p = preparada(&t);
     t.bd.exec("INSERT INTO tratamiento(id, paciente_id, principio_activo, emblistable) VALUES (5,1,'Nuevo',1)").unwrap();
     pauta_simple(&t, 5, &[(2, 1.0)]);
-    assert_eq!(ko(validar(&t, p.id)).codigo, "BLOQUEOS");
+    // Se dice lo que ha pasado (un medicamento nuevo), no su consecuencia («faltan unidades»).
+    let e = ko(validar(&t, p.id));
+    assert_eq!(e.codigo, "PREPARACION_DESACTUALIZADA");
+    assert!(
+        e.mensaje.contains("Nuevo") && e.mensaje.contains("desde el 03/11/2026"),
+        "{}",
+        e.mensaje
+    );
 }
 
 #[test]
