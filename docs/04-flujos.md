@@ -71,12 +71,31 @@ marca de agua «SIN VALIDAR»).
 ## 4.6 Cambio de tratamiento a mitad de periodo
 
 1. Se crea una versión nueva de la pauta con su origen.
-2. El programa detecta los blísteres **ya preparados o entregados** que
-   cubren fechas afectadas y lo dice: «el blíster SPD-xxxx, entregado el
-   lunes, contiene la pauta anterior del jueves al domingo».
-3. Opciones: rehacer el blíster (se anula el anterior con motivo y las
-   unidades sin usar vuelven, si procede, a su envase), o registrar
-   instrucciones al paciente. Nada se cambia en silencio.
+2. El programa detecta los blísteres **ya preparados, validados o
+   entregados** con días por delante que no coinciden con el tratamiento de
+   hoy y lo dice: «El blíster SPD-XXXXXXXX (entregado), del 04/01/2027 al
+   10/01/2027, contiene la pauta anterior de Enalapril del jue 07/01/2027 al
+   dom 10/01/2027». Vale para una pauta cambiada, un medicamento finalizado,
+   uno **añadido** que el blíster no lleva, unas instrucciones distintas y lo
+   que va aparte.
+3. **No es un aviso que se guarde: se calcula cada vez**, comparando las
+   tomas del blíster (de hoy en adelante) con la pauta vigente cada día
+   (`dominio/src/blisteres_afectados.rs`,
+   `clinica::afectados::blisteres_afectados`). Por eso sigue a la vista en el
+   Resumen de la ficha y en Blísteres aunque se pulse «Entendido», y se va
+   solo al corregirlo, al anularlo, al volver a la pauta que llevaba o al
+   pasar su último día. Lo omitido a propósito en un blíster no se señala.
+4. Opciones: **Corregir** el blíster si no ha empezado; si ya ha empezado,
+   anularlo y preparar otro desde hoy, o dar instrucciones al paciente. El
+   programa **no registra** que se le hayan dado: mientras el blíster no
+   coincida, lo sigue diciendo. Nada se cambia en silencio.
+
+### Una pauta con fecha de fin
+
+«Hasta el día» es el último día que se toma. Después deja de entrar en los
+blísteres nuevos (y de salir en la etiqueta y en la hoja si va aparte). El
+tratamiento **no se finaliza solo**: la ficha dice «La pauta terminó el…» y
+ofrece finalizarlo o ponerle otra pauta.
 
 ## 4.7 Alerta de calidad de la AEMPS
 

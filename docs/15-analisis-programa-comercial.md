@@ -58,7 +58,8 @@
   una comprobación visual sobre datos ya confirmados, no una decisión clínica.
 - **Nota del farmacéutico por tratamiento** (`nota_farmaceutico`): «en
   ayunas», «separar de las demás». **La escribe el farmacéutico**; el programa
-  la enseña al preparar y la imprime. No deduce agrupaciones ni
+  la enseña al preparar y la imprime en la hoja de trabajo; en la hoja del
+  paciente sólo sale si el medicamento va aparte (doc 07 §7.1). No deduce agrupaciones ni
   interacciones (se mantiene la frontera de producto sanitario, doc 08.2).
 - **Lista de reposición**: con la cobertura de cada paciente, «a estos
   pacientes se les acaba en 10 días; pedir nueva receta». Imprimible para
