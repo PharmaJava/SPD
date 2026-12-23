@@ -85,6 +85,7 @@ const validado = async (p) => {
   const b = await api('crearPreparacion', { pacienteId: p.id, desde: HOY, dias: 7, fechaPreparacion: HOY, temperatura: 22, humedad: 50 });
   await api('marcarPreparada', b.id); return api('validarPreparacion', b.id);
 };
+const pedro = await alta({ nombre: 'Pedro', apellido1: 'Imaginado', dniNie: '44444444A' });
 const blisterLuis = await validado(luis);
 const blisterMarta = await validado(marta);
 
@@ -221,6 +222,9 @@ try {
   const g2 = await guardado();
   comprobar(g2.recuperable && g2.llenado.hechos === 3 && g2.parametros.omisiones?.length === 1, 'el avance se guarda con la omisión');
   await foto('05-omitir-a-mitad', true);
+  await abrirVentana(); await ir('/preparar'); await P('seguir-llenado').click(); await pag.waitForSelector('[data-prueba="retomar-llenado"]');
+  await P('retomar-llenado').click(); await avance(); await pag.waitForTimeout(900);
+  comprobar(/^3 de 14/.test(await texto('total-avance')) && /no va en este blíster: Suspendido unos días/.test(await pag.locator('#contenido').innerText()), 'al recuperarlo vuelve también la omisión, con su motivo');
 
   // ───────── 6. Preparado: el llenado se cierra. Validar con la pauta cambiada ─────────
   etapa('validar');
@@ -240,6 +244,23 @@ try {
   comprobar(/Rosa Inventada/.test(await texto('cabecera-preparar')), 'se anula y se vuelve a «Revisar» con el mismo paciente');
   await P('empezar-llenar').click(); await pag.waitForSelector('[data-prueba="modo-alveolo"]'); await P('modo-alveolo').click(); await avance();
   comprobar(/^0 de/.test(await texto('total-avance')), 'el blíster nuevo empieza sin nada marcado');
+
+  // ───────── 6 bis. Llenado por medicamento: vuelven las cajas comprobadas y lo completado ─────────
+  etapa('por-medicamento');
+  const cajaPedro = (await api('listarEnvases', pedro.id)).find(e => e.tratamientoId === pedro.t.inv);
+  await ir(`/preparar/${pedro.id}`); await pag.waitForSelector('[data-prueba="empezar-llenar"]'); await pag.waitForTimeout(1200);
+  await P('empezar-llenar').click(); await pag.waitForSelector('[data-prueba="modo-medicamento"]'); await P('modo-medicamento').click(); await pag.waitForSelector('[data-prueba="escaneo-medicamento"]');
+  const gtin = '0847000600011'; const dc = (10 - [...gtin].reverse().reduce((t, c, i) => t + Number(c) * (i % 2 ? 1 : 3), 0) % 10) % 10;
+  await P('escaneo-medicamento').fill(`(01)${gtin}${dc}(17)281231(10)${cajaPedro.lote}(21)S1`); await P('escaneo-medicamento').press('Enter'); await pag.waitForTimeout(900);
+  await P('medicamento-completado').click(); await pag.waitForTimeout(300);
+  await abrirVentana(); await ir(`/preparar/${pedro.id}`); await P('seguir-llenado').click(); await pag.waitForSelector('[data-prueba="llenado-recuperado"]');
+  comprobar(/14 de 28 puestos/.test(await texto('llenado-recuperado')), 'por medicamento también se recupera');
+  await P('retomar-llenado').click(); await pag.waitForSelector(`[data-prueba="estado-${pedro.t.inv}"]`);
+  comprobar(/Completado/.test(await texto(`estado-${pedro.t.inv}`)) && /1 de 2/.test(await texto('avance-medicamentos')) && await P('deshacer-medicamento').isEnabled(), 'el medicamento sigue completado, en el mismo modo, y se puede deshacer');
+  const gp = await api('obtenerLlenado', { llenadoId: (await api('listarLlenados', pedro.id))[0].id });
+  comprobar(gp.avance.verificaciones.some(v => v.envaseId === cajaPedro.id && v.origen === 'lector'), 'consta que la caja se comprobó con el lector');
+  await P('cancelar-preparacion').click(); await P('motivo-cancelar').fill('Prueba terminada (inventada)'); await P('confirmar-cancelar').click(); await pag.waitForTimeout(700);
+  comprobar(!(await api('listarLlenados', pedro.id)).length, 'cancelar la preparación también descarta lo guardado');
 
   // ───────── 7. Entregar un blíster validado cuyo tratamiento se ha finalizado ─────────
   etapa('entregar');
