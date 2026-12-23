@@ -170,7 +170,15 @@ impl Sistema<'_> {
         let mut todas: Vec<CopiaDto> = Vec::new();
         for c in self.carpetas_de_copias() {
             for x in listar_copias(&c, Some(self.ahora)) {
-                todas.push(describir_copia(&x, &c));
+                let d = describir_copia(&x, &c);
+                // La misma copia en las dos carpetas sale una vez. Con el mismo nombre pero distinta, salen las dos.
+                let igual = |y: &CopiaDto| {
+                    (&y.nombre, y.tamano, &y.motivo, y.origen)
+                        == (&d.nombre, d.tamano, &d.motivo, d.origen)
+                };
+                if !todas.iter().any(igual) {
+                    todas.push(d);
+                }
             }
         }
         todas.sort_by(|a, b| b.fecha.cmp(&a.fecha));

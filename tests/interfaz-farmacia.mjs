@@ -165,10 +165,15 @@ const etapa = (p) => { paso = p; console.log(p); };
 const cerrarTostadas = async () => { const b = pag.getByRole('button', { name: 'Cerrar todas' }); if (await b.isVisible().catch(() => false)) await b.click(); };
 const textoContenido = () => pag.locator('.contenido').innerText();
 // Una pantalla no se puede quedar en «Cargando…».
+// Llamadas sin respuesta, para que un «Cargando…» atascado diga a qué esperaba.
+const vivas = new Map();
+pag.on('request', r => { if (r.url().includes('/api/')) vivas.set(r, Date.now()); });
+for (const e of ['requestfinished', 'requestfailed']) pag.on(e, r => vivas.delete(r));
 const sinCargando = async (donde) => {
   await pag.waitForTimeout(1500);
   const quedan = await pag.locator('.contenido').getByText(/^Cargando/).filter({ visible: true }).count();
   const cual = quedan ? await pag.locator('.contenido').getByText(/^Cargando/).filter({ visible: true }).first().evaluate(e => e.closest('.tarjeta, section')?.innerText.slice(0, 160).replace(/\n/g, ' / ') ?? '') : '';
+  if (quedan) console.log('   llamadas sin respuesta:', [...vivas].map(([r, t]) => `${r.url().split('/api/')[1]} ${Date.now() - t} ms`).join(', ') || 'ninguna');
   comprobar(quedan === 0, `${donde}: no se queda en «Cargando…»${cual ? ` (${cual})` : ''}`);
 };
 // Tras bloquear, el blíster a medias se retoma desde la ficha del paciente → Blísteres → «Abrir».

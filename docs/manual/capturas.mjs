@@ -155,12 +155,7 @@ try {
   await pag.getByLabel(/Nombre del centro/).fill('Residencia Los Olivos');
   await pag.getByLabel('Planta', { exact: true }).fill('1'); await pag.getByLabel('Habitación', { exact: true }).fill('12');
   await pag.getByLabel(/Nombre del centro/).focus();
-  // Como en la captura antigua: el cuerpo del diálogo desplazado hasta el final (origen, accesibilidad y notas),
-  // con el título del diálogo a la vista.
-  await pag.getByText('Origen del paciente').first().evaluate(e => {
-    let c = e.parentElement; while (c && !(c.scrollHeight > c.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(c).overflowY))) c = c.parentElement;
-    if (c) c.scrollTop = c.scrollHeight;
-  });
+  await pag.getByText('Origen del paciente').first().evaluate(e => e.scrollIntoView({ block: 'start' }));
   await pag.waitForTimeout(300);
   await foto('paciente-origen');
   await pag.getByRole('button', { name: 'Crear paciente' }).click(); await pag.waitForSelector('h1:has-text("Ana López Pérez")');

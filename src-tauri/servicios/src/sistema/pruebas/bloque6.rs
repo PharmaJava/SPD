@@ -555,3 +555,18 @@ fn compatibilidad_una_copia_de_un_esquema_posterior_se_rechaza_con_aviso_y_no_ca
     );
     assert_eq!(e.s().listar_usuarios().unwrap().len(), 1, "nada cambió");
 }
+
+#[test]
+fn la_misma_copia_en_las_dos_carpetas_sale_una_sola_vez() {
+    let (mut e, _) = con_carpeta_y_sesion();
+    let otra = e.ruta.join("elegida");
+    fs::create_dir_all(&otra).unwrap();
+    e.s().crear_copia().unwrap();
+    for f in fs::read_dir(e.ruta.join("copias")).unwrap().flatten() {
+        fs::copy(f.path(), otra.join(f.file_name())).unwrap();
+    }
+    e.s()
+        .guardar_ajustes(&aj(json!({"carpetaCopias": otra.display().to_string()})))
+        .unwrap();
+    assert_eq!(e.s().listar_copias().unwrap().len(), 1);
+}

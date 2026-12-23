@@ -543,7 +543,7 @@
         {:else if lista.length === 0}<p class="suave">Todavía no hay copias.</p>
         {:else}
           <div class="scroll-x"><table class="tabla"><caption class="solo-lectores">Copias de seguridad guardadas</caption><thead><tr><th>Fecha</th><th>Origen</th><th>Programa</th><th>Motivo</th><th>Tamaño</th><th></th></tr></thead><tbody>
-            {#each lista as c (c.nombre)}<tr><td>{fechaHora(c.fecha)}</td><td>{ORIGEN[c.origen]}</td><td>{c.versionApp ?? '—'}</td><td>{c.motivo ?? '—'}{#if c.avisoRestauracion}<div class="pequeno suave">{c.avisoRestauracion}</div>{/if}</td><td>{kb(c.tamano)}</td>
+            {#each lista as c}<tr><td>{fechaHora(c.fecha)}</td><td>{ORIGEN[c.origen]}</td><td>{c.versionApp ?? '—'}</td><td>{c.motivo ?? '—'}{#if c.avisoRestauracion}<div class="pequeno suave">{c.avisoRestauracion}</div>{/if}</td><td>{kb(c.tamano)}</td>
               <td>{#if esTitular}<button class="btn" onclick={() => abrirRestaurar(c)} disabled={!c.restaurable} aria-label="Restaurar la copia del {fechaHora(c.fecha)}{c.versionApp ? ', versión ' + c.versionApp : ''}">Restaurar…</button>{/if}</td></tr>{/each}
           </tbody></table></div>
           {#if !esTitular}<p class="suave pequeno sin-margen">Sólo el titular puede restaurar una copia.</p>{/if}
