@@ -7,6 +7,7 @@ pub mod correccion;
 pub mod documentos;
 pub mod entrega;
 pub mod flujo;
+pub mod llenado;
 pub mod residencia;
 pub mod tarjeta;
 pub mod util;

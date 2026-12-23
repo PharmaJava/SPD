@@ -80,7 +80,7 @@ fn no_implementado() -> Value {
 #[test]
 fn la_lista_de_metodos_es_la_de_metodos_ts() {
     let ts = grupos_ts();
-    assert_eq!(ts.len(), 146, "{ts:?}");
+    assert_eq!(ts.len(), 151, "{ts:?}");
     let de = |g: &str| {
         ts.iter()
             .filter(|(_, x)| x == g)

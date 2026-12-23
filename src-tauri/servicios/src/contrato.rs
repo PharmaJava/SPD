@@ -1766,6 +1766,106 @@ pub struct VerificacionCaja {
     pub confirmado: bool,
 }
 
+pub use spd_dominio::llenado_guardado::AvanceLlenado;
+
+/// `guardarLlenado`: por dónde va el llenado de un blíster.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GuardarLlenadoParams {
+    /// El que devolvió el guardado anterior (o el recuperado). Sin él sólo se puede empezar uno nuevo.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub llenado_id: Option<f64>,
+    /// El borrador, si el blíster ya está guardado…
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub preparacion_id: Option<f64>,
+    /// …y si no, con qué se evaluó (paciente, periodo, omisiones y sustituciones).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub evaluacion: Option<EvaluarPreparacionParams>,
+    /// `huellaReparto` de la evaluación con la que se ha marcado.
+    pub huella: String,
+    pub avance: AvanceLlenado,
+}
+
+/// De qué blíster se pide el llenado a medias: por su id, por el borrador o por paciente y periodo.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PeticionLlenado {
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub llenado_id: Option<f64>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub preparacion_id: Option<f64>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub paciente_id: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub desde: Option<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "numero::opcional::serialize"
+    )]
+    pub dias: Option<f64>,
+}
+
+/// Un blíster a medio llenar (para las listas y para decir quién lo dejó).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LlenadoEnCurso {
+    pub id: i64,
+    pub paciente_id: i64,
+    pub paciente_nombre: String,
+    pub desde: String,
+    pub hasta: String,
+    pub dias: i64,
+    /// Su borrador, si ya está guardado (entonces también sale en `listarPreparaciones`).
+    #[serde(default)]
+    pub preparacion_id: Option<i64>,
+    /// Puestos marcados y totales (un puesto = un medicamento en un alvéolo).
+    pub hechos: i64,
+    pub total: i64,
+    pub empezado_por: String,
+    pub empezado_en: String,
+    pub guardado_por: String,
+    pub guardado_en: String,
+}
+
+/// `obtenerLlenado`: el llenado a medias y, si se puede retomar, todo lo necesario para seguir.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LlenadoRecuperado {
+    pub llenado: LlenadoEnCurso,
+    pub recuperable: bool,
+    /// Por qué no se puede retomar (vacío si se puede).
+    pub motivos: Vec<String>,
+    /// Lo marcado: SÓLO si se puede retomar.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avance: Option<AvanceLlenado>,
+    /// Con qué se evaluaba (si el blíster no estaba guardado como borrador).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parametros: Option<EvaluarPreparacionParams>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub evaluacion: Option<EvaluacionPreparacion>,
+}
+
 /// Segundo argumento de `marcarPreparada`.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

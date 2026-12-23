@@ -157,6 +157,13 @@ impl Cargado {
                     mapa.insert("pasosLlenado".into(), v);
                 }
             }
+            // Con qué reparto se marca: se manda al guardar el llenado, para no mezclarlo con otro.
+            if let Ok(t) = super::llenado::tareas(self) {
+                mapa.insert(
+                    "huellaReparto".into(),
+                    Value::String(spd_dominio::llenado_guardado::huella_reparto(&t)),
+                );
+            }
             // Prerrevisión: total de unidades de cada alvéolo (todos los medicamentos).
             if let Ok(t) = spd_dominio::llenado::totales_por_alveolo(&self.res) {
                 if let Ok(v) = serde_json::to_value(t) {

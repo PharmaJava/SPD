@@ -6,15 +6,16 @@
 use serde_json::Value;
 use spd_servicios::contrato::{
     AlertaCalidadEntrada, CrearPreparacionParams, EntregaEntrada, EvaluarPreparacionParams,
-    FiltroBlisteres, FiltroPreparaciones, OpcionesCorreccion, OpcionesMarcarPreparada,
-    OpcionesValidacion, PeticionBuscarLote, PeticionCola, PeticionUltimosDatos,
+    FiltroBlisteres, FiltroPreparaciones, GuardarLlenadoParams, OpcionesCorreccion,
+    OpcionesMarcarPreparada, OpcionesValidacion, PeticionBuscarLote, PeticionCola, PeticionLlenado,
+    PeticionUltimosDatos,
 };
 use spd_servicios::contrato::{
     FirmanteEntrada, OpcionesRegistroDocumento, PeticionEntregaLote, PeticionGestionSinFirma,
     PeticionLote, TamanoMm,
 };
 use spd_servicios::preparacion::{
-    alertas, ciclo, correccion, documentos, entrega, flujo, residencia, tarjeta, vistas,
+    alertas, ciclo, correccion, documentos, entrega, flujo, llenado, residencia, tarjeta, vistas,
 };
 
 use super::{arg, arg_opcional, con_contexto, responder};
@@ -30,6 +31,11 @@ pub const METODOS: &[&str] = &[
     "anularPreparacion",
     "rehacerRepartoBorrador",
     "corregirPreparacion",
+    "guardarLlenado",
+    "obtenerLlenado",
+    "retomarLlenado",
+    "descartarLlenado",
+    "listarLlenados",
     "listarPreparaciones",
     "obtenerPreparacion",
     "vistaEtiqueta",
@@ -123,6 +129,34 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
             con_contexto(estado, |ctx| {
                 correccion::corregir_preparacion(ctx, id, o.as_ref())
             })
+        }),
+        // guardarLlenado(p: GuardarLlenadoParams) → LlenadoEnCurso | null
+        "guardarLlenado" => responder(|| {
+            let p: Option<GuardarLlenadoParams> = arg_opcional(args, 0)?;
+            con_contexto(estado, |ctx| llenado::guardar_llenado(ctx, p.as_ref()))
+        }),
+        // obtenerLlenado(p: PeticionLlenado) → LlenadoRecuperado | null
+        "obtenerLlenado" => responder(|| {
+            let p: Option<PeticionLlenado> = arg_opcional(args, 0)?;
+            con_contexto(estado, |ctx| llenado::obtener_llenado(ctx, p.as_ref()))
+        }),
+        // retomarLlenado(id: number) → LlenadoEnCurso
+        "retomarLlenado" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            con_contexto(estado, |ctx| llenado::retomar_llenado(ctx, id))
+        }),
+        // descartarLlenado(id: number, motivo: string) → null
+        "descartarLlenado" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            let motivo: Option<String> = arg_opcional(args, 1)?;
+            con_contexto(estado, |ctx| {
+                llenado::descartar_llenado(ctx, id, motivo.as_deref().unwrap_or(""))
+            })
+        }),
+        // listarLlenados(pacienteId?: number) → LlenadoEnCurso[]
+        "listarLlenados" => responder(|| {
+            let id: Option<f64> = arg_opcional(args, 0)?;
+            con_contexto(estado, |ctx| llenado::listar_llenados(ctx, id))
         }),
         // listarPreparaciones(filtro?: { pacienteId?: number; estado?: EstadoPreparacion | 'todas' }) → PreparacionDto[]
         "listarPreparaciones" => responder(|| {
