@@ -11,6 +11,7 @@
   import { mensajeError } from '../componentes/util.ts';
   import Dialogo from '../componentes/Dialogo.svelte';
   import { fecha, hoyIso } from '../lib/formato.ts';
+  import { recibirLecturas } from '../lib/lector.ts';
   import '../estilos/u2.css';
   import BuscaPaciente from './preparacion/BuscaPaciente.svelte';
   import Nota from './preparacion/Nota.svelte';
@@ -96,6 +97,9 @@
     const guardadas = leerLocal<Entrada[]>('spd.cajas.hoy', []);
     hoy = guardadas.filter(e => e.fecha === hoyTxt);
     try { ajustes = await datos(spd.obtenerAjustes()); } catch { /* se usa el separador por defecto */ }
+  });
+  onMount(() => {
+    if (pacienteId) campoEscaneo?.focus();
     const reenfocar = (e: MouseEvent) => {
       const t = e.target as HTMLElement | null;
       if (t && !t.closest('input,select,textarea,button,a,label,dialog,summary')) campoEscaneo?.focus();
@@ -122,14 +126,15 @@
   // CN → ficha del medicamento (unidades por envase, ¿lo conocemos?) y tratamiento probable
   $effect(() => {
     const c = cn6;
-    medicamento = undefined;
+    medicamento = undefined; propuestaDe = null;
     if (!c) return;
     let sigue = true;
     spd.obtenerMedicamento(c).then(r => {
       if (!sigue) return;
       medicamento = r.ok ? r.datos : undefined;
+      if (!r.ok) { escaneadaCompleta = false; errorEscaneo = `No se ha podido consultar el medicamento: ${r.error}`; }
       if (r.ok && r.datos) {
-        void proponerTratamiento(c, r.datos);
+        void proponerTratamiento(c, r.datos).then(() => { if (cn6 === c) propuestaDe = c; });
       }
     });
     return () => { sigue = false; };
@@ -161,7 +166,7 @@
       const r = await spd.comprobarEntradaEnvase(p);
       if (mi !== secuencia) return;
       comprobando = false;
-      if (r.ok) { resultado = r.datos; errorComprobar = ''; } else { resultado = null; errorComprobar = r.error; }
+      if (r.ok) { resultado = r.datos; resultadoDe = JSON.stringify(p); errorComprobar = ''; } else { resultado = null; errorComprobar = r.error; }
     }, 250);
     return () => clearTimeout(t);
   });
@@ -170,32 +175,81 @@
   function pareceDataMatrix(t: string, sep: string): boolean {
     return t.startsWith('(') || t.includes(GS) || t.startsWith(']d2') || (!!sep && t.includes(sep)) || t.replace(/\s/g, '').length > 14;
   }
+  // ── una caja tras otra ──
+  // Una lectura completa (código, lote y caducidad del DataMatrix) se guarda sola en cuanto el programa la comprueba y no
+  // tiene nada que decir. Con cualquier aviso, o si falta algo, espera a una persona. Los escaneos que llegan mientras tanto
+  // hacen cola: antes el segundo caía en «Unidades» y la primera caja se perdía sin decir nada.
+  let escaneadaCompleta = $state(false);
+  let propuestaDe = $state<string | null>(null);   // CN del que ya se ha buscado el tratamiento
+  let resultadoDe = $state('');                    // datos exactos a los que responde `resultado`
+  let cola: string[] = [];
+  const comprobada = $derived(!!resultado && !comprobando && resultadoDe === JSON.stringify(parametros()) && medicamento !== undefined && (medicamento === null || propuestaDe === cn6));
+  // Tiene que ser de un tratamiento SUYO: una caja que no casa con ninguno puede ser de otro paciente.
+  const limpia = $derived(comprobada && puedeGuardar && !!medicamento && !resultado?.atencion.length && !!resultado?.info.some(i => i.codigo === 'TRATAMIENTO_ASOCIADO'));
+  $effect(() => {
+    if (!escaneadaCompleta) return;
+    if (limpia) { escaneadaCompleta = false; void guardar(); return; }
+    // Comprobada y con algo que mirar (o sin paciente, sin unidades, o de un medicamento que no se conoce): la decide la persona.
+    if (comprobada || (!!cn6 && medicamento === null) || !paciente || !!errorComprobar) { escaneadaCompleta = false; pita(); if (cola.length) avisarCajaPendiente(); }
+  });
+  $effect(() => recibirLecturas(escanear));   // escanear sin tener el foco en el campo también vale
+  const cajaSinGuardar = $derived(!!cn6 && (!!lectura || !!lote.trim()));
+  function avisarCajaPendiente() {
+    cola = []; pita();
+    errorEscaneo = `La caja anterior (${medicamento?.nombre ?? `CN ${cn6}`}, lote ${lote || '—'}) está sin guardar. Guárdala o descártala y vuelve a escanear la que tienes en la mano.`;
+  }
+  function descartarCaja() { cola = []; limpiarCaja(); resultado = null; errorEscaneo = ''; void tick().then(() => campoEscaneo?.focus()); }
+  /** Todo escaneo entra por aquí: si la caja de antes no está resuelta, no la pisa. */
+  function escanear(bruto: string) {
+    if (!bruto.trim()) return;
+    if (leyendo || escaneadaCompleta || guardando) { cola.push(bruto); return; }
+    if (cajaSinGuardar || ambiguas) { avisarCajaPendiente(); return; }
+    void procesarEscaneo(bruto);
+  }
+  // El campo se vacía aquí y sólo aquí: al sacar una caja de la cola puede estar escribiéndose ya la siguiente.
+  function leerCampo() { const t = escaneo; escaneo = ''; escanear(t); }
+  function siguienteDeLaCola() { const x = cola.shift(); if (x) escanear(x); }
+
   function limpiarCaja(conservarNada = true) {
     if (conservarNada) { cn = ''; lote = ''; caducidad = ''; serie = ''; lectura = ''; }
+    escaneadaCompleta = false;
     ambiguas = null; unidadesEditadas = false; unidadesTxt = ''; exito = ''; errorGuardar = '';
   }
   // La lectura la hace el programa. Si llega otro escaneo antes de que vuelva, sólo cuenta el último.
   let escaneos = 0;
+  let leyendo = false;
+  /** El texto que no se ha podido leer se queda a la vista y marcado: la siguiente lectura lo sustituye, no se le pega detrás. */
+  function devolverTexto(bruto: string) { cola = []; if (escaneo) return; escaneo = bruto; void tick().then(() => { campoEscaneo?.focus(); campoEscaneo?.select(); }); }
   const fallaLectura = (error: string) => { pita(); errorEscaneo = `No se ha podido leer el código: ${error} Vuelve a escanear la caja o escribe los datos a mano.`; };
   async function procesarEscaneo(bruto: string) {
+    leyendo = true;
+    let leida = false;
+    try { leida = await leerCodigo(bruto); } finally { leyendo = false; }
+    if (!leida) { devolverTexto(bruto); return; }
+    await tick();
+    siguienteCampo();
+    if (cola.length && !escaneadaCompleta) avisarCajaPendiente();
+  }
+  /** true si ha rellenado los datos de la caja; false si no se ha podido leer (y dice por qué). */
+  async function leerCodigo(bruto: string): Promise<boolean> {
     const t = bruto.trim(); errorEscaneo = ''; exito = '';
-    if (!t) return;
+    if (!t) return false;
     const mio = ++escaneos;
     const sep = ajustes?.lector.separadorGs ?? '';
     if (pareceDataMatrix(t, sep)) {
       const rl = await spd.parsearGS1(bruto, { separadores: sep ? [sep] : [] });
-      if (mio !== escaneos) return;
-      if (!rl.ok) { fallaLectura(rl.error); return; }
+      if (mio !== escaneos) return false;
+      if (!rl.ok) { fallaLectura(rl.error); return false; }
       const l = rl.datos;
       // Texto legible con paréntesis mal escrito: se dice por qué y no se intenta otra lectura (no se adivina).
-      if (l.gtin === undefined && t.startsWith('(')) { pita(); errorEscaneo = `No se puede usar ese texto: ${l.errores.join(' ')}`; return; }
+      if (l.gtin === undefined && t.startsWith('(')) { pita(); errorEscaneo = `No se puede usar ese texto: ${l.errores.join(' ')}`; return false; }
       if (l.gtin === undefined) {
         const rc = await spd.normalizarCN(t);
-        if (mio !== escaneos) return;
-        if (!rc.ok) { fallaLectura(rc.error); return; }
+        if (mio !== escaneos) return false;
+        if (!rc.ok) { fallaLectura(rc.error); return false; }
         const comoCn = rc.datos;
         if (comoCn) { limpiarCaja(); cn = comoCn; }
-        else { pita(); errorEscaneo = 'No he podido leer ese código. Vuelve a escanear la caja o escribe el código nacional, el lote y la caducidad a mano.'; return; }
+        else { pita(); errorEscaneo = 'No he podido leer ese código. Vuelve a escanear la caja o escribe el código nacional, el lote y la caducidad a mano.'; return false; }
       } else {
         limpiarCaja();
         cn = l.cn ?? ''; lote = l.lote ?? ''; caducidad = l.caducidad ?? ''; serie = l.serie ?? '';
@@ -205,21 +259,23 @@
         // El texto legible con paréntesis lo ha escrito una persona: el separador del lector no se le aplica (tampoco en el programa).
         else lectura = sep && !t.startsWith('(') ? bruto.split(sep).join(GS) : bruto;
         if (!l.cn) errorEscaneo = 'Ese código no es de un envase español: escribe el código nacional a mano.';
+        escaneadaCompleta = !l.ambiguo && !!l.cn && !!l.lote && !!l.caducidad;
       }
     } else {
       const rc = await spd.normalizarCN(t);
-      if (mio !== escaneos) return;
-      if (!rc.ok) { fallaLectura(rc.error); return; }
+      if (mio !== escaneos) return false;
+      if (!rc.ok) { fallaLectura(rc.error); return false; }
       const c = rc.datos;
-      if (!c) { pita(); errorEscaneo = 'No reconozco ese código. El código nacional tiene 6 o 7 cifras.'; return; }
+      if (!c) { pita(); errorEscaneo = 'No reconozco ese código. El código nacional tiene 6 o 7 cifras.'; return false; }
       limpiarCaja(); cn = c;
     }
-    escaneo = '';
-    await tick();
-    siguienteCampo();
+    return true;
   }
   function siguienteCampo() {
     if (ambiguas) return;
+    // Con lote y caducidad leídos, el foco se queda en el escaneo: las unidades las pone la ficha del medicamento cuando llega
+    // y, si no las trae, lo dice el aviso. Moverlo a «Unidades» hacía que el siguiente código cayera allí.
+    if (lectura && lote.trim() && caducidad.trim()) { campoEscaneo?.focus(); return; }
     if (!lote.trim()) campoLote?.focus();
     else if (!caducidad.trim()) campoCaducidad?.focus();
     else if (!unidadesOk) campoUnidades?.focus();
@@ -228,7 +284,7 @@
   function teclaEscaneo(e: KeyboardEvent) {
     if (e.key !== 'Enter') return;
     e.preventDefault();
-    if (escaneo.trim()) void procesarEscaneo(escaneo);
+    if (escaneo.trim()) leerCampo();
     else if (puedeGuardar) void guardar();
     else siguienteCampo();
   }
@@ -265,25 +321,27 @@
     guardando = true; errorGuardar = ''; exito = '';
     const r = await spd.registrarEnvase(esOtraCaja ? { ...p, confirmarDuplicado: true } : p);
     guardando = false;
-    if (!r.ok) { errorGuardar = mensajeError(r); pita(); return; }
+    if (!r.ok) { errorGuardar = mensajeError(r); pita(); if (cola.length) avisarCajaPendiente(); return; }
     if (!r.datos.ok) {
+      cola = []; pita();
       const dup = r.datos.bloqueos.find(b => b.codigo === 'POSIBLE_DUPLICADO');
       const otros = r.datos.bloqueos.filter(b => b !== dup);
       if (dup && !otros.length) {
         duplicadoNumeros = /\(nº ([\d, ]+)\)/.exec(dup.texto)?.[1]?.trim() ?? '';
         duplicadoAbierto = true; return;
       }
-      resultado = { ...r.datos, bloqueos: otros }; pita(); return;
+      resultado = { ...r.datos, bloqueos: otros }; return;
     }
     duplicadoAbierto = false;
     const nombre = r.datos.medicamentoNombre ?? medicamento?.nombre ?? `CN ${cn6}`;
     const n = r.datos.normalizado;
     const nueva: Entrada = { hora: new Date().toTimeString().slice(0, 5), fecha: hoyIso(), paciente: paciente!.nombre, medicamento: nombre, lote: n?.lote ?? lote, caducidad: n?.caducidad ?? caducidad, unidades: n?.unidades ?? unidades };
     hoy = [nueva, ...hoy].slice(0, 60); guardarLocal('spd.cajas.hoy', hoy);
-    limpiarCaja(); resultado = null; escaneo = '';
+    limpiarCaja(); resultado = null; errorEscaneo = '';
     exito = `Guardada: ${nombre}, lote ${nueva.lote}, ${nueva.unidades} unidades.`;
     await cargarTratamientos(paciente!.id);
-    campoEscaneo?.focus();
+    if (!document.activeElement?.closest?.('dialog')) campoEscaneo?.focus();
+    siguienteDeLaCola();
   }
 
   function altaMedicamento() { dejarPaso('spd.medicamentos.altaCn', cn6 ?? cn); ir(rutas.medicamentos()); }
@@ -319,7 +377,7 @@
         <span class="icono-lector" aria-hidden="true">▥</span>
         <input bind:this={campoEscaneo} bind:value={escaneo} onkeydown={teclaEscaneo} id="escaneo" data-prueba="escaneo"
           placeholder="Pasa el lector por la caja…" autocomplete="off" spellcheck="false" aria-label="Campo de escaneo: pasa el lector o escribe el código nacional" />
-        <button class="btn grande" type="button" onclick={() => procesarEscaneo(escaneo)} disabled={!escaneo.trim()}>Leer <span class="atajo">Intro</span></button>
+        <button class="btn grande" type="button" onclick={leerCampo} disabled={!escaneo.trim()}>Leer <span class="atajo">Intro</span></button>
       </div>
       <p class="suave pequeno sin-margen margen-s" data-prueba="pista-legible">Sin lector, escribe el código nacional y pulsa Intro. Si el lector no lee el código, escribe el texto que va debajo, con los paréntesis: <span class="mono">(01)…(17)…(10)…(21)…</span></p>
       {#if errorEscaneo}<Nota gravedad="atencion">{errorEscaneo}</Nota>{/if}
@@ -381,8 +439,10 @@
       <div class="barra-acciones">
         {#if !paciente}<span class="suave">Elige antes el paciente.</span>
         {:else if cn6 && (!lote.trim() || !caducidad.trim())}<span class="suave">Faltan el lote y la caducidad.</span>
+        {:else if cn6 && !unidadesOk}<span class="suave">Faltan las unidades que trae la caja.</span>
         {:else if hayBloqueos}<span class="suave">Resuelve el aviso en rojo para poder guardar.</span>{/if}
         <span class="espacio"></span>
+        {#if cn.trim() || lote.trim() || caducidad.trim()}<button class="btn" type="button" onclick={descartarCaja} data-prueba="descartar-caja">Descartar</button>{/if}
         <button class="btn principal grande" type="button" bind:this={btnGuardar} onclick={() => guardar()} disabled={!puedeGuardar} data-prueba="guardar">
           {guardando ? 'Guardando…' : 'Guardar la caja'} <span class="atajo">Intro</span></button>
       </div>
@@ -429,7 +489,7 @@
   <p class="suave">{duplicadoNumeros ? `Ya hay una caja de este paciente con los mismos datos (nº ${duplicadoNumeros}). ` : 'Ya hay una caja de este paciente con los mismos datos. '}Si es la misma caja que ya registraste, no la guardes otra vez: se contarían dos veces sus unidades.</p>
   {#snippet pie()}
     <!-- svelte-ignore a11y_autofocus -->
-    <button class="btn principal" type="button" autofocus onclick={() => (duplicadoAbierto = false)} data-prueba="duplicado-no">No, cancelar</button>
+    <button class="btn principal" type="button" autofocus onclick={() => { duplicadoAbierto = false; descartarCaja(); }} data-prueba="duplicado-no">No, es la misma</button>
     <button class="btn" type="button" onclick={() => guardar(true)} disabled={guardando} data-prueba="duplicado-si">Sí, es otra caja</button>
   {/snippet}
 </Dialogo>

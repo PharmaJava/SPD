@@ -16,6 +16,7 @@
   import Prerrevision from './Prerrevision.svelte';
   import { pedidor, vigente, type Pedido } from '../../lib/dominio.ts';
   import { fecha, unidades } from '../../lib/formato.ts';
+  import { recibirLecturas } from '../../lib/lector.ts';
   import '../../estilos/u2.css';
   import Leyenda from './Leyenda.svelte';
   import Mapa from './Mapa.svelte';
@@ -161,9 +162,9 @@
   // ── caja escaneada: ¿es de este blíster? ──
   // La lectura la hace el programa. Si se escanea otra caja antes de que vuelva, sólo cuenta la última.
   let lecturas = 0;
-  async function leerCaja() {
+  async function leerCaja(e?: Event) {
     const bruto = escaneo; escaneo = '';
-    if (!bruto.trim()) { marcarSiguiente(); return; }
+    if (!bruto.trim()) { marcarSiguiente(e); return; }
     const sep = ajustes?.lector.separadorGs ?? '';
     const mia = ++lecturas;
     const r = await spd.parsearGS1(bruto, { separadores: sep ? [sep] : [] });
@@ -195,10 +196,18 @@
     const t = e.target as HTMLElement | null;
     if (t && t.closest('input,textarea,select,button,a,dialog')) return;
     if (e.altKey || e.ctrlKey || e.metaKey) return;   // Alt+número es cambiar de sección (atajo global), no elegir medicamento
-    if (/^[1-9]$/.test(e.key)) { const m = evaluacion.leyenda[+e.key - 1]; if (m) { e.preventDefault(); elegir(m.tratamientoId); } }
-    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); marcarSiguiente(e); }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); marcarSiguiente(e); }
     else if (e.key === 'Backspace') { e.preventDefault(); deshacer(); }
   }
+
+  // Las cifras llegan aparte (lib/lector.ts): la primera de un código escaneado no puede elegir un medicamento.
+  function cifra(e: Event) { const m = modoLlenado === 'alveolo' ? evaluacion.leyenda[Number((e as CustomEvent<string>).detail) - 1] : undefined; if (m && !document.querySelector('dialog[open]')) elegir(m.tratamientoId); }
+  $effect(() => {
+    window.addEventListener('spd:cifra', cifra);
+    return () => window.removeEventListener('spd:cifra', cifra);
+  });
+  // Una caja escaneada sin tener el foco en el campo se comprueba igual; nunca cuenta como «Ya está puesto».
+  $effect(() => { if (modoLlenado !== 'alveolo') return; return recibirLecturas(t => { escaneo = t; void leerCaja(); }); });
 
   // ── condiciones de la sala y cierre ──
   let temperatura = $state(''); let humedad = $state(''); let observaciones = $state('');
@@ -394,7 +403,7 @@
       <div class="campo">
         <label for="escanear-caja">Escanea la caja que vas a usar</label>
         <input id="escanear-caja" bind:this={campoEscaneo} bind:value={escaneo} placeholder="Pasa el lector…" autocomplete="off"
-          onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void leerCaja(); } }} data-prueba="escaneo-llenar" />
+          onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void leerCaja(e); } }} data-prueba="escaneo-llenar" />
         <span class="ayuda" data-prueba="pista-legible">¿El lector no lee el código? Escribe el texto que va debajo, con los paréntesis.</span>
       </div>
       <Leyenda leyenda={evaluacion.leyenda} {activo} {progreso} seleccionable mostrarDescripcion onElegir={elegir} />

@@ -13,6 +13,7 @@
   import { spd } from '../../api.ts';
   import type { Ajustes, CeldaLlenado, EvaluacionPreparacion, PasoLlenado, SustitucionEntrada, UltimosDatosCaja, VerificacionCaja } from '../../../servicios/api.ts';
   import { fecha } from '../../lib/formato.ts';
+  import { recibirLecturas } from '../../lib/lector.ts';
   import { indicadorAlveolos, usarIndicador } from '../../lib/indicador-alveolos.ts';
   import { crearIndicadorPantalla, type IndicadorPantalla } from '../../lib/indicador-pantalla.ts';
   import { copiarTexto } from '../../componentes/util.ts';
@@ -157,6 +158,9 @@
     pita();
     aviso = { g: 'bloqueo', t: `Esta caja (lote ${l.lote}) NO es una de las que se usan en este blíster para lo que falta. Déjala y coge la que indica la pantalla.` };
   }
+
+  // Escanear sin tener el foco en el campo: se comprueba la caja; el Intro del lector no da por completado el medicamento.
+  $effect(() => recibirLecturas(t => { escaneo = t; void leerCaja(); }));
 
   // ── cargar últimos datos (sin escanear, confirmándolo) ──
   let ultimos = $state<{ paso: PasoLlenado; datos: UltimosDatosCaja | null; error: string } | null>(null);

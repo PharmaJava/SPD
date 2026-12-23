@@ -4,7 +4,7 @@
   import { spd } from './api.ts';
   import type { EstadoSistema, UsuarioPublico, EstadoCopias, PacienteResumen, MedicamentoDto } from '../servicios/api.ts';
   import { ruta, ir } from './router.ts';
-  import { aplicarAspecto, leerAspecto, nombreRol, mensajeError, type Aspecto } from './componentes/util.ts';
+  import { aplicarAspecto, avisar, leerAspecto, nombreRol, mensajeError, type Aspecto } from './componentes/util.ts';
   import { limpiarEfimero } from './lib/efimero.ts';
   import { pausasBloqueo } from './lib/inactividad.ts';
   import { aplicarEstado, type AvisoBasico } from './lib/reglas-avisos.ts';
@@ -25,6 +25,7 @@
   import Ajustes from './pantallas/Ajustes.svelte';
   import Cajas from './pantallas/Cajas.svelte';
   import Preparar from './pantallas/Preparar.svelte';
+  import { vigilarLector } from './lib/lector.ts';
   import Residencia from './pantallas/Residencia.svelte';
   import Blisteres from './pantallas/Blisteres.svelte';
   import Medicamentos from './pantallas/Medicamentos.svelte';
@@ -127,6 +128,9 @@
     }, 60));
   });
   function saltarAlContenido() { const c = document.getElementById('contenido'); const h1 = c?.querySelector<HTMLElement>('h1'); if (h1) { h1.tabIndex = -1; h1.focus(); } else c?.focus(); }
+
+  // ───── Lector de códigos sin un campo con el foco ─────
+  $effect(() => { if (!enSesion) return; return vigilarLector(() => avisar('He recibido un código del lector, pero aquí no se usa. Abre Cajas, o pulsa antes en el campo donde lo quieres.', 'atencion')); });
 
   // ───── Copias y bloqueo por inactividad (sólo con sesión) ─────
   const enSesion = $derived(!!estado?.desbloqueado && !!estado.sesion);
