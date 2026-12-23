@@ -153,7 +153,7 @@ try {
   await pag.getByLabel('Procede de').selectOption('centro');
   await pag.getByLabel('Tipo de centro').selectOption({ label: 'Residencia de mayores' }).catch(() => {});
   await pag.getByLabel(/Nombre del centro/).fill('Residencia Los Olivos');
-  await pag.getByLabel('Habitación o planta').fill('Planta 1, hab. 12');
+  await pag.getByLabel('Planta', { exact: true }).fill('1'); await pag.getByLabel('Habitación', { exact: true }).fill('12');
   await pag.getByLabel(/Nombre del centro/).focus();
   // Como en la captura antigua: el cuerpo del diálogo desplazado hasta el final (origen, accesibilidad y notas),
   // con el título del diálogo a la vista.
@@ -200,9 +200,8 @@ try {
   await pag.waitForSelector('[data-prueba="paciente-elegido"]');
   for (const [i, m] of MEDS.entries()) {
     await P('escaneo').fill(datamatrix(m.cn, m.cad, m.lote, m.serie)); await pag.keyboard.press('Enter');
-    await pag.waitForSelector('[data-prueba="resumen-envase"]'); await pag.waitForTimeout(700);
-    if (await P('lote').inputValue() !== m.lote) throw new Error(`El DataMatrix de ${m.pa} no rellenó el lote`);
-    await P('guardar').click(); await pag.waitForSelector('#exito'); await pag.waitForTimeout(500);
+    // Una caja leída entera, de un tratamiento suyo y sin avisos se guarda sola.
+    await pag.waitForSelector(`#exito:has-text("${m.lote}")`); await pag.waitForTimeout(500);
   }
   // Con las dos cajas guardadas: arriba la paciente elegida y el campo del lector; a la derecha la cobertura y las
   // entradas de hoy.
@@ -216,7 +215,9 @@ try {
   const hoy = pag.getByRole('button', { name: /^Hoy ·/ });
   if (await hoy.isVisible().catch(() => false)) { await hoy.click(); await pag.waitForTimeout(1200); }
   if (!await P('empezar-llenar').isEnabled()) throw new Error('No deja empezar a llenar');
-  await P('empezar-llenar').click(); await pag.waitForSelector('[data-prueba="siguiente"]');
+  await P('empezar-llenar').click(); await pag.waitForSelector('[data-prueba="modo-alveolo"]'); await pag.waitForTimeout(500);
+  await foto('llenar');
+  await P('modo-alveolo').click(); await pag.waitForSelector('[data-prueba="siguiente"]');
   let vueltas = 0;
   while (await P('siguiente').count() && vueltas++ < 200) { await P('marcar-siguiente').click(); await pag.waitForTimeout(250); }
   await P('temperatura').fill('21,5'); await P('humedad').fill('48');

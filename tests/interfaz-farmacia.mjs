@@ -168,7 +168,8 @@ const textoContenido = () => pag.locator('.contenido').innerText();
 const sinCargando = async (donde) => {
   await pag.waitForTimeout(1500);
   const quedan = await pag.locator('.contenido').getByText(/^Cargando/).filter({ visible: true }).count();
-  comprobar(quedan === 0, `${donde}: no se queda en «Cargando…»`);
+  const cual = quedan ? await pag.locator('.contenido').getByText(/^Cargando/).filter({ visible: true }).first().evaluate(e => e.closest('.tarjeta, section')?.innerText.slice(0, 160).replace(/\n/g, ' / ') ?? '') : '';
+  comprobar(quedan === 0, `${donde}: no se queda en «Cargando…»${cual ? ` (${cual})` : ''}`);
 };
 // Tras bloquear, el blíster a medias se retoma desde la ficha del paciente → Blísteres → «Abrir».
 const abrirBlister = async (pacienteId) => {

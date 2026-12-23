@@ -186,6 +186,9 @@ pub fn sugerir_inicio(ctx: &dyn Contexto, paciente_id: f64) -> ResultadoSpd<Plan
     planificar_spd(&hoy_iso(ctx), fin.as_deref())
 }
 
+/// Dónde vive un paciente: centro, su nombre, planta y habitación (en el orden de la consulta).
+type Sitio = (Option<i64>, Option<String>, Option<String>, Option<String>);
+
 pub fn panel_hoy(ctx: &dyn Contexto) -> ResultadoSpd<PanelHoy> {
     exigir_sesion(ctx)?;
     let bd = bd(ctx)?;
@@ -505,7 +508,7 @@ pub fn panel_hoy(ctx: &dyn Contexto) -> ResultadoSpd<PanelHoy> {
     // 8. Agenda: a quién le toca blíster. Sólo quien está en servicio y tiene algún tratamiento abierto que emblistar
     // (`cobertura` trae justo ésos): al resto no hay nada que prepararle.
     let fines = ultimos_fines(bd)?;
-    let sitios: HashMap<i64, (Option<i64>, Option<String>, Option<String>, Option<String>)> = todas(
+    let sitios: HashMap<i64, Sitio> = todas(
         bd,
         "SELECT p.id, p.centro_id, c.nombre, p.planta, p.habitacion FROM paciente p LEFT JOIN centro c ON c.id = p.centro_id",
         [],

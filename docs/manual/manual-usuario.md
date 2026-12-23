@@ -60,6 +60,10 @@ En **«Origen del paciente»** elige:
 
 Tras crearlo verás su ficha, con avisos de lo que falta («Qué hay que hacer»): consentimientos, tratamientos…
 
+### Pausa, baja y vuelta
+
+En **Datos** se cambia la situación del paciente (activo, en pausa, baja o fallecido), con su motivo. **Volver a activar** lo devuelve al servicio con su historial. Antes de prepararle nada, repasa el tratamiento y las cajas: pueden haber cambiado mientras estaba fuera. Cuando hagas la revisión del tratamiento, pulsa **Revisión hecha** para que quede anotada con tu nombre.
+
 ## 5. Medicamentos y pauta
 
 - En **Medicamentos** puedes buscar un medicamento en la **AEMPS (CIMA)** por su código nacional. A CIMA solo viaja el código nacional o el nombre del medicamento, **nunca datos de pacientes**. Lo que viene de CIMA se muestra con su fuente y **tú lo confirmas o lo corriges**. El aspecto del comprimido figura «por completar» hasta que un farmacéutico lo confirma.
@@ -130,7 +134,15 @@ La **caducidad del SPD es de 14 días** desde su preparación (ajustable hasta 3
 
 ![Paso de validación del blíster](img/validar.png)
 
+### Si dejas un blíster a medio llenar
+
+Lo que vas marcando se guarda solo. Si se bloquea el programa o se apaga el equipo, el blíster sale en **Hoy → A medias** con lo que llevabas puesto («12 de 42 puestos») y el botón **Seguir**. Antes de continuar hay que **comprobarlo contra el blíster** que está en la mesa.
+
+Si entre tanto ha cambiado la pauta o las cajas, el programa no deja seguir donde se dejó: dice qué ha cambiado, y hay que vaciar el blíster y empezar de cero.
+
 ### Llenar por medicamento
+
+![Llenado por medicamento: se escanea la caja y se encienden sus alvéolos](img/llenar.png)
 
 En el paso **Llenar**, encima del mapa se elige entre **Por medicamento**, que es como empieza el programa porque necesita muchas menos pulsaciones, y **Alvéolo a alvéolo**. Cada equipo recuerda su elección.
 
@@ -239,7 +251,13 @@ Menú **Blísteres**. Esta pantalla sólo sirve para consultar. Los blísteres s
 
 - **Consulta**: tabla de blísteres con filtros por texto, estado, centro y fechas. Se ordena pulsando en una columna y se pasa de página con los botones de abajo. Por defecto no salen los entregados ni los anulados; para verlos, marca **Histórico (entregados y anulados)**.
 - **Por validar**: blísteres preparados que esperan al farmacéutico, agrupados por paciente. Cada grupo indica los medicamentos y si hay omisiones, sustituciones o datos de caja reutilizados. **Ir a validar** abre el primero, y el resto se recorre con **Siguiente**. También se llega desde **Hoy → Ver la cola de validación**.
-- **Buscar por lote**: escribe el lote y, si quieres, el CN. Salen las **cajas en custodia** con ese lote y los **blísteres** que lo llevan, con el paciente, el periodo, el estado y la entrega. Debajo están las **alertas de calidad** importadas, con el botón **Buscar este lote**. En *Hoy* hay el mismo botón junto a cada alerta. Cada búsqueda queda en la **auditoría**.
+- **Buscar por lote**: escribe el lote y, si quieres, el CN. Salen las **cajas en custodia** con ese lote y los **blísteres** que lo llevan, con el paciente, el periodo, el estado y la entrega. Debajo están las **alertas de calidad** registradas, con el botón **Buscar este lote**. En *Hoy* hay el mismo botón junto a cada alerta. Cada búsqueda queda en la **auditoría**.
+
+### Registrar una alerta de calidad de la AEMPS
+
+En **Blísteres → Buscar por lote → Registrar una alerta** copias la referencia, el CN y el lote de la nota de la AEMPS. Antes de guardar nada verás **a quién afecta**: blísteres ya entregados, cajas que tiene el paciente en casa, blísteres sin entregar y cajas en custodia, con el teléfono para avisar y la lista para imprimir. Desde que se guarda, el programa no deja usar ese lote. Una alerta registrada no se puede borrar.
+
+El programa **no consulta las alertas por su cuenta**: hay que registrarlas. Si dejas el lote vacío, vale para todas las cajas de ese medicamento.
 
 ### Corregir un blíster ya validado o entregado
 
@@ -258,6 +276,12 @@ Qué queda registrado:
 - La etiqueta, la hoja y la tarjeta del nuevo dicen **«Corrige al blíster …»**. Los documentos del original salen marcados como **anulados y sustituidos** y no se pueden imprimir como válidos.
 - Si abres el original, Preparar te avisa de que está anulado y ofrece **Abrir** el que lo sustituye.
 - Un blíster sólo puede tener **una corrección en curso**. No se corrige un borrador (todavía se puede cambiar) ni un blíster anulado. Si el blíster de la corrección se anula, se puede volver a corregir el original.
+
+## 8 quáter. Usuarios y centros
+
+En **Ajustes → Usuarios** el titular puede cambiar la función de una persona, ponerle un PIN nuevo o desactivarla, siempre con un motivo. Desactivar no borra: su nombre sigue en todo lo que hizo. No se puede dejar el programa sin ningún titular. Cada persona cambia su propio PIN con **Cambiar mi PIN**.
+
+En **Ajustes → Centros** se corrigen el nombre, el tipo, el teléfono y la dirección de una residencia, o se deja de trabajar con ella.
 
 ## 9. Documentos y consentimientos
 

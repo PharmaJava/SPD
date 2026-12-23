@@ -1578,7 +1578,7 @@ fn panel_preparaciones_en_borrador_preparadas_y_validadas_sin_entregar_las_entre
 
 // Agenda (hoy es 02/11/2026).
 
-fn fila<'a>(p: &'a Value, pid: i64) -> Option<&'a Value> {
+fn fila(p: &Value, pid: i64) -> Option<&Value> {
     p["agenda"]
         .as_array()
         .unwrap()

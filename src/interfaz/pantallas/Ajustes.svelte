@@ -46,7 +46,7 @@
 
   // ───── Farmacia ─────
   let far = $state<DatosFarmacia | null>(null); let errFar = $state<Record<string, string>>({});
-  $effect(() => { if (activa === 'farmacia' && !far) spd.obtenerFarmacia().then(r => { if (r.ok) far = { ...r.datos }; }); });
+  $effect(() => { if (activa === 'farmacia' && !far) spd.obtenerFarmacia().then(r => { if (r.ok) far = { ...r.datos }; else cargaError = r.error; }); });
   async function guardarFarmacia() {
     if (!far) return; errFar = {};
     if (!far.nombre?.trim()) errFar.nombre = 'El nombre es obligatorio.';
@@ -211,7 +211,7 @@
 
   // ───── Copias ─────
   let copias = $state<EstadoCopias | null>(null); let haciendo = $state(false);
-  $effect(() => { if (activa === 'copias' && !copias) spd.estadoCopias().then(r => { if (r.ok) copias = r.datos; }); });
+  $effect(() => { if (activa === 'copias' && !copias) spd.estadoCopias().then(r => { if (r.ok) copias = r.datos; else cargaError = r.error; }); });
   async function hacerCopia() {
     haciendo = true; const r = await spd.crearCopia(); haciendo = false;
     // La lista de copias también se vuelve a pedir: si no, sigue diciendo «Todavía no hay copias».
@@ -276,7 +276,7 @@
   // Identificación de las personas: PIN y elegir usuario al arrancar (sólo el titular, con motivo)
   const AVISO_SIN_PIN = 'Cualquiera que tenga delante el programa abierto podrá entrar como cualquier usuario, sin PIN. Las acciones quedarán a nombre de quien elija. Validar un blíster seguirá exigiendo elegir a un farmacéutico o al titular y confirmarlo.';
   let usuariosSeg = $state<UsuarioPublico[] | null>(null);
-  $effect(() => { if (activa === 'seguridad' && !usuariosSeg) spd.listarUsuarios().then(r => { if (r.ok) usuariosSeg = r.datos; }); });
+  $effect(() => { if (activa === 'seguridad' && !usuariosSeg) spd.listarUsuarios().then(r => { if (r.ok) usuariosSeg = r.datos; else cargaError = r.error; }); });
   let cambioId = $state<Partial<Pick<Ajustes, 'pedirPin' | 'pedirUsuarioAlArrancar' | 'usuarioPredeterminadoId'>> | null>(null);
   let predeterminado = $state<number | null>(null); let predCargado = false;
   $effect(() => { if (aj && !predCargado) { predeterminado = aj.usuarioPredeterminadoId; predCargado = true; } });
