@@ -104,7 +104,7 @@ fn caja_que_caduca_a_mitad_del_periodo_se_excluye_y_se_explica() {
     );
     assert_eq!(r.asignaciones, vec![a(2, 10.0)]);
     let t = r.avisos.join(" ");
-    let i = t.find("caduca el 2026-11-10").expect("aviso");
+    let i = t.find("caduca el 10/11/2026").expect("aviso");
     assert!(t[i..].contains("no se usa"));
 }
 
