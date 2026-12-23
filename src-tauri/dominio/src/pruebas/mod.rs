@@ -41,3 +41,4 @@ mod verif_calendario_disposicion;
 mod verif_envases;
 mod verif_etiquetas_documentos;
 mod verif_gs1_clave_caducidad;
+mod vigencia_blister;

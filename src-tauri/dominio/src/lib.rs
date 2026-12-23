@@ -37,6 +37,7 @@ pub mod recogida;
 pub mod tipo_blister;
 pub mod tipos;
 pub mod trazabilidad_lote;
+pub mod vigencia_blister;
 
 #[cfg(test)]
 mod pruebas;
