@@ -166,6 +166,11 @@
   {:else if validada}
     {#if errorComprobar}<Nota gravedad="bloqueo">No se ha podido comprobar si este blíster se puede entregar: {errorComprobar}</Nota>{/if}
     <Nota gravedad="ok" id="validada"><strong>Blíster validado</strong> por {preparacion.validadoPor ?? '—'} el {fechaHora(preparacion.validadoEn)}. Ya puedes imprimir la etiqueta y la hoja del paciente.</Nota>
+  {:else if vieja}
+    <!-- Lo primero de la pantalla: antes de comparar nada con el mapa. -->
+    <Nota gravedad="bloqueo" id="desactualizada"><strong>Este blíster ya no se puede validar.</strong>
+      <ul class="margen-s" data-prueba="que-ha-cambiado">{#each ev.bloqueos.filter(b => b.codigo === 'PREPARACION_DESACTUALIZADA') as b (b.texto)}<li>{b.texto}</li>{/each}</ul>
+      {#snippet accion()}<button class="btn principal" type="button" onclick={() => (anulando = true)} data-prueba="anular-y-repetir">Anular y volver a preparar</button>{/snippet}</Nota>
   {:else if !puede}
     <Nota gravedad="info" id="sin-permiso">
       <strong>Falta la validación de un farmacéutico.</strong> Has entrado como {NOMBRE_ROL[sesion?.rol ?? ''] ?? 'usuario'}, y este paso lo hace un farmacéutico (o el titular) con su propio usuario, mirando el blíster. Avísale: el blíster queda guardado como «preparado» y esperándole.
@@ -193,7 +198,7 @@
         {alergias.length === 1 ? 'Un medicamento de este blíster coincide con una alergia registrada del paciente:' : 'Estos medicamentos coinciden con alergias registradas del paciente:'}
         <ul class="margen-s">{#each alergias as a (a.texto)}<li>{a.texto}</li>{/each}</ul>
       </Nota>
-      {#if !validada && alergiaSinConfirmar}
+      {#if !validada && !vieja && alergiaSinConfirmar}
         {#if puede}
           <label class="fila" style="gap:.8rem;cursor:pointer">
             <input type="checkbox" bind:checked={alergiaRevisada} style="width:1.6rem;min-height:1.6rem" data-prueba="alergia-revisada" />
@@ -214,7 +219,7 @@
         En la etiqueta saldrán como «medicamento saltado (*)».
         <ul class="margen-s">{#each omitidos as o (o.tratamientoId)}<li><strong>{o.nombre}</strong>: {o.motivo}</li>{/each}</ul>
       </Nota>
-      {#if !validada && omisionSinAceptar}
+      {#if !validada && !vieja && omisionSinAceptar}
         {#if puede}
           <label class="fila" style="gap:.8rem;cursor:pointer">
             <input type="checkbox" bind:checked={omisionesAceptadas} style="width:1.6rem;min-height:1.6rem" data-prueba="aceptar-omisiones" />
@@ -278,11 +283,10 @@
 
     {#if bloqueosR && !bloqueosR.ok}<Nota gravedad="bloqueo">No se han podido preparar los bloqueos para enseñarlos: {bloqueosR.error}</Nota>
     {:else if !bloqueosR}<div class="cargando-linea">Comprobando lo que impide validar…</div>{/if}
-    {#each bloqueosVistos as b (b.codigo + b.texto)}
+    {#each vieja ? [] : bloqueosVistos as b (b.codigo + b.texto)}
       {@const s = solucionComun(b.codigo, b.texto, preparacion.pacienteId)}
       <Nota gravedad="bloqueo">{b.texto}{#if QUE_HACER[b.codigo]}<br /><span class="suave">{QUE_HACER[b.codigo]}</span>{/if}
-        {#snippet accion()}{#if b.codigo === 'PREPARACION_DESACTUALIZADA'}<button class="btn principal" type="button" onclick={() => (anulando = true)} data-prueba="anular-y-repetir">Anular y volver a preparar</button>
-          {:else if s}<button class="btn" type="button" onclick={() => (s.hacer ? s.hacer() : ir(s.ruta!))}>{s.texto}</button>{/if}{/snippet}
+        {#snippet accion()}{#if s}<button class="btn" type="button" onclick={() => (s.hacer ? s.hacer() : ir(s.ruta!))}>{s.texto}</button>{/if}{/snippet}
       </Nota>
     {/each}
     {#if errorValidar && !vieja}<Nota gravedad="bloqueo">{errorValidar}</Nota>{/if}

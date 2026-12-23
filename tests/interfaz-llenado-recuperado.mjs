@@ -109,6 +109,8 @@ await abrirVentana();
 const ESPERADOS = [
   { metodo: 'listarImpresoras', codigo: 'NO_IMPLEMENTADO' },
   { metodo: 'estadoActualizaciones', codigo: 'NO_IMPLEMENTADO' },
+  // El reloj se adelanta seis minutos de golpe: la consulta periódica de copias coincide con el bloqueo.
+  { paso: 'inactividad', metodo: 'estadoCopias', codigo: 'BLOQUEADO' },
 ];
 const esperado = (f) => ESPERADOS.some(e => (!e.paso || e.paso === f.paso) && e.metodo === f.metodo && e.codigo === f.codigo);
 
@@ -126,6 +128,8 @@ const entrar = async (nombre, pin) => {
   await pag.waitForSelector('text=¿Quién eres?', { state: 'detached' }); await pag.waitForTimeout(500);
 };
 const marcar = async (veces) => { for (let i = 0; i < veces; i++) { await P('marcar-siguiente').click(); await pag.waitForTimeout(280); } };
+/** Espera a que el mapa tenga sus puestos (al abrirse, un instante, dice «0 de 0»). */
+const avance = () => pag.waitForFunction(() => /de [1-9]\d* puestos/.test(document.querySelector('[data-prueba="total-avance"]')?.textContent ?? ''));
 const guardado = async () => (await api('obtenerLlenado', { pacienteId: rosa.id, desde, dias: 7 }));
 const enDisco = () => pag.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }));
 const auditoria = async (accion) => (await api('listarAuditoria', { entidad: 'paciente', entidadId: String(rosa.id) })).filter(a => a.accion === accion);
@@ -161,7 +165,7 @@ try {
   const g1 = await guardado();
   comprobar(g1.llenado.hechos === 11 && g1.llenado.guardadoPor === 'Ana Técnica' && g1.llenado.empezadoPor === 'Titular de Pruebas', 'lo que se marca después se guarda a nombre de quien lo marca');
   // Volver a Revisar y a Llenar en la misma sesión no pregunta otra vez.
-  await P('paso-revisar').click(); await pag.waitForTimeout(400); await P('paso-llenar').click(); await pag.waitForSelector('[data-prueba="total-avance"]');
+  await P('paso-revisar').click(); await pag.waitForTimeout(400); await P('paso-llenar').click(); await avance();
   comprobar(/^11 de 28/.test(await texto('total-avance')), 'ir a «Revisar» y volver no pierde nada ni vuelve a preguntar');
 
   // ───────── 2. Se cierra el programa ─────────
@@ -201,7 +205,7 @@ try {
   await P('motivo-descartar').fill('Ha cambiado la pauta (inventado)');
   comprobar(await P('confirmar-descartar').isDisabled(), 'para empezar de cero hay que decir que el blíster está vacío');
   await P('blister-vaciado').check(); await foto('04-empezar-de-cero');
-  await P('confirmar-descartar').click(); await pag.waitForSelector('[data-prueba="total-avance"]');
+  await P('confirmar-descartar').click(); await pag.waitForSelector('[data-prueba="modo-alveolo"]'); await P('modo-alveolo').click(); await avance();
   comprobar(/^0 de 23/.test(await texto('total-avance')), `se empieza de cero con el reparto de ahora (${await texto('total-avance')})`);
   comprobar((await auditoria('descartar_llenado'))[0]?.motivo === 'Ha cambiado la pauta (inventado)' && !(await api('listarLlenados')).length, 'descartarlo queda en el historial, con su motivo');
 
@@ -228,13 +232,13 @@ try {
   await pautar(rosa.t.inv, desdeInv, [DES, 2], [CEN, 1]);
   await abrirVentana(); await ir('/hoy'); await pag.waitForSelector('[data-prueba="tablero-hoy"]');
   await pag.getByRole('button', { name: /Validar: blíster de Rosa/ }).click(); await pag.waitForSelector('[data-prueba="anular-y-repetir"]');
-  const val = (await pag.locator('#contenido').innerText()).replace(/\s+/g, ' ');
-  comprobar(val.includes('Inventadol') && val.includes(dma(desdeInv)) && await P('validar').count() === 0, 'al ABRIR «Validar» se dice qué ha cambiado y no se ofrece validar');
+  const val = await texto('que-ha-cambiado');
+  comprobar(val.includes('Inventadol') && val.includes(dma(desdeInv)) && await P('validar').count() === 0, `al ABRIR «Validar» se dice arriba qué ha cambiado y no se ofrece validar (${val})`);
   await foto('06-validar-pauta-cambiada', true);
   await P('anular-y-repetir').click(); await pag.waitForSelector('[data-prueba="dialogo-anular"]'); await P('blister-apartado').check(); await P('confirmar-anular').click();
   await pag.waitForSelector('[data-prueba="empezar-llenar"]'); await pag.waitForTimeout(900);
   comprobar(/Rosa Inventada/.test(await texto('cabecera-preparar')), 'se anula y se vuelve a «Revisar» con el mismo paciente');
-  await P('empezar-llenar').click(); await pag.waitForSelector('[data-prueba="total-avance"]');
+  await P('empezar-llenar').click(); await pag.waitForSelector('[data-prueba="modo-alveolo"]'); await P('modo-alveolo').click(); await avance();
   comprobar(/^0 de/.test(await texto('total-avance')), 'el blíster nuevo empieza sin nada marcado');
 
   // ───────── 7. Entregar un blíster validado cuyo tratamiento se ha finalizado ─────────
@@ -259,8 +263,8 @@ try {
   comprobar(await fila.getAttribute('data-estado') === 'bloqueado' && /Ficticina/.test(await fila.innerText()), `la fila de Luis sale bloqueada y dice por qué (${(await fila.innerText()).replace(/\s+/g, ' ').slice(0, 200)})`);
   comprobar(await P('fila-lote').filter({ hasText: 'Marta' }).getAttribute('data-estado') === 'listo' && /\(1\)/.test(await texto('entregar-lote')), 'la de Marta sigue lista: sólo se entrega el suyo');
   await foto('08-residencia', true);
-  const lote = await llamarApi('entregarLoteResidencia', { centroId: centro.id, desde: HOY, dias: 7, preparacionIds: [blisterLuis.id, blisterMarta.id], recoge: { nombre: 'Personal Inventado', relacion: 'residencia', documento: '44444444A' } });
-  comprobar(!(lote.ok && lote.datos.entregados.some(x => x.preparacionId === blisterLuis.id)), `por lotes tampoco se entrega (${lote.ok ? JSON.stringify(lote.datos.noEntregados) : lote.codigo + ': ' + lote.error})`);
+  const lote = await llamarApi('entregarLoteResidencia', { centroId: centro.id, desde: HOY, dias: 7, preparacionIds: [blisterLuis.id, blisterMarta.id], recoge: { nombre: 'Personal Inventado', relacion: 'residencia', documento: '44444444A', confirmarNoAutorizado: true } });
+  comprobar(lote.ok && lote.datos.entregados.length === 1 && lote.datos.entregados[0].preparacionId === blisterMarta.id && lote.datos.noEntregados.some(x => x.pacienteId === luis.id && /Ficticina/.test(x.motivo)), `por lotes sólo sale el de Marta; el de Luis se queda, con el porqué (${lote.ok ? JSON.stringify(lote.datos.noEntregados) : lote.codigo + ': ' + lote.error})`);
   const estados = await api('listarPreparaciones', { pacienteId: luis.id, estado: 'todas' });
   comprobar(estados.find(p => p.id === blisterLuis.id).estado === 'validado', 'el blíster de Luis sigue sin entregar');
 } catch (e) {
