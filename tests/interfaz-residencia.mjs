@@ -105,7 +105,7 @@ const etapa = (p) => { paso = p; console.log(p); };
 const fila = (nombre) => P('fila-lote').filter({ hasText: nombre });
 const estadoDe = (nombre) => fila(nombre).getAttribute('data-estado');
 const llenarYValidar = async () => {
-  await P('empezar-llenar').click(); await pag.waitForSelector('[data-prueba="siguiente"]');
+  await P('empezar-llenar').click(); await P('modo-alveolo').click(); await pag.waitForSelector('[data-prueba="siguiente"]');
   let v = 0; while (await P('siguiente').count() && v++ < 200) { await P('marcar-siguiente').click(); await pag.waitForTimeout(100); }
   await P('temperatura').fill('22'); await P('humedad').fill('50');
   await P('marcar-preparado').click(); await pag.waitForSelector('[data-prueba="validar"]');
@@ -133,14 +133,15 @@ try {
   // ───────── 2. Preparar uno tras otro, sin volver a buscar ─────────
   etapa('preparar-siguiente');
   await P('preparar-siguiente').click(); await pag.waitForSelector('#modo-residencia'); await pag.waitForSelector('[data-prueba="empezar-llenar"]');
-  comprobar(/Rosa/.test(await pag.locator('.subtitulo').first().innerText()), '«Preparar el siguiente» abre a Rosa (planta 1, hab. 101)');
+  await pag.waitForFunction(() => !/Preparar un blíster$/.test(document.querySelector('[data-prueba="cabecera-preparar"] h1')?.textContent ?? ''), null, { timeout: 8000 }).catch(() => {});
+  comprobar(/Rosa/.test(await P('cabecera-preparar').innerText()), '«Preparar el siguiente» abre a Rosa (planta 1, hab. 101)');
   comprobar(/Residencia Los Almendros/.test(await pag.locator('#modo-residencia').innerText()), 'con la franja de la residencia');
   await pag.waitForTimeout(1200);
   await foto('02-preparar-con-residencia');
   await llenarYValidar();
   comprobar(true, 'el blíster de Rosa pasa sus comprobaciones y se valida uno a uno');
   await P('siguiente-paciente').click(); await pag.waitForTimeout(1500); await pag.waitForSelector('[data-prueba="empezar-llenar"]');
-  comprobar(/Tomás/.test(await pag.locator('.subtitulo').first().innerText()), '«Siguiente paciente» pasa a Tomás sin volver a buscar');
+  comprobar(/Tomás/.test(await P('cabecera-preparar').innerText()), '«Siguiente paciente» pasa a Tomás sin volver a buscar');
   await P('volver-residencia').click(); await pag.waitForSelector('[data-prueba="fila-lote"]'); await pag.waitForTimeout(500);
   comprobar(await estadoDe('Rosa') === 'listo', 'de vuelta en la lista, Rosa ya está lista');
 

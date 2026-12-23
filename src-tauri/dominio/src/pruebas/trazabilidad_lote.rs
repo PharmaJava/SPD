@@ -110,3 +110,36 @@ fn texto_en_minusculas_y_orden_por_defecto() {
     assert_eq!(o, ColumnaOrden::FechaPreparacion);
     assert!(serde_json::from_str::<ColumnaOrden>("\"p.id; DROP\"").is_err());
 }
+
+#[test]
+fn las_alertas_de_todos_los_lotes_y_las_de_un_lote_sin_cn_tambien_salen_al_buscar() {
+    let con_cn = preparar_busqueda("L-01", Some("712729")).unwrap();
+    let sin_cn = preparar_busqueda("L-01", None).unwrap();
+    // (cn, lote) de la alerta, ¿con CN buscado?, ¿sin CN y con una caja de 712729 encontrada?, ¿sin CN ni cajas?
+    for (cn, lote, a, b, c) in [
+        (Some("712729"), Some("l1"), true, true, true),
+        (None, Some("L 01"), true, true, true),
+        (Some("712729"), None, true, true, false),
+        (Some("600005"), Some("L1"), false, true, true),
+        (Some("600005"), None, false, false, false),
+        (Some("712729"), Some("L2"), false, false, false),
+        (None, Some("L2"), false, false, false),
+        (None, None, false, false, false),
+    ] {
+        assert_eq!(
+            alerta_afecta(&con_cn, cn, lote, &["712729"]),
+            a,
+            "{cn:?} {lote:?} con CN"
+        );
+        assert_eq!(
+            alerta_afecta(&sin_cn, cn, lote, &["712729"]),
+            b,
+            "{cn:?} {lote:?} sin CN"
+        );
+        assert_eq!(
+            alerta_afecta(&sin_cn, cn, lote, &[]),
+            c,
+            "{cn:?} {lote:?} sin cajas"
+        );
+    }
+}

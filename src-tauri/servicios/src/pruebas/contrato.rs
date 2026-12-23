@@ -300,7 +300,7 @@ fn preparacion_panel_y_documentos() {
     let sin: OpcionesCorreccion = serde_json::from_str(r#"{"motivo":"x"}"#).unwrap();
     assert_eq!(sin.confirmar_retirada, None);
     ida_y_vuelta::<PanelHoy>(
-        r#"{"fecha":"2026-11-02","tareas":[{"tipo":"caducidad","gravedad":"atencion","texto":"Caja que caduca","pacienteId":7,"accion":"envases"},{"tipo":"copias","gravedad":"bloqueo","texto":"Sin copia"}],"cifras":{"pacientesActivos":3,"preparacionesPendientes":1,"cajasQueCaducan":2,"pacientesSinCobertura":0,"fichasIncompletas":4},"copias":{"ultima":null,"atrasada":true,"carpeta":null,"total":0}}"#,
+        r#"{"fecha":"2026-11-02","tareas":[{"tipo":"caducidad","gravedad":"atencion","texto":"Caja que caduca","pacienteId":7,"accion":"envases"},{"tipo":"copias","gravedad":"bloqueo","texto":"Sin copia"}],"cifras":{"pacientesActivos":3,"preparacionesPendientes":1,"cajasQueCaducan":2,"pacientesSinCobertura":0,"fichasIncompletas":4},"copias":{"ultima":null,"atrasada":true,"carpeta":null,"total":0},"agenda":[{"pacienteId":7,"paciente":"Ana López Ruiz","centroId":null,"centro":null,"planta":null,"habitacion":null,"situacion":"pronto","ultimoFin":"2026-11-04","desdeSugerido":"2026-11-05","dias":3,"sinEntregar":false,"coberturaDias":12,"faltaConsentimiento":false}]}"#,
     );
     ida_y_vuelta::<VistaDocumento>(
         r#"{"texto":"…","faltan":["paciente.dniNie"],"imprimibleDefinitivo":false,"hash":"ab","avisos":[],"faltanDetalle":[{"ruta":"paciente.dniNie","entidad":"paciente","campo":"dniNie","etiqueta":"DNI/NIE"}]}"#,

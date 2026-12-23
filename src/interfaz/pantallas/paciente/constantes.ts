@@ -1,5 +1,5 @@
 /** Rótulos en español de los vocabularios cerrados del contrato. */
-import type { PautaDto, MomentoTomaDto } from '../../../servicios/api.ts';
+import type { PautaDto, MomentoTomaDto, TratamientoDto } from '../../../servicios/api.ts';
 import { unidades } from '../../lib/formato.ts';
 import { DIAS_SEMANA_LARGO } from '../../componentes/util.ts';
 
@@ -18,6 +18,12 @@ export const ORIGENES: Record<PautaDto['origen'], string> = {
 export const PATRONES: Record<PautaDto['patron'], string> = {
   diario: 'Todos los días', dias_semana: 'Solo algunos días de la semana', cada_n_dias: 'Cada cierto número de días', ciclo: 'Ciclo (días de toma y de descanso)', si_precisa: 'Solo si precisa (no va al blíster)',
 };
+
+// Lo que le falta a un tratamiento abierto para preparar. Lo usan la cabecera de la ficha (cuántas cosas) y el Resumen (cuáles).
+export const sinPauta = (t: TratamientoDto): boolean => !t.finalizadoEn && t.emblistable && !t.pautas.length;
+export const pautaTerminada = (t: TratamientoDto): boolean => !t.finalizadoEn && !!t.finPauta?.terminada;
+/** Sin cobertura calculable («si precisa», pauta que aún no empieza…) no se dice que falten cajas. */
+export const sinCaja = (t: TratamientoDto): boolean => !t.finalizadoEn && t.emblistable && t.coberturaDias != null && t.coberturaDias <= 0;
 
 /** «1 en el desayuno + ½ en la cena, lunes y jueves» — sólo presentación, la pauta la decide el farmacéutico. */
 export function textoPauta(p: PautaDto, momentos: MomentoTomaDto[]): string {

@@ -60,6 +60,7 @@
   }
 
   async function guardar() {
+    if (ocupado) return;                                   // dos Intros seguidos no crean dos pacientes
     err = {}; general = null;
     if (!p.nombre.trim()) err.nombre = 'Escribe el nombre.';
     if (!p.apellido1.trim()) err.apellido1 = 'Escribe el primer apellido.';
@@ -90,7 +91,8 @@
       tsiCcaa: n(p.tsiCcaa), aseguradora: n(p.aseguradora), direccion: n(p.direccion), codigoPostal: n(p.codigoPostal), municipio: n(p.municipio),
       telefono: n(p.telefono), telefono2: n(p.telefono2), email: n(p.email), centroId, planta: centroId === null ? null : n(p.planta), habitacion: centroId === null ? null : n(p.habitacion),
       necesitaBraille: p.necesitaBraille, letraGrande: p.letraGrande, notas: n(p.notas),
-      proximaRevision: ini?.proximaRevision ?? null,
+      // La de AHORA (`inicial`), no la de cuando se abrió el formulario: «Revisión hecha» puede haberla movido entretanto.
+      proximaRevision: inicial?.proximaRevision ?? null,
     };
     const r = await spd.guardarPaciente(dto);
     ocupado = false;
@@ -100,7 +102,8 @@
   }
 </script>
 
-<div class="apilado">
+<!-- Intro guarda desde cualquier campo de una línea. -->
+<form class="apilado" novalidate onsubmit={(e) => { e.preventDefault(); void guardar(); }}>
   <section class="seccion"><h2>Datos personales</h2>
     <div class="cols-3">
       <Campo etiqueta="Nombre" bind:valor={p.nombre} error={err.nombre} requerido autofocus />
@@ -109,25 +112,6 @@
       <Campo etiqueta="Fecha de nacimiento" tipo="fecha" bind:valor={p.fechaNacimiento} error={err.fechaNacimiento} max={new Date().toISOString().slice(0, 10)} />
       <Campo etiqueta="Sexo" tipo="seleccion" bind:valor={p.sexo} opciones={[{ valor: '', texto: 'Sin indicar' }, { valor: 'M', texto: 'Mujer' }, { valor: 'H', texto: 'Hombre' }, { valor: 'X', texto: 'Otro' }]} />
       <Campo etiqueta="DNI / NIE" bind:valor={p.dniNie} />
-    </div>
-  </section>
-  <section class="seccion"><h2>Tarjeta sanitaria</h2>
-    <div class="cols-3">
-      <Campo etiqueta="CIP autonómico" bind:valor={p.cipAutonomico} />
-      <Campo etiqueta="CIP del SNS" bind:valor={p.cipSns} />
-      <Campo etiqueta="Nº de afiliación (NASS)" bind:valor={p.nass} />
-      <Campo etiqueta="Aportación (TSI)" bind:valor={p.tsiCcaa} />
-      <Campo etiqueta="Aseguradora o mutua" bind:valor={p.aseguradora} />
-    </div>
-  </section>
-  <section class="seccion"><h2>Contacto</h2>
-    <div class="cols-3">
-      <Campo etiqueta="Teléfono" bind:valor={p.telefono} inputmode="tel" />
-      <Campo etiqueta="Otro teléfono" bind:valor={p.telefono2} inputmode="tel" />
-      <Campo etiqueta="Correo electrónico" tipo="email" bind:valor={p.email} error={err.email} />
-      <div class="col-2"><Campo etiqueta="Dirección" bind:valor={p.direccion} /></div>
-      <Campo etiqueta="Código postal" bind:valor={p.codigoPostal} error={err.codigoPostal} inputmode="numeric" maxlength={5} />
-      <Campo etiqueta="Municipio" bind:valor={p.municipio} />
     </div>
   </section>
   <section class="seccion"><h2>Origen del paciente</h2>
@@ -159,6 +143,27 @@
       {/if}
     </div>
   </section>
+  <section class="seccion"><h2>Contacto</h2>
+    <div class="cols-3">
+      <Campo etiqueta="Teléfono" bind:valor={p.telefono} inputmode="tel" />
+      <Campo etiqueta="Otro teléfono" bind:valor={p.telefono2} inputmode="tel" />
+      <Campo etiqueta="Correo electrónico" tipo="email" bind:valor={p.email} error={err.email} />
+      <div class="col-2"><Campo etiqueta="Dirección" bind:valor={p.direccion} /></div>
+      <Campo etiqueta="Código postal" bind:valor={p.codigoPostal} error={err.codigoPostal} inputmode="numeric" maxlength={5} />
+      <Campo etiqueta="Municipio" bind:valor={p.municipio} />
+    </div>
+  </section>
+  <!-- La tarjeta se puede leer con el lector, que añade un Intro al final: aquí Intro no guarda a medias. -->
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+  <section class="seccion" role="group" aria-label="Tarjeta sanitaria" onkeydown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}><h2>Tarjeta sanitaria</h2>
+    <div class="cols-3">
+      <Campo etiqueta="CIP autonómico" bind:valor={p.cipAutonomico} />
+      <Campo etiqueta="CIP del SNS" bind:valor={p.cipSns} />
+      <Campo etiqueta="Nº de afiliación (NASS)" bind:valor={p.nass} />
+      <Campo etiqueta="Aportación (TSI)" bind:valor={p.tsiCcaa} />
+      <Campo etiqueta="Aseguradora o mutua" bind:valor={p.aseguradora} />
+    </div>
+  </section>
   <section class="seccion"><h2>Accesibilidad</h2>
     <label class="marca"><input type="checkbox" bind:checked={p.letraGrande} />Necesita la hoja y las etiquetas en letra grande</label>
     <label class="marca"><input type="checkbox" bind:checked={p.necesitaBraille} />Necesita información en braille</label>
@@ -166,10 +171,10 @@
   </section>
   {#if general}<Aviso tipo="bloqueo" titulo="No se ha guardado">{general}</Aviso>{/if}
   <div class="fila fin">
-    {#if oncancelar}<button class="btn" onclick={oncancelar}>Cancelar</button>{/if}
-    <button class="btn principal" onclick={guardar} disabled={ocupado}>{inicial ? 'Guardar cambios' : 'Crear paciente'}</button>
+    {#if oncancelar}<button class="btn" type="button" onclick={oncancelar}>Cancelar</button>{/if}
+    <button class="btn principal" type="submit" disabled={ocupado}>{inicial ? 'Guardar cambios' : 'Crear paciente'}</button>
   </div>
-</div>
+</form>
 
 <Dialogo abierto={!!guardado} titulo="Paciente guardado: revisa esto" ancho={520} onclose={() => continuar()}>
   <p>El paciente se ha guardado, pero conviene comprobar {avisosGuardado.length === 1 ? 'un aviso' : 'unos avisos'}:</p>

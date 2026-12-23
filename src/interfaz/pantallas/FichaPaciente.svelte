@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { spd } from '../api.ts';
-  import type { PacienteDto, TratamientoDto, SaludDatoDto, ContactoDto, CentroDto, EstadoConsentimientosDto, MomentoTomaDto, RolUsuario } from '../../servicios/api.ts';
+  import type { BlisterAfectadoDto, PacienteDto, TratamientoDto, SaludDatoDto, ContactoDto, CentroDto, EstadoConsentimientosDto, MomentoTomaDto, RolUsuario } from '../../servicios/api.ts';
   import { ir } from '../router.ts';
   import { constantes } from '../lib/dominio.ts';
   import Cargando from '../componentes/Cargando.svelte';
@@ -11,6 +11,8 @@
   import Cobertura from '../componentes/Cobertura.svelte';
   import Ayuda from '../componentes/Ayuda.svelte';
   import NoEncontrado from './NoEncontrado.svelte';
+  import ReactivarPaciente from './paciente/ReactivarPaciente.svelte';
+  import { fecha } from '../lib/formato.ts';
   import Resumen from './paciente/Resumen.svelte';
   import Datos from './paciente/Datos.svelte';
   import Tratamientos from './paciente/Tratamientos.svelte';
@@ -18,20 +20,22 @@
   import FichaBlisteres from './FichaBlisteres.svelte';
   import FichaDocumentos from './FichaDocumentos.svelte';
   import FichaHistorial from './FichaHistorial.svelte';
-  import { coberturaVista, edad, ESTADOS_PACIENTE, mensajeError } from '../componentes/util.ts';
-  import { SALUD_TIPOS } from './paciente/constantes.ts';
+  import { coberturaVista, edad, ESTADOS_PACIENTE, mensajeError, ROLES_PUEDE_VALIDAR } from '../componentes/util.ts';
+  import { pautaTerminada, SALUD_TIPOS, sinCaja, sinPauta } from './paciente/constantes.ts';
 
-  let { id, pestana }: { id: number; pestana?: string; rol?: RolUsuario } = $props();
+  let { id, pestana, rol }: { id: number; pestana?: string; rol?: RolUsuario } = $props();
 
   let paciente = $state<PacienteDto | null>(null); let error = $state<string | null>(null); let sinConexion = $state(false);
   let salud = $state<SaludDatoDto[]>([]); let contactos = $state<ContactoDto[]>([]); let centros = $state<CentroDto[]>([]);
   let tratamientos = $state<TratamientoDto[] | null>(null); let consent = $state<EstadoConsentimientosDto | null>(null); let momentos = $state<MomentoTomaDto[]>([]);
+  // Blísteres hechos que ya no coinciden con el tratamiento de hoy. `null`: no se ha podido comprobar (no es «ninguno»).
+  let afectados = $state<BlisterAfectadoDto[] | null>([]);
 
   async function cargar() {
-    const [p, s, c, t, co, ce, m] = await Promise.all([spd.obtenerPaciente(id), spd.listarSalud(id), spd.listarContactos(id), spd.listarTratamientos(id), spd.estadoConsentimientos(id), spd.listarCentros(), spd.listarMomentos()]);
+    const [p, s, c, t, co, ce, m, af] = await Promise.all([spd.obtenerPaciente(id), spd.listarSalud(id), spd.listarContactos(id), spd.listarTratamientos(id), spd.estadoConsentimientos(id), spd.listarCentros(), spd.listarMomentos(), spd.blisteresAfectados(id)]);
     if (!p.ok) { error = mensajeError(p); sinConexion = p.codigo === 'SIN_CONEXION'; return; }
     paciente = p.datos; error = null;
-    if (s.ok) salud = s.datos; if (c.ok) contactos = c.datos; if (t.ok) tratamientos = t.datos; if (co.ok) consent = co.datos; if (ce.ok) centros = ce.datos; if (m.ok) momentos = m.datos;
+    if (s.ok) salud = s.datos; if (c.ok) contactos = c.datos; if (t.ok) tratamientos = t.datos; if (co.ok) consent = co.datos; if (ce.ok) centros = ce.datos; if (m.ok) momentos = m.datos; afectados = af.ok ? af.datos : null;
   }
   $effect(() => { void id; cargar(); });
 
@@ -40,11 +44,19 @@
   $effect(() => { const p = pestana && PEST.includes(pestana) ? pestana : 'resumen'; if (p !== untrack(() => activa)) activa = p; });
   $effect(() => { const destino = `#/pacientes/${id}` + (activa === 'resumen' ? '' : '/' + activa); if (location.hash !== destino) history.replaceState(null, '', destino); });
   const irA = (p: string) => (activa = p);
+  // Quien no está activo se ve en cualquier pestaña: desde cuándo, por qué y cómo vuelve.
+  let reactivando = $state(false);
+  const tituloSituacion = $derived.by(() => {
+    if (!paciente || paciente.estado === 'activo') return '';
+    const d = paciente.estadoDesde ? fecha(paciente.estadoDesde) : null;
+    if (paciente.estado === 'fallecido') return 'Consta como fallecido' + (d ? ` (anotado el ${d})` : '');
+    return ESTADOS_PACIENTE[paciente.estado] + (d ? ` desde el ${d}` : '');
+  });
 
   const alergias = $derived(salud.filter(s => s.vigente && s.tipo === 'alergia'));
   const otros = $derived(salud.filter(s => s.vigente && ['disfagia', 'insuficiencia_renal', 'insuficiencia_hepatica', 'embarazo_lactancia', 'intolerancia'].includes(s.tipo)));
   const cobertura = $derived.by(() => {
-    const ts = (tratamientos ?? []).filter(t => !t.finalizadoEn && t.emblistable && t.pautaVigenteTexto && t.coberturaDias != null);
+    const ts = (tratamientos ?? []).filter(t => !t.finalizadoEn && t.emblistable && t.coberturaDias != null);
     return ts.length ? Math.min(...ts.map(t => t.coberturaDias!)) : null;
   });
   const cob = $derived(coberturaVista(cobertura));
@@ -56,9 +68,9 @@
     let n = 0;
     if (consent && !consent.completo && consent.exigido) n++;
     if (!act.length) n++;
-    n += act.filter(t => t.emblistable && !t.pautaVigenteTexto).length;
+    n += afectados?.length ?? 1;
+    n += act.filter(sinPauta).length + act.filter(pautaTerminada).length + act.filter(sinCaja).length;
     n += act.filter(t => t.emblistable && t.medicamento && t.medicamento.descripcionEstado !== 'confirmada').length;
-    n += act.filter(t => t.emblistable && t.pautaVigenteTexto && (t.coberturaDias ?? 0) <= 0).length;
     return n;
   });
   const contador = $derived((tratamientos ?? []).filter(t => !t.finalizadoEn).length);
@@ -95,17 +107,23 @@
     </div>
   </div>
 
+  {#if paciente.estado !== 'activo'}
+    <div data-prueba="aviso-situacion"><Aviso tipo="atencion" titulo={tituloSituacion}>{#if paciente.motivoEstado}<strong>Motivo:</strong> {paciente.motivoEstado.replace(/\.+$/, '')}.{' '}{/if}Ahora no se le preparan blísteres.
+      <button class="btn enlace" type="button" onclick={() => (reactivando = true)}>{paciente.estado === 'fallecido' ? 'Se marcó por error' : 'Volver a activar'}</button></Aviso></div>
+  {/if}
+  <ReactivarPaciente {paciente} bind:abierto={reactivando} alcambiar={cargar} />
+
   <div style="margin-top:1rem">
     <Pestanas bind:activa pestanas={[
       { id: 'resumen', etiqueta: 'Resumen' }, { id: 'datos', etiqueta: 'Datos' }, { id: 'tratamiento', etiqueta: 'Tratamiento', contador },
       { id: 'cajas', etiqueta: 'Cajas' }, { id: 'blisteres', etiqueta: 'Blísteres' }, { id: 'documentos', etiqueta: 'Documentos' }, { id: 'historial', etiqueta: 'Historial' }]} />
     <div role="tabpanel" id="panel-{activa}" aria-labelledby="pest-{activa}">
-      {#if activa === 'resumen'}<Resumen {paciente} tratamientos={tratamientos ?? []} {consent} {contactos} {momentos} {centros} {irA} />
+      {#if activa === 'resumen'}<Resumen {paciente} tratamientos={tratamientos ?? []} {consent} {contactos} {momentos} {centros} {afectados} {irA} puedeRevisar={!!rol && ROLES_PUEDE_VALIDAR.includes(rol)} alcambiar={cargar} />
       {:else if activa === 'datos'}<Datos {paciente} {centros} {salud} {contactos} alcambiar={cargar} />
-      {:else if activa === 'tratamiento'}<Tratamientos pacienteId={id} {tratamientos} {momentos} alcambiar={cargar} />
-      {:else if activa === 'cajas'}<FichaCajas pacienteId={id} />
-      {:else if activa === 'blisteres'}<FichaBlisteres pacienteId={id} />
-      {:else if activa === 'documentos'}<FichaDocumentos pacienteId={id} />
+      {:else if activa === 'tratamiento'}<Tratamientos pacienteId={id} {tratamientos} {momentos} alcambiar={cargar} {irA} />
+      {:else if activa === 'cajas'}<FichaCajas pacienteId={id} alcambiar={cargar} />
+      {:else if activa === 'blisteres'}<FichaBlisteres pacienteId={id} alcambiar={cargar} />
+      {:else if activa === 'documentos'}<FichaDocumentos pacienteId={id} alcambiar={cargar} />
       {:else if activa === 'historial'}<FichaHistorial pacienteId={id} />{/if}
     </div>
   </div>

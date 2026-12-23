@@ -1,7 +1,8 @@
 import type { OmisionEntrada, SustitucionEntrada } from '../../../servicios/api.ts';
 export interface EntradaPreparar {
   paciente: { id: number; nombre: string } | null;
-  modoInicio: 'lunes' | 'hoy' | 'otra';
+  /** 'seguido' = el día después del último blíster del paciente. */
+  modoInicio: 'seguido' | 'lunes' | 'hoy' | 'otra';
   desde: string; dias: 7 | 14 | 28; validez: number; justificacion: string;
   /** Medicamentos que no van en este blíster (con su motivo) y sustituciones: viajan en la evaluación y se guardan con el blíster. */
   omisiones?: OmisionEntrada[];

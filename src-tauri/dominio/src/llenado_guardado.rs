@@ -256,6 +256,9 @@ fn pautas(tareas: &[TareaLlenado]) -> Vec<PautaDeMedicamento> {
     out
 }
 
+/// Día, momento y de qué cajas sale (con sus cuartos).
+type PuestoConCajas = (String, i64, Vec<(Option<i64>, i64)>);
+
 /// Lotes que usa un medicamento, sin repetir: «A1 y B2».
 fn lotes(tareas: &[TareaLlenado], tratamiento_id: i64) -> String {
     let mut v: Vec<&str> = Vec::new();
@@ -296,7 +299,7 @@ pub fn explicar_cambios(
         }
         vistos.push(id);
         let de = |l: &[TareaLlenado]| {
-            let mut v: Vec<(String, i64, Vec<(Option<i64>, i64)>)> = l
+            let mut v: Vec<PuestoConCajas> = l
                 .iter()
                 .filter(|x| x.tratamiento_id == id)
                 .map(|x| {

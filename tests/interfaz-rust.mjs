@@ -215,11 +215,11 @@ try {
   await pag.fill('#busca-paciente', 'Ficticio'); await pag.waitForSelector('[role=option]'); await pag.keyboard.press('Enter');
   await pag.waitForSelector('[data-prueba="paciente-elegido"]');
   await P('escaneo').fill(DATAMATRIX); await pag.keyboard.press('Enter');
-  await pag.waitForSelector('[data-prueba="resumen-envase"]'); await pag.waitForTimeout(600);
-  comprobar(await P('lote').inputValue() === LOTE, 'el DataMatrix rellena el lote');
-  comprobar((await P('caducidad').inputValue()).startsWith('2028-12-31'), 'y la caducidad');
+  // Leída entera, de su tratamiento y sin avisos: se guarda sola, sin otro Intro.
+  await pag.waitForSelector('#exito', { timeout: 8000 }).catch(() => {});
+  comprobar((await pag.locator('#exito').innerText().catch(() => '')).includes(LOTE), 'el DataMatrix completo guarda la caja con su lote');
+  comprobar(/31\/12\/2028/.test(await P('entradas-hoy').innerText()), 'y con su caducidad');
   await foto('11-caja-datamatrix');
-  await P('guardar').click(); await pag.waitForSelector('#exito');
   comprobar((await P('entradas-hoy').innerText()).includes(LOTE), 'la caja aparece en «Entradas de hoy»');
   // la misma caja otra vez: el programa pregunta (no la mete dos veces sin decirlo)
   await P('escaneo').fill(DATAMATRIX); await pag.keyboard.press('Enter');
@@ -240,7 +240,7 @@ try {
   if (await hoy.isVisible().catch(() => false)) { await hoy.click(); await pag.waitForTimeout(1200); }
   await foto('13-preparar-revisar');
   comprobar(await P('empezar-llenar').isEnabled(), 'con caja, pauta, aspecto y consentimientos se puede empezar a llenar');
-  await P('empezar-llenar').click(); await pag.waitForSelector('[data-prueba="siguiente"]');
+  await P('empezar-llenar').click(); await P('modo-alveolo').click(); await pag.waitForSelector('[data-prueba="siguiente"]');
   await foto('14-preparar-llenar');
   let vueltas = 0;
   while (await P('siguiente').count() && vueltas++ < 100) { await P('marcar-siguiente').click(); await pag.waitForTimeout(280); }

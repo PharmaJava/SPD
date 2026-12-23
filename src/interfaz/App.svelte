@@ -4,7 +4,7 @@
   import { spd } from './api.ts';
   import type { EstadoSistema, UsuarioPublico, EstadoCopias, PacienteResumen, MedicamentoDto } from '../servicios/api.ts';
   import { ruta, ir } from './router.ts';
-  import { aplicarAspecto, leerAspecto, nombreRol, mensajeError, type Aspecto } from './componentes/util.ts';
+  import { aplicarAspecto, avisar, leerAspecto, nombreRol, mensajeError, type Aspecto } from './componentes/util.ts';
   import { limpiarEfimero } from './lib/efimero.ts';
   import { pausasBloqueo } from './lib/inactividad.ts';
   import { aplicarEstado, type AvisoBasico } from './lib/reglas-avisos.ts';
@@ -25,6 +25,8 @@
   import Ajustes from './pantallas/Ajustes.svelte';
   import Cajas from './pantallas/Cajas.svelte';
   import Preparar from './pantallas/Preparar.svelte';
+  import { vigilarLector } from './lib/lector.ts';
+  import { dejarPaso } from './pantallas/preparacion/util.ts';
   import Residencia from './pantallas/Residencia.svelte';
   import Blisteres from './pantallas/Blisteres.svelte';
   import Medicamentos from './pantallas/Medicamentos.svelte';
@@ -92,6 +94,8 @@
     { id: 'medicamentos', texto: 'Medicamentos', icono: 'medicamentos' }, { id: 'auditoria', texto: 'Auditoría', icono: 'auditoria' },
     { id: 'ajustes', texto: 'Ajustes', icono: 'ajustes' },
   ] as const;
+  // El menú se lee en tres tandas: el trabajo del día, los blísteres y lo que se toca de vez en cuando. Mismo orden, mismos Alt+número.
+  const EMPIEZA_GRUPO = new Set<string>(['preparar', 'medicamentos']);
   const activa = $derived(NAV.some(n => n.id === $ruta.nombre) ? $ruta.nombre : 'hoy');
 
   // ───── Título de la ventana y foco al cambiar de pantalla ─────
@@ -125,6 +129,9 @@
     }, 60));
   });
   function saltarAlContenido() { const c = document.getElementById('contenido'); const h1 = c?.querySelector<HTMLElement>('h1'); if (h1) { h1.tabIndex = -1; h1.focus(); } else c?.focus(); }
+
+  // ───── Lector de códigos sin un campo con el foco ─────
+  $effect(() => { if (!enSesion) return; return vigilarLector(() => avisar('He recibido un código del lector, pero aquí no se usa. Abre Cajas, o pulsa antes en el campo donde lo quieres.', 'atencion')); });
 
   // ───── Copias y bloqueo por inactividad (sólo con sesión) ─────
   const enSesion = $derived(!!estado?.desbloqueado && !!estado.sesion);
@@ -193,9 +200,12 @@
   // Texto de los resultados en pantalla y nº de búsqueda: Intro con resultados de un texto anterior no abre otra ficha
   // (se apunta y se abre la primera de los buenos); una respuesta lenta antigua no pisa a la nueva.
   let textoResultados: string | null = null; let busqueda = 0; let introPendiente = false;
+  // Un lote lleva cifras. Se ofrece buscarlo, pero no se busca solo: cada búsqueda por lote queda en la auditoría.
+  const pareceLote = (t: string) => t.trim().length >= 3 && /\d/.test(t) && !/\s\S+\s/.test(t.trim());
   const lista = $derived([
     ...rPac.map(p => ({ clave: 'p' + p.id, etiqueta: p.nombreCompleto, detalle: p.centro ?? '', destino: `pacientes/${p.id}` })),
     ...rMed.map(m => ({ clave: 'm' + m.cn, etiqueta: m.nombre, detalle: 'CN ' + m.cn, destino: 'medicamentos' })),
+    ...(pareceLote(texto) ? [{ clave: 'lote', etiqueta: `Buscar el lote «${texto.trim()}»`, detalle: 'en cajas y blísteres', destino: 'lote' }] : []),
   ]);
   const idOpcion = (i: number) => `res-opt-${i}`;
   // Texto para el lector de pantalla: cuántos resultados hay (o que no hay) cada vez que cambian.
@@ -216,7 +226,16 @@
       if (introPendiente && t === texto.trim()) { introPendiente = false; if (lista.length) elegir(0); }
     }, 200);
   }
-  function elegir(i: number) { const it = lista[i]; if (!it) return; introPendiente = false; textoResultados = null; ir(it.destino); texto = ''; abierto = false; rPac = []; rMed = []; cajaBuscar?.blur(); }
+  // Medicamento y lote abren lo elegido, no sólo la pantalla. `salto` la rehace aunque ya se estuviera en ella.
+  let salto = $state(0);
+  function abrirDeNuevo(pantalla: 'blisteres' | 'medicamentos') { if ($ruta.nombre === pantalla) salto++; else ir(pantalla); }
+  function elegir(i: number) {
+    const it = lista[i]; if (!it) return;
+    if (it.clave === 'lote') { dejarPaso('spd.buscarLote', texto.trim()); abrirDeNuevo('blisteres'); }
+    else if (it.clave.startsWith('m')) { dejarPaso('spd.medicamentos.abrirCn', it.clave.slice(1)); abrirDeNuevo('medicamentos'); }
+    else ir(it.destino);
+    introPendiente = false; textoResultados = null; texto = ''; abierto = false; rPac = []; rMed = []; cajaBuscar?.blur();
+  }
   function teclaBuscador(e: KeyboardEvent) {
     if (e.key === 'ArrowDown') { e.preventDefault(); if (!abierto && texto.trim().length >= 2) abierto = true; else sel = Math.min(sel + 1, lista.length - 1); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); sel = Math.max(sel - 1, 0); }
@@ -282,6 +301,7 @@
       <div class="marca">SPD</div>
       <nav class="apilado" style="display:flex;flex-direction:column;gap:.25rem">
         {#each NAV as n, i (n.id)}
+          {#if EMPIEZA_GRUPO.has(n.id)}<span class="separa-nav" aria-hidden="true"></span>{/if}
           <a class="nav" class:activo={activa === n.id} href="#/{n.id}" aria-current={activa === n.id ? 'page' : undefined} aria-keyshortcuts="Alt+{i + 1}" title="{n.texto} (Alt+{i + 1})"><Icono n={n.icono} /><span class="espacio">{n.texto}</span><kbd class="tecla-nav" aria-hidden="true">Alt {i + 1}</kbd></a>
         {/each}
       </nav>
@@ -292,7 +312,7 @@
         <div class="buscador">
           <Icono n="buscar" tam={18} />
           <input type="search" bind:this={cajaBuscar} bind:value={texto} oninput={alEscribir} onkeydown={teclaBuscador} onblur={() => setTimeout(() => (abierto = false), 150)} onfocus={() => { if (texto.trim().length >= 2) abierto = true; }}
-            placeholder="Buscar paciente o medicamento" aria-label="Buscar paciente o medicamento" role="combobox" aria-expanded={abierto && lista.length > 0} aria-haspopup="listbox"
+            placeholder="Buscar paciente, medicamento o lote" aria-label="Buscar paciente, medicamento o lote" role="combobox" aria-expanded={abierto && lista.length > 0} aria-haspopup="listbox"
             aria-controls="res-global" aria-autocomplete="list" aria-activedescendant={abierto && lista.length ? idOpcion(sel) : undefined} autocomplete="off" />
           <div class="solo-lectores" role="status" aria-live="polite">{anuncio}</div>
           {#if abierto}
@@ -314,6 +334,11 @@
                       <button type="button" tabindex="-1" id={idOpcion(i)} role="option" aria-selected={i === sel} class:sel={i === sel} onmousedown={(e) => { e.preventDefault(); elegir(i); }}>
                         <strong>{lista[i]!.etiqueta}</strong> <span class="suave pequeno">{lista[i]!.detalle}</span></button>
                     {/each}</div>
+                {/if}
+                {#if lista.length > rPac.length + rMed.length}
+                  {@const i = lista.length - 1}
+                  <button type="button" tabindex="-1" id={idOpcion(i)} role="option" aria-selected={i === sel} class:sel={i === sel} onmousedown={(e) => { e.preventDefault(); elegir(i); }} data-prueba="buscar-lote-global">
+                    <strong>{lista[i]!.etiqueta}</strong> <span class="suave pequeno">{lista[i]!.detalle}</span></button>
                 {/if}
               {/if}
             </div>
@@ -346,8 +371,8 @@
             {:else if $ruta.nombre === 'cajas'}<Cajas pacienteId={$ruta.id} />
             {:else if $ruta.nombre === 'preparar'}<Preparar pacienteId={$ruta.id} />
             {:else if $ruta.nombre === 'residencia'}<Residencia />
-            {:else if $ruta.nombre === 'blisteres'}<Blisteres seccion={$ruta.resto[0]} />
-            {:else if $ruta.nombre === 'medicamentos'}<Medicamentos />
+            {:else if $ruta.nombre === 'blisteres'}{#key salto}<Blisteres seccion={$ruta.resto[0]} />{/key}
+            {:else if $ruta.nombre === 'medicamentos'}{#key salto}<Medicamentos />{/key}
             {:else if $ruta.nombre === 'pedido'}<Pedido />
             {:else if $ruta.nombre === 'auditoria'}<Auditoria pacienteId={$ruta.id} />
             {:else if $ruta.nombre === 'ajustes'}<Ajustes rol={estado.sesion.rol} seccion={$ruta.resto[0]} {aspecto} {cambiaAspecto} alcambiar={() => version++} alcerrar={bloquear} />

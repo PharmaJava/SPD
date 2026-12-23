@@ -55,6 +55,7 @@ table.tabla { width: 100%; border-collapse: collapse; }
 .lateral { background: var(--superficie); border-right: 1px solid var(--borde); padding: 1rem .75rem; display: flex; flex-direction: column; gap: .25rem; }
 .lateral .marca { font-weight: 800; font-size: 1.25rem; color: var(--acento); padding: .25rem .75rem 1rem; }
 .lateral a.nav { display: flex; align-items: center; gap: .7rem; padding: .7rem .75rem; border-radius: var(--radio-s); text-decoration: none; color: var(--texto); font-weight: 600; }
+.separa-nav { height: 1px; margin: .45rem .75rem; background: var(--borde); }
 .lateral a.nav:hover { background: var(--superficie-2); }
 .lateral a.nav.activo { background: var(--acento-fondo); color: var(--acento-fuerte); }
 .contenido { overflow: auto; padding: 1.5rem 2rem 3rem; }

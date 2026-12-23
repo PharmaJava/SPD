@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use spd_dominio::agenda::{clave_orden, planificar, PlanAgenda};
 use spd_dominio::alertas_calidad::{envases_afectados, AlertaCalidad};
 use spd_dominio::entrada_envase::DIAS_AVISO_CADUCIDAD_POR_DEFECTO;
 use spd_dominio::origen_paciente::comparar_es;
@@ -10,13 +11,14 @@ use spd_dominio::tipos::{Envase, EstadoEnvase};
 use super::cobertura::{cobertura_por_paciente, estado_envase};
 use super::comun::*;
 use super::medicamentos::SQL_FICHAS_INCOMPLETAS;
+use super::pacientes::exigir_paciente;
 use crate::bd::Bd;
 use crate::contexto::Contexto;
 use chrono::{DateTime, Utc};
 
-use crate::contrato::{CifrasHoy, EstadoCopias, GravedadTarea, PanelHoy, TareaHoy};
+use crate::contrato::{CifrasHoy, EstadoCopias, FilaAgenda, GravedadTarea, PanelHoy, TareaHoy};
 use crate::copias::{estado_de_copias, DIAS_COPIA_ATRASADA};
-use crate::error::ResultadoSpd;
+use crate::error::{ErrorSpd, ResultadoSpd};
 
 const UMBRAL_COBERTURA_DIAS: i64 = 7;
 const ORDEN_TIPO: [&str; 13] = [
@@ -147,6 +149,41 @@ fn agrupar<'a>(orden: &mut Vec<i64>, mapa: &mut HashMap<i64, Vec<&'a Caja>>, c: 
         orden.push(c.paciente_id);
     }
     mapa.entry(c.paciente_id).or_default().push(c);
+}
+
+/// Último día cubierto por un blíster no anulado, por paciente, y si ese blíster ya se entregó.
+fn ultimos_fines(bd: &Bd) -> ResultadoSpd<HashMap<i64, (String, bool)>> {
+    let mut m: HashMap<i64, (String, bool)> = HashMap::new();
+    // Por fecha: el último que se lee de cada paciente es el que manda.
+    for (pid, fin, entregado) in todas(
+        bd,
+        "SELECT paciente_id, fecha_fin, estado = 'entregado' FROM preparacion WHERE estado <> 'anulado' ORDER BY fecha_fin, id",
+        [],
+        |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, bool>(2)?)),
+    )? {
+        m.insert(pid, (fin, entregado));
+    }
+    Ok(m)
+}
+
+fn planificar_spd(hoy: &str, fin: Option<&str>) -> ResultadoSpd<PlanAgenda> {
+    planificar(hoy, fin).map_err(|e| ErrorSpd::new(e, "AGENDA"))
+}
+
+/// Desde qué día se propone el próximo blíster de un paciente: el siguiente al último que tiene. Sólo es la propuesta
+/// que sale marcada al preparar; el periodo lo elige quien prepara y se comprueba como siempre.
+pub fn sugerir_inicio(ctx: &dyn Contexto, paciente_id: f64) -> ResultadoSpd<PlanAgenda> {
+    exigir_sesion(ctx)?;
+    let bd = bd(ctx)?;
+    let p = exigir_paciente(bd, paciente_id)?;
+    let fin = una(
+        bd,
+        "SELECT MAX(fecha_fin) FROM preparacion WHERE estado <> 'anulado' AND paciente_id = ?",
+        [p.id],
+        |r| r.get::<_, Option<String>>(0),
+    )?
+    .flatten();
+    planificar_spd(&hoy_iso(ctx), fin.as_deref())
 }
 
 pub fn panel_hoy(ctx: &dyn Contexto) -> ResultadoSpd<PanelHoy> {
@@ -465,6 +502,42 @@ pub fn panel_hoy(ctx: &dyn Contexto) -> ResultadoSpd<PanelHoy> {
         });
     }
 
+    // 8. Agenda: a quién le toca blíster. Sólo quien está en servicio y tiene algún tratamiento abierto que emblistar
+    // (`cobertura` trae justo ésos): al resto no hay nada que prepararle.
+    let fines = ultimos_fines(bd)?;
+    let sitios: HashMap<i64, (Option<i64>, Option<String>, Option<String>, Option<String>)> = todas(
+        bd,
+        "SELECT p.id, p.centro_id, c.nombre, p.planta, p.habitacion FROM paciente p LEFT JOIN centro c ON c.id = p.centro_id",
+        [],
+        |r| Ok((r.get::<_, i64>(0)?, (r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))),
+    )?
+    .into_iter()
+    .collect();
+    let mut agenda: Vec<FilaAgenda> = Vec::new();
+    for p in &en_servicio {
+        let Some(cob) = cobertura.get(&p.0) else {
+            continue;
+        };
+        let (centro_id, centro, planta, habitacion) = sitios.get(&p.0).cloned().unwrap_or_default();
+        agenda.push(FilaAgenda {
+            paciente_id: p.0,
+            paciente: nombre(p.0),
+            centro_id,
+            centro,
+            planta,
+            habitacion,
+            plan: planificar_spd(&hoy, fines.get(&p.0).map(|f| f.0.as_str()))?,
+            sin_entregar: fines.get(&p.0).is_some_and(|f| !f.1),
+            cobertura_dias: *cob,
+            falta_consentimiento: exigido && !consentidos.contains(&p.0),
+        });
+    }
+    agenda.sort_by(|a, b| {
+        clave_orden(&a.plan)
+            .cmp(&clave_orden(&b.plan))
+            .then_with(|| comparar_es(&a.paciente, &b.paciente))
+    });
+
     let idx = |t: &str| {
         ORDEN_TIPO
             .iter()
@@ -488,5 +561,6 @@ pub fn panel_hoy(ctx: &dyn Contexto) -> ResultadoSpd<PanelHoy> {
             fichas_incompletas: fichas.len() as i64,
         },
         copias,
+        agenda,
     })
 }

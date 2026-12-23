@@ -3,11 +3,14 @@
 //! de git); sus pruebas viven en `pruebas/`.
 
 pub mod actualizaciones;
+pub mod agenda;
 pub mod alergias_atc;
 pub mod alergias_medicacion;
 pub mod alertas_calidad;
+pub mod alta_alerta;
 pub mod aptitud_spd;
 pub mod auditoria;
+pub mod blisteres_afectados;
 pub mod caducidad_spd;
 pub mod calendario_pauta;
 pub mod cambios_blister;
@@ -24,7 +27,9 @@ pub mod entrada_envase;
 pub mod etiqueta_blister;
 pub mod etiquetas;
 pub mod etiquetas_hoja;
+pub mod gestion_usuarios;
 pub mod gs1;
+pub mod indicaciones;
 pub mod js;
 pub mod llenado;
 pub mod llenado_guardado;
@@ -35,6 +40,7 @@ pub mod otra_caja;
 pub mod pedido;
 pub mod preparacion;
 pub mod recogida;
+pub mod situacion_paciente;
 pub mod tipo_blister;
 pub mod tipos;
 pub mod trazabilidad_lote;

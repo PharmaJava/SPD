@@ -111,7 +111,8 @@ export function aplicarAspecto(a: Aspecto): void {
 export type ModoLlenado = 'alveolo' | 'medicamento';
 const CLAVE_MODO_LLENADO = 'spd.preferencia.modoLlenado';
 export function leerModoLlenado(): ModoLlenado {
-  try { return localStorage.getItem(CLAVE_MODO_LLENADO) === 'medicamento' ? 'medicamento' : 'alveolo'; } catch { return 'alveolo'; }
+  // Por medicamento es como se trabaja en la mesa (docs/04-flujos.md) y necesita muchas menos pulsaciones.
+  try { return localStorage.getItem(CLAVE_MODO_LLENADO) === 'alveolo' ? 'alveolo' : 'medicamento'; } catch { return 'medicamento'; }
 }
 export function guardarModoLlenado(m: ModoLlenado): void {
   try { localStorage.setItem(CLAVE_MODO_LLENADO, m === 'medicamento' ? 'medicamento' : 'alveolo'); } catch { /* sin almacenamiento */ }

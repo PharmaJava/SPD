@@ -138,7 +138,8 @@ try {
   comprobar(/CN 600001/.test(await P(`tarjeta-med-${tA.id}`).innerText()), 'tarjeta con el CN');
   comprobar(await P('medicamento-completado').isDisabled(), 'sin escanear, «Medicamento completado» no se puede pulsar');
   comprobar((await P('cantidad').count()) === 0, 'sin escanear no se enciende ningún alvéolo');
-  await P(`omitir-${tC.id}`).click(); await pag.waitForSelector('[data-prueba="motivo-cambio"]');
+  // Omitir y sustituir salen en el medicamento elegido
+  await P(`tarjeta-med-${tC.id}`).getByRole('button').first().click(); await P(`omitir-${tC.id}`).click(); await pag.waitForSelector('[data-prueba="motivo-cambio"]');
   await P('aceptar-cambio').click(); await pag.waitForTimeout(300);
   comprobar(await pag.locator('dialog[open]').count() === 1, 'sin motivo no se omite');
   await P('motivo-cambio').fill('Suspendido por el médico hasta la próxima revisión (inventado)');
@@ -183,8 +184,7 @@ try {
   comprobar(/Simulanol/.test(await pag.locator('#prerrevision-omitidos').innerText()), 'la prerrevisión dice arriba qué medicamento va omitido');
   await foto('03-prerrevision');
   await P('prerrevision-continuar').click(); await pag.waitForTimeout(400);
-  comprobar(/temperatura/i.test(await P('prerrevision').innerText()), 'sin las condiciones de la sala no se continúa (y se dice)');
-  await pag.keyboard.press('Escape'); await pag.waitForTimeout(300);
+  comprobar(!(await P('prerrevision').count()) && await P('temperatura').evaluate(e => e === document.activeElement) && await pag.getByText(/Anota la temperatura y la humedad/).isVisible(), 'sin las condiciones de la sala no se continúa: lo dice y lleva al campo');
   await P('temperatura').fill('22'); await P('humedad').fill('50');
   await P('abrir-prerrevision').click(); await pag.waitForSelector('[data-prueba="prerrevision"]');
   await P('prerrevision-continuar').click(); await pag.waitForSelector('[data-prueba="validar"]', { timeout: 10000 });

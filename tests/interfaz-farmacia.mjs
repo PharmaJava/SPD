@@ -217,7 +217,7 @@ try {
   await pag.keyboard.press('Enter'); await pag.waitForSelector('h1:has-text("Ana López")');
   comprobar(pag.url().includes(`/pacientes/${ana.id}`), 'Intro en el buscador abre la ficha');
   // Intro sin esperar a los resultados de lo último escrito: abre la ficha de lo escrito, no la de la búsqueda anterior.
-  await pag.waitForTimeout(1000); await pag.getByRole('combobox', { name: 'Buscar paciente o medicamento' }).focus(); await pag.keyboard.type('carmen'); await pag.waitForSelector('#res-global [role=option]');
+  await pag.waitForTimeout(1000); await pag.getByRole('combobox', { name: 'Buscar paciente, medicamento o lote' }).focus(); await pag.keyboard.type('carmen'); await pag.waitForSelector('#res-global [role=option]');
   await pag.keyboard.press('Control+A'); await pag.keyboard.type('jose'); await pag.keyboard.press('Enter');
   await pag.waitForSelector('h1:has-text("José")', { timeout: 5000 }).catch(() => {});
   comprobar(pag.url().includes(`/pacientes/${jose.id}`), 'Intro inmediato en el buscador abre la ficha de lo escrito («jose»), no la de la búsqueda anterior');
@@ -245,11 +245,10 @@ try {
   comprobar((await P('paciente-elegido').innerText()).includes('Ana López'), `Intro rápido en «¿De quién es la caja?» elige a Ana López (${(await P('paciente-elegido').innerText()).split('\n')[0]})`);
   // El lector manda «~» en vez de GS y un espacio de sufijo.
   await P('escaneo').fill(datamatrix('600005', '2028-12-31', 'PR2', 'SERIEPR2', '~') + ' '); await pag.keyboard.press('Enter');
-  await pag.waitForSelector('[data-prueba="resumen-envase"]'); await pag.waitForTimeout(800);
-  comprobar(await P('lote').inputValue() === 'PR2', 'con el separador «~» configurado, el lote se lee bien');
+  // Leída entera, de su tratamiento y sin avisos: se guarda sola.
+  await pag.waitForSelector('#exito', { timeout: 8000 }).catch(() => {});
+  comprobar(/PR2\b/.test(await pag.locator('#exito').innerText().catch(() => '')), 'con el separador «~» configurado, el lote se lee bien y la caja se guarda (no la da por ambigua)');
   await foto('03-caja-separador');
-  comprobar(await P('guardar').isEnabled(), 'con el separador configurado, la caja se puede guardar (no la da por ambigua)');
-  if (await P('guardar').isEnabled()) { await P('guardar').click(); await pag.waitForSelector('#exito'); }
   comprobar((await P('entradas-hoy').innerText().catch(() => '')).includes('PR2'), 'la caja leída con separador aparece en «Entradas de hoy»');
   const cajasAna = await api('listarEnvases', ana.id);
   const pr2 = cajasAna.find(e => e.lote?.startsWith('PR2'));
@@ -287,7 +286,7 @@ try {
 
   // ───────── 5. Llenar: caja equivocada ─────────
   etapa('llenar');
-  await P('empezar-llenar').click(); await pag.waitForSelector('[data-prueba="siguiente"]');
+  await P('empezar-llenar').click(); await P('modo-alveolo').click(); await pag.waitForSelector('[data-prueba="siguiente"]');
   // Lote de otra caja del blíster pero de OTRO medicamento (mismo lote y caducidad que MA2): no puede darse por buena.
   await P('escaneo-llenar').fill(datamatrix('600099', '2028-12-31', 'MA2', 'OTRA1')); await pag.keyboard.press('Enter'); await pag.waitForTimeout(800);
   const avisoLlenar = await textoContenido();
@@ -409,7 +408,7 @@ try {
   const hoyBtn2 = pag.getByRole('button', { name: /^Hoy ·/ });
   if (await hoyBtn2.isVisible().catch(() => false)) { await hoyBtn2.click(); await pag.waitForTimeout(1200); }
   comprobar(/alergia/i.test(await textoContenido()), 'avisa de la posible alergia a la amoxicilina');
-  await P('empezar-llenar').click(); await pag.waitForSelector('[data-prueba="siguiente"]');
+  await P('empezar-llenar').click(); await P('modo-alveolo').click(); await pag.waitForSelector('[data-prueba="siguiente"]');
   vueltas = 0; while (await P('siguiente').count() && vueltas++ < 200) { await P('marcar-siguiente').click(); await pag.waitForTimeout(120); }
   await P('temperatura').fill('22'); await P('humedad').fill('50');
   await P('marcar-preparado').click(); await pag.waitForSelector('[data-prueba="validar"]');

@@ -204,7 +204,7 @@ try {
   await ir(`/preparar/${ana}`); await pag.waitForSelector('[data-prueba="empezar-llenar"]'); await pag.waitForTimeout(1200);
   const botonHoy = pag.getByRole('button', { name: /^Hoy ·/ });
   if (await botonHoy.isVisible().catch(() => false)) { await botonHoy.click(); await pag.waitForTimeout(1200); }
-  await P('empezar-llenar').click(); await pag.waitForSelector('[data-prueba="siguiente"]');
+  await P('empezar-llenar').click(); await P('modo-alveolo').click(); await pag.waitForSelector('[data-prueba="siguiente"]');
   for (let i = 0; i < 3; i++) { await P('marcar-siguiente').click(); await pag.waitForTimeout(200); }
   await foto('24-preparar-llenar');
   await pag.setViewportSize({ width: 1024, height: 700 }); await foto('24-preparar-llenar-1024'); await pag.setViewportSize({ width: 1280, height: 800 });

@@ -38,7 +38,7 @@ fn epoca() -> NaiveDate {
 }
 
 /// Número de día (desde 1970-01-01 UTC) o None si la fecha no es válida.
-fn numero_dia(fecha: &str) -> Option<i64> {
+pub(crate) fn numero_dia(fecha: &str) -> Option<i64> {
     let (a, m, d) = partes_fecha_ascii(fecha)?;
     // Date.UTC(0..99, …) es 1900..1999: la comprobación de vuelta del TS lo rechaza.
     if a < 100 {
@@ -48,12 +48,12 @@ fn numero_dia(fecha: &str) -> Option<i64> {
     Some((f - epoca()).num_days())
 }
 
-fn exigir_dia(fecha: &str, que: &str) -> Result<i64, String> {
+pub(crate) fn exigir_dia(fecha: &str, que: &str) -> Result<i64, String> {
     numero_dia(fecha).ok_or_else(|| format!("{que} no es una fecha válida AAAA-MM-DD: {fecha}"))
 }
 
 /// Como `Date.prototype.toISOString().slice(0, 10)` para un número de día.
-fn iso_de_dia(n: i64) -> String {
+pub(crate) fn iso_de_dia(n: i64) -> String {
     let f = epoca() + chrono::Duration::days(n);
     iso_fecha_js(i64::from(f.year()), f.month(), f.day())
 }
@@ -66,7 +66,7 @@ fn dia_iso(n: i64) -> Result<String, String> {
 }
 
 /// 1 = lunes … 7 = domingo.
-fn dia_semana(n: i64) -> f64 {
+pub(crate) fn dia_semana(n: i64) -> f64 {
     let d = (n + 4).rem_euclid(7); // 1970-01-01 fue jueves; 0 = domingo
     if d == 0 {
         7.0
@@ -259,7 +259,11 @@ pub fn validar_pauta(pauta: &Pauta) -> Vec<String> {
         }
     }
     if pauta.dosis.is_empty() {
-        e.push("la pauta no tiene dosis".to_string());
+        // «Si precisa» no se reparte por momentos del día: cuánto y cada cuánto lo escribe el farmacéutico en las
+        // instrucciones (el editor avisa si las deja vacías). Las demás, sin dosis, no se saben preparar.
+        if pauta.patron != PatronPauta::SiPrecisa {
+            e.push("la pauta no tiene dosis".to_string());
+        }
     } else {
         let mut vistos = std::collections::HashSet::new();
         for x in &pauta.dosis {

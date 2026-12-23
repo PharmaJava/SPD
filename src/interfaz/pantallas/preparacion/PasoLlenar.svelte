@@ -16,6 +16,7 @@
   import Prerrevision from './Prerrevision.svelte';
   import { pedidor, vigente, type Pedido } from '../../lib/dominio.ts';
   import { fecha, unidades } from '../../lib/formato.ts';
+  import { recibirLecturas } from '../../lib/lector.ts';
   import '../../estilos/u2.css';
   import Leyenda from './Leyenda.svelte';
   import Mapa from './Mapa.svelte';
@@ -161,9 +162,9 @@
   // ── caja escaneada: ¿es de este blíster? ──
   // La lectura la hace el programa. Si se escanea otra caja antes de que vuelva, sólo cuenta la última.
   let lecturas = 0;
-  async function leerCaja() {
+  async function leerCaja(e?: Event) {
     const bruto = escaneo; escaneo = '';
-    if (!bruto.trim()) { marcarSiguiente(); return; }
+    if (!bruto.trim()) { marcarSiguiente(e); return; }
     const sep = ajustes?.lector.separadorGs ?? '';
     const mia = ++lecturas;
     const r = await spd.parsearGS1(bruto, { separadores: sep ? [sep] : [] });
@@ -195,40 +196,60 @@
     const t = e.target as HTMLElement | null;
     if (t && t.closest('input,textarea,select,button,a,dialog')) return;
     if (e.altKey || e.ctrlKey || e.metaKey) return;   // Alt+número es cambiar de sección (atajo global), no elegir medicamento
-    if (/^[1-9]$/.test(e.key)) { const m = evaluacion.leyenda[+e.key - 1]; if (m) { e.preventDefault(); elegir(m.tratamientoId); } }
-    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); marcarSiguiente(e); }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); marcarSiguiente(e); }
     else if (e.key === 'Backspace') { e.preventDefault(); deshacer(); }
   }
 
+  // Las cifras llegan aparte (lib/lector.ts): la primera de un código escaneado no puede elegir un medicamento.
+  function cifra(e: Event) { const m = modoLlenado === 'alveolo' ? evaluacion.leyenda[Number((e as CustomEvent<string>).detail) - 1] : undefined; if (m && !document.querySelector('dialog[open]')) elegir(m.tratamientoId); }
+  $effect(() => {
+    window.addEventListener('spd:cifra', cifra);
+    return () => window.removeEventListener('spd:cifra', cifra);
+  });
+  // Una caja escaneada sin tener el foco en el campo se comprueba igual; nunca cuenta como «Ya está puesto».
+  $effect(() => { if (modoLlenado !== 'alveolo') return; return recibirLecturas(t => { escaneo = t; void leerCaja(); }); });
+
   // ── condiciones de la sala y cierre ──
-  let temperatura = $state(''); let humedad = $state(''); let observaciones = $state('');
+  // La sala es la misma para todos los blísteres de la mañana: se recuerda la ÚLTIMA MEDIDA que ha escrito una persona (nunca un
+  // valor inventado), se dice de qué hora es y a las dos horas se vuelve a pedir. Vive en memoria y se borra al bloquear.
+  const SALA_VALE_MS = 2 * 60 * 60_000;
+  type Medida = { temperatura: string; humedad: string; cuando: number };
+  const medida = ((m: Medida | null) => (m && Date.now() - m.cuando < SALA_VALE_MS ? m : null))(leerLocal<Medida | null>('spd.sala', null));
+  let temperatura = $state(medida?.temperatura ?? ''); let humedad = $state(medida?.humedad ?? ''); let observaciones = $state('');
+  const reutilizada = $derived(!!medida && temperatura === medida.temperatura && humedad === medida.humedad);
+  const horaMedida = medida ? new Date(medida.cuando).toTimeString().slice(0, 5) : '';
+  function recordarSala() { if (!reutilizada) guardarLocal('spd.sala', { temperatura, humedad, cuando: Date.now() }); }
+  let campoTemperatura: HTMLInputElement | undefined = $state();
   let errorSala = $state('');
   let confirmando = $state(false);
   const num = (s: string) => Number(s.replace(',', '.'));
   function pedirMarcar() {
     errorSala = '';
     if (!listo) { errorSala = 'Todavía no está el orden de llenado del blíster: no se puede dar por preparado.'; return; }
-    if (!temperatura.trim() || !humedad.trim() || !Number.isFinite(num(temperatura)) || !Number.isFinite(num(humedad))) { errorSala = 'Anota la temperatura y la humedad de la sala: son un registro obligatorio de la preparación.'; return; }
+    if (!salaAnotada()) return;
     if (faltan > 0) confirmando = true; else marcar();
   }
   function marcar() { confirmando = false; prerrevision = false; onMarcar(condiciones()); }
   const condiciones = (): Condiciones => ({ temperatura: num(temperatura), humedad: num(humedad), observaciones: observaciones.trim() || undefined });
   function salaAnotada(): boolean {
-    if (!temperatura.trim() || !humedad.trim() || !Number.isFinite(num(temperatura)) || !Number.isFinite(num(humedad))) { errorSala = 'Anota la temperatura y la humedad de la sala: son un registro obligatorio de la preparación.'; return false; }
+    if (!temperatura.trim() || !humedad.trim() || !Number.isFinite(num(temperatura)) || !Number.isFinite(num(humedad))) { errorSala = 'Anota la temperatura y la humedad de la sala: son un registro obligatorio de la preparación.'; campoTemperatura?.focus(); return false; }
+    recordarSala();
     return true;
   }
 
   // ── prerrevisión (al terminar por medicamento) ──
   let prerrevision = $state(false); let errorPre = $state(''); let guardandoPdf = $state(false);
+  // El diálogo tapa los campos de la sala: se cierra y se lleva a la persona a ellos.
+  function irALaSala() { prerrevision = false; setTimeout(() => campoTemperatura?.focus(), 60); }
   function continuarPre() {
     errorPre = ''; errorSala = '';
-    if (!salaAnotada()) { errorPre = errorSala; return; }
+    if (!salaAnotada()) { irALaSala(); return; }
     if (faltan > 0) { errorPre = `En pantalla faltan ${faltan} ${faltan === 1 ? 'puesto' : 'puestos'} por marcar.`; return; }
     marcar();
   }
   async function pdfPre() {
     errorPre = ''; errorSala = '';
-    if (!salaAnotada()) { errorPre = `${errorSala} Antes de descargar la etiqueta el blíster se guarda como preparado.`; return; }
+    if (!salaAnotada()) { irALaSala(); return; }
     if (faltan > 0) { errorPre = `En pantalla faltan ${faltan} ${faltan === 1 ? 'puesto' : 'puestos'} por marcar.`; return; }
     guardandoPdf = true;
     try { errorPre = await onPdfEtiqueta(condiciones()); } finally { guardandoPdf = false; }
@@ -299,12 +320,14 @@
 
 <svelte:window onkeydown={teclaGlobal} />
 
-<div class="fila margen-s" role="group" aria-label="Modo de llenado">
-  <span class="negrita">Modo de llenado:</span>
-  <button class="btn mini" class:principal={modoLlenado === 'alveolo'} type="button" aria-pressed={modoLlenado === 'alveolo'} onclick={() => cambiarModo('alveolo')} data-prueba="modo-alveolo">Alvéolo a alvéolo</button>
-  <button class="btn mini" class:principal={modoLlenado === 'medicamento'} type="button" aria-pressed={modoLlenado === 'medicamento'} onclick={() => cambiarModo('medicamento')} data-prueba="modo-medicamento">Por medicamento</button>
+{#snippet selectorModo()}
+  <span class="espacio"></span>
+  <span class="conmutador" role="group" aria-label="Modo de llenado">
+    <button class:activo={modoLlenado === 'medicamento'} type="button" aria-pressed={modoLlenado === 'medicamento'} onclick={() => cambiarModo('medicamento')} data-prueba="modo-medicamento">Por medicamento</button>
+    <button class:activo={modoLlenado === 'alveolo'} type="button" aria-pressed={modoLlenado === 'alveolo'} onclick={() => cambiarModo('alveolo')} data-prueba="modo-alveolo">Alvéolo a alvéolo</button>
+  </span>
   <Ayuda titulo="Modo de llenado">«Alvéolo a alvéolo»: la pantalla señala el siguiente alvéolo y se marca uno a uno. «Por medicamento»: se escanea la caja de un medicamento, se encienden todos los alvéolos donde va con su cantidad y se reparte de una vez. En los dos, el farmacéutico valida después alvéolo por alvéolo. Se recuerda en este equipo.</Ayuda>
-</div>
+{/snippet}
 {#if avisoOtraCaja}<div aria-live="polite" data-prueba="aviso-otra-caja"><Nota gravedad={avisoOtraCaja.g}>{avisoOtraCaja.t}</Nota></div>{/if}
 {#if reabiertos.length}
   <div data-prueba="reabiertos"><Nota gravedad="atencion">
@@ -325,9 +348,10 @@
     <section class="tarjeta" aria-labelledby="t-sala">
       <h2 id="t-sala">Condiciones de la sala <Ayuda titulo="Condiciones de la sala">Temperatura y humedad de la zona donde se prepara, medidas al llenar. Quedan anotadas en el registro de este blíster.</Ayuda></h2>
       <div class="dos-campos">
-        <div class="campo"><label for="temp">Temperatura (°C)</label><input id="temp" bind:value={temperatura} inputmode="decimal" data-prueba="temperatura" class:error={!!errorSala && !temperatura.trim()} /></div>
+        <div class="campo"><label for="temp">Temperatura (°C)</label><input id="temp" bind:this={campoTemperatura} bind:value={temperatura} inputmode="decimal" data-prueba="temperatura" class:error={!!errorSala && !temperatura.trim()} /></div>
         <div class="campo"><label for="hum">Humedad (%)</label><input id="hum" bind:value={humedad} inputmode="decimal" data-prueba="humedad" class:error={!!errorSala && !humedad.trim()} /></div>
       </div>
+      {#if reutilizada}<p class="suave pequeno" data-prueba="sala-reutilizada" style="margin-top:0">Es la medida que anotaste a las {horaMedida}. Cámbiala si ha variado.</p>{/if}
       <div class="campo"><label for="obs">Observaciones (opcional)</label><textarea id="obs" bind:value={observaciones}></textarea></div>
       {#if errorSala}<Nota gravedad="bloqueo">{errorSala}</Nota>{/if}
       {#if errorMarcar}
@@ -340,16 +364,18 @@
 {/snippet}
 
 {#if modoLlenado === 'medicamento'}
-  <div class="apilado">
-    <LlenarPorMedicamento {evaluacion} bind:hechosLista bind:lineasHechas bind:pila {ajustes} pacienteId={pacienteIdPrep} {rol} {cambiosBloqueados} {onVerificar} onOtraCaja={pedirOtraCaja} {revisar}
-      {onOmitir} {onQuitarOmision} {onSustituir} {onQuitarSustitucion} onTerminado={() => { errorPre = ''; prerrevision = true; }} />
-    <div class="fila"><button class="btn" type="button" onclick={() => { errorPre = ''; prerrevision = true; }} disabled={!evaluacion.totalesAlveolo} data-prueba="abrir-prerrevision">Prerrevisión: total de cada alvéolo</button><span class="espacio"></span><button class="btn mini" type="button" onclick={onHoja}>Hoja de trabajo para la mesa</button></div>
-    {@render sala()}
-  </div>
+  <LlenarPorMedicamento {evaluacion} bind:hechosLista bind:lineasHechas bind:pila {ajustes} pacienteId={pacienteIdPrep} {rol} {cambiosBloqueados} {onVerificar} onOtraCaja={pedirOtraCaja} {revisar}
+    {onOmitir} {onQuitarOmision} {onSustituir} {onQuitarSustitucion} onTerminado={() => { errorPre = ''; prerrevision = true; }} cabecera={selectorModo} lateral={sala}>
+    {#snippet pie()}
+      <button class="btn mini" type="button" onclick={() => { errorPre = ''; prerrevision = true; }} disabled={!evaluacion.totalesAlveolo} data-prueba="abrir-prerrevision">Prerrevisión: total de cada alvéolo</button>
+      <button class="btn mini" type="button" onclick={onHoja}>Hoja de trabajo</button>
+    {/snippet}
+  </LlenarPorMedicamento>
 {:else}
 <div class="dos-col">
   <section class="tarjeta" aria-labelledby="t-mapa-llenar">
-    <div class="fila"><h2 id="t-mapa-llenar" class="sin-margen">Mapa del blíster</h2><span class="espacio"></span>
+    <div class="fila cab-mapa"><h2 id="t-mapa-llenar" class="sin-margen">Mapa del blíster</h2>
+      {@render selectorModo()}
       {#if evaluacion.mapas.length > 1}
         <div class="fila" role="tablist" aria-label="Blísteres">
           {#each evaluacion.mapas as m (m.indice)}
@@ -382,7 +408,7 @@
     {/if}
     <div class="fila margen-s">
       <button class="btn mini" type="button" onclick={deshacer} disabled={!hechosLista.length}>Deshacer el último <span class="atajo">Retroceso</span></button>
-      <button class="btn mini" type="button" onclick={onHoja}>Hoja de trabajo para la mesa</button>
+      <button class="btn mini" type="button" onclick={onHoja}>Hoja de trabajo</button>
       <span class="espacio"></span>
       <span class="suave" data-prueba="total-avance">{totalHechos} de {tareas.length} puestos</span>
     </div>
@@ -394,8 +420,8 @@
       <div class="campo">
         <label for="escanear-caja">Escanea la caja que vas a usar</label>
         <input id="escanear-caja" bind:this={campoEscaneo} bind:value={escaneo} placeholder="Pasa el lector…" autocomplete="off"
-          onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void leerCaja(); } }} data-prueba="escaneo-llenar" />
-        <span class="ayuda" data-prueba="pista-legible">¿El lector no lee el código? Escribe el texto que va debajo, con los paréntesis.</span>
+          onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void leerCaja(e); } }} data-prueba="escaneo-llenar" />
+        <span class="ayuda" data-prueba="pista-legible">Si el lector no lo lee, escribe el texto de debajo, con los paréntesis.</span>
       </div>
       <Leyenda leyenda={evaluacion.leyenda} {activo} {progreso} seleccionable mostrarDescripcion onElegir={elegir} />
       {#if medActivo}

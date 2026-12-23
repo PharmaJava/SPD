@@ -39,6 +39,16 @@ export type EstadoPreparacion = 'borrador' | 'preparado' | 'validado' | 'entrega
 // ───────────────────────────── Sistema ─────────────────────────────
 
 export interface UsuarioPublico { id: number; nombre: string; iniciales: string; rol: RolUsuario }
+/** Fila de la gestión de usuarios: también los desactivados (no se borra a nadie: su nombre sigue en el historial). */
+export interface UsuarioGestion extends UsuarioPublico {
+  numColegiado: string | null;
+  activo: boolean;
+  /** Cuándo se desactivó. */
+  bajaEn: string | null;
+  /** El programa se abre solo con este usuario, sin pedir nada. */
+  entraSolo: boolean;
+}
+export type UsuarioGestionado = UsuarioGestion & { avisos?: string[] };
 
 export interface EstadoSistema {
   /** ¿Existe ya una base de datos creada (primer uso hecho)? */
@@ -232,6 +242,16 @@ export interface ApiSistema {
   cerrarSesion(): Promise<Resultado<null>>;
   /** `avisos`: no bloquean (p. ej. otro usuario con las mismas iniciales, que saldrían iguales en los registros impresos). */
   crearUsuario(u: { nombre: string; iniciales: string; rol: RolUsuario; numColegiado?: string; pin: string }): Promise<Resultado<UsuarioPublico & { avisos?: string[] }>>;
+  /** Todos los usuarios, también los desactivados. Sólo el titular, como los cuatro siguientes: todos con motivo y auditados. */
+  listarUsuariosGestion(): Promise<Resultado<UsuarioGestion[]>>;
+  /** Deja de poder entrar y validar. Ni a uno mismo ni al último titular. Si el programa se abría con su cuenta, deja de hacerlo. */
+  desactivarUsuario(id: number, motivo: string): Promise<Resultado<UsuarioGestionado>>;
+  reactivarUsuario(id: number, motivo: string): Promise<Resultado<UsuarioGestionado>>;
+  cambiarRolUsuario(id: number, rol: RolUsuario, motivo: string): Promise<Resultado<UsuarioGestionado>>;
+  /** Pone un PIN nuevo a OTRA persona (el propio, con `cambiarMiPin`). */
+  restablecerPin(id: number, pin: string, motivo: string): Promise<Resultado<UsuarioGestionado>>;
+  /** Cada cual cambia su PIN escribiendo el actual, con el mismo límite de intentos que al entrar. */
+  cambiarMiPin(actual: string, nuevo: string): Promise<Resultado<void>>;
 
   obtenerFarmacia(): Promise<Resultado<DatosFarmacia>>;
   guardarFarmacia(d: DatosFarmacia): Promise<Resultado<DatosFarmacia>>;
@@ -268,10 +288,12 @@ export interface PacienteDto {
   centroId?: number | null; planta?: string | null; habitacion?: string | null; necesitaBraille: boolean; letraGrande: boolean;
   estado: EstadoPaciente; motivoEstado?: string | null; altaEn: string; bajaEn?: string | null;
   proximaRevision?: string | null; notas?: string | null;
+  /** Sólo en obtenerPaciente y si no está activo: desde qué día está pausado, de baja… (AAAA-MM-DD). */
+  estadoDesde?: string | null;
   /** Sólo al guardar (guardarPaciente): avisos que no bloquean, p. ej. posible paciente duplicado (mismo nombre, apellidos y fecha de nacimiento). */
   avisos?: string[];
 }
-export type NuevoPaciente = Omit<PacienteDto, 'id' | 'idPublico' | 'altaEn' | 'bajaEn' | 'estado' | 'motivoEstado'> & { id?: number };
+export type NuevoPaciente = Omit<PacienteDto, 'id' | 'idPublico' | 'altaEn' | 'bajaEn' | 'estado' | 'motivoEstado' | 'estadoDesde'> & { id?: number };
 
 /** Fila de la lista de pacientes: lo que hace falta para decidir sin abrir la ficha. */
 export interface PacienteResumen {
@@ -299,6 +321,8 @@ export interface CentroDto { id: number; nombre: string; direccion?: string | nu
 
 export interface MedicamentoDto {
   cn: string; nombre: string; nregistro?: string | null; principiosActivos?: string | null; laboratorio?: string | null;
+  /** Para rellenar un tratamiento nuevo (editable). `dosisTexto` sólo si es un dato propio del catálogo, nunca sacada del nombre. */
+  propuestaTratamiento?: { principioActivo: string; dosisTexto?: string };
   formaFarmaceutica?: string | null; unidadesEnvase?: number | null; receta?: boolean | null; estupefaciente: boolean; psicotropo: boolean;
   descripcionFisica?: string | null; color?: string | null; forma?: string | null; marcasGrabado?: string | null; ranurado?: boolean | null;
   descripcionEstado: 'sin_datos' | 'propuesta' | 'confirmada';
@@ -366,12 +390,28 @@ export interface TratamientoDto {
   indicacion?: string | null; emblistable: boolean; motivoNoEmblistable?: string | null; notaFarmaceutico?: string | null;
   creadoEn: string; finalizadoEn?: string | null; motivoFin?: string | null;
   pautas: PautaDto[];
-  /** Resumen legible de la pauta vigente hoy: «1 desayuno + 1 cena, a diario». */
+  /** Resumen legible de la pauta vigente hoy: «1 desayuno + 1 cena, a diario, hasta el 08/01/2027», «La pauta terminó el…». */
   pautaVigenteTexto: string;
+  /** Último día con pauta, si lo tiene. Terminada: sigue abierto, pero no entra en más blísteres. */
+  finPauta?: { hasta: string; terminada: boolean; /** «hasta el 08/01/2027» o «terminó el…». */ texto: string; /** Las cajas llegan hasta ese día. */ cubierta: boolean };
+  /** «Instrucciones para la toma» de la pauta de hoy. */
+  instruccionesVigentes?: string;
   coberturaDias: number | null;
   medicamento?: MedicamentoDto | null;
   /** Avisos de seguridad de la pauta (semanal de alto riesgo, fracciones, blísteres ya preparados afectados…). */
   avisos?: string[];
+  /** Al guardarlo, al guardar su pauta o al finalizarlo: blísteres ya hechos que han quedado mal por él. */
+  blisteresAfectados?: BlisterAfectadoDto[];
+}
+/** Blíster preparado, validado o entregado que ya no coincide con el tratamiento de hoy. Se calcula: no se marca como «visto». */
+export interface BlisterAfectadoDto {
+  preparacionId: number; idPublico: string; pacienteId: number; paciente: string; estado: EstadoPreparacion; fechaInicio: string; fechaFin: string;
+  /** `texto` sigue a «Este blíster…»; `aviso` es la frase entera, con el blíster y lo que se puede hacer. */
+  desajustes: { tratamientoId: number; texto: string; aviso: string }[];
+  /** «Corrígelo o da instrucciones al paciente.» (depende de si está validado y de si ya ha empezado). */
+  queHacer: string;
+  /** Sirve «Corregir» (validado o entregado y sin empezar). */
+  sePuedeCorregir: boolean;
 }
 
 export interface EnvaseDto {
@@ -465,6 +505,10 @@ export interface EvaluacionPreparacion extends ResultadoPreparacion {
     omitido?: string | null;
     /** Nombre del medicamento al que sustituye en este blíster. */
     sustituyeA?: string | null;
+    /** «Instrucciones para la toma» en los días de este blíster: salen en la hoja del paciente. */
+    instrucciones?: string[];
+    /** Nota del farmacéutico: interna (al preparar y en la hoja de trabajo), no sale en los papeles del paciente. */
+    nota?: string;
   }[];
   /** Celdas ya resueltas: qué hay en cada alvéolo (pintar sin recalcular nada). */
   alveolos: { mapa: number; fila: number; columna: number; fecha: string | null; momentoId: number; contenido: { tratamientoId: number; unidades: number; envaseId?: number; lote?: string }[] }[];
@@ -533,20 +577,49 @@ export interface ResultadoGestionSinFirma {
 }
 
 export interface TareaHoy { tipo: string; gravedad: 'bloqueo' | 'atencion' | 'info'; texto: string; pacienteId?: number; accion?: string }
+/** 'acabado' = ya no tiene blíster · 'pronto' = se le acaba en una semana o menos · 'primero' = nunca ha tenido · 'mas_adelante' = cubierto de sobra. */
+export type SituacionAgenda = 'acabado' | 'pronto' | 'primero' | 'mas_adelante';
+export interface PlanAgenda {
+  situacion: SituacionAgenda;
+  /** Último día cubierto por un blíster no anulado. */
+  ultimoFin: string | null;
+  /** Primer día sin blíster (nunca antes de hoy): el que se propone para empezar. null si es el primero. */
+  desdeSugerido: string | null;
+  /** Días hasta quedarse sin blíster: 1 = se acaba hoy; 0 o menos = ya no tiene. */
+  dias: number | null;
+}
+/** A quién le toca blíster, desde cuándo y qué le falta. */
+export interface FilaAgenda extends PlanAgenda {
+  pacienteId: number; paciente: string; centroId: number | null; centro: string | null; planta: string | null; habitacion: string | null;
+  /** El último blíster (el que marca `ultimoFin`) aún no lo tiene el paciente. */
+  sinEntregar: boolean;
+  coberturaDias: number | null; faltaConsentimiento: boolean;
+}
 export interface PanelHoy {
   fecha: string;
   tareas: TareaHoy[];
   cifras: { pacientesActivos: number; preparacionesPendientes: number; cajasQueCaducan: number; pacientesSinCobertura: number; fichasIncompletas: number };
   copias: EstadoCopias;
+  /** Pacientes en servicio con algo que emblistar, por orden de urgencia. */
+  agenda: FilaAgenda[];
 }
 
 export interface ApiClinica {
   panelHoy(): Promise<Resultado<PanelHoy>>;
+  /** Desde qué día se propone el próximo blíster de un paciente (el siguiente al último que tiene). */
+  sugerirInicio(pacienteId: number): Promise<Resultado<PlanAgenda>>;
 
   listarPacientes(filtro?: { texto?: string; estado?: EstadoPaciente | 'todos'; centroId?: number; origen?: OrigenPaciente; centroTipo?: TipoCentro }): Promise<Resultado<PacienteResumen[]>>;
   obtenerPaciente(id: number): Promise<Resultado<PacienteDto>>;
   guardarPaciente(p: NuevoPaciente): Promise<Resultado<PacienteDto>>;
   darDeBajaPaciente(id: number, motivo: string, estado: Exclude<EstadoPaciente, 'activo'>): Promise<Resultado<PacienteDto>>;
+  /** Vuelve al servicio quien está pausado o de baja (con motivo). De «fallecido» sólo con `fueUnError = true` (se marcó por error). */
+  reactivarPaciente(id: number, motivo: string, fueUnError?: boolean): Promise<Resultado<PacienteDto>>;
+  /**
+   * Revisión del tratamiento hecha hoy: guarda la fecha de la próxima (AAAA-MM-DD). La nota queda en la auditoría del paciente.
+   * Sólo farmacéutico o titular.
+   */
+  registrarRevision(r: { pacienteId: number; proxima: string; nota?: string }): Promise<Resultado<PacienteDto>>;
   listarCentros(): Promise<Resultado<CentroDto[]>>;
   guardarCentro(c: Omit<CentroDto, 'id' | 'tipo' | 'activo'> & { id?: number; tipo?: TipoCentro; activo?: boolean }): Promise<Resultado<CentroDto>>;
   /** Devuelve el centro con ese nombre (sin distinguir mayúsculas, tildes ni espacios) o lo crea con el tipo dado. */
@@ -571,6 +644,8 @@ export interface ApiClinica {
   /** Añade una versión nueva de la pauta (la anterior queda en el historial). */
   guardarPauta(tratamientoId: number, pauta: PautaDto): Promise<Resultado<TratamientoDto>>;
   finalizarTratamiento(id: number, motivo: string): Promise<Resultado<TratamientoDto>>;
+  /** Blísteres hechos que ya no coinciden con el tratamiento de hoy, hasta que se corrijan. Sin paciente: los de todos los activos. */
+  blisteresAfectados(pacienteId?: number): Promise<Resultado<BlisterAfectadoDto[]>>;
 
   listarEnvases(pacienteId: number, incluirCerrados?: boolean): Promise<Resultado<EnvaseDto[]>>;
   /** Comprueba una entrada SIN guardar (para enseñar bloqueos y avisos mientras se teclea). */
@@ -688,6 +763,12 @@ export interface ApiClinica {
   /** Blísteres en los que se usó un lote y cajas de ese lote en custodia. Queda auditado (quién buscó y qué lote). */
   buscarPorLote(p: { lote: string; cn?: string }): Promise<Resultado<ResultadoBuscarLote>>;
   listarAlertasCalidad(): Promise<Resultado<AlertaCalidadDto[]>>;
+  /** A quién afectaría una alerta ANTES de guardarla (con `importarAlertaCalidad`). No guarda ni consulta nada en internet. */
+  previsualizarAlertaCalidad(a: { referencia: string; cn?: string; lote?: string; fecha?: string; descripcion?: string; url?: string }): Promise<Resultado<AfectadosAlerta>>;
+  /** A quién afecta hoy una alerta ya registrada. Queda auditado, como la búsqueda por lote. */
+  afectadosAlertaCalidad(id: number): Promise<Resultado<AfectadosAlerta>>;
+  /** La misma lista para imprimir, con teléfonos y hueco para anotar el aviso. */
+  vistaAfectadosAlerta(id: number): Promise<Resultado<VistaImprimible>>;
   /** Tabla de blísteres con filtros, orden y páginas. Sin `incluirHistorico` no salen los entregados ni los anulados. */
   consultarBlisteres(f?: FiltroBlisteres): Promise<Resultado<PaginaBlisteres>>;
   /** Blísteres preparados que esperan la validación, agrupados por paciente. */
@@ -713,7 +794,25 @@ export interface CajaConLote {
   envaseId: number; pacienteId: number; pacienteNombre: string; cn: string; medicamento: string;
   lote: string; caducidad: string; estado: string; unidadesRestantes: number;
 }
-export interface AlertaCalidadDto { id: number; referencia: string; cn?: string | null; lote?: string | null; fecha?: string | null; descripcion?: string | null }
+export interface AlertaCalidadDto { id: number; referencia: string; cn?: string | null; lote?: string | null; fecha?: string | null; descripcion?: string | null;
+  /** Nota oficial: sólo llega si es de la web de la AEMPS. */
+  url?: string }
+/** Paciente al que afecta una alerta. `contacto` («nombre: teléfono») sólo si ni él ni su centro tienen teléfono. */
+export interface PacienteAfectado { id: number; nombre: string; centro: string | null; habitacion: string | null; telefono: string | null; centroTelefono: string | null; contacto: string | null }
+export interface CajaAfectada { envaseId: number; paciente: PacienteAfectado; medicamento: string; cn: string; lote: string; caducidad: string; unidadesRestantes: number; aparte: boolean }
+export interface BlisterAfectado {
+  preparacionId: number; idPublico: string; paciente: PacienteAfectado; fechaInicio: string; fechaFin: string; estado: EstadoPreparacion;
+  entregadoEn: string | null; /** Entregado y sin terminar: lo está tomando. */ enCurso: boolean; contenido: string;
+}
+export interface AfectadosAlerta {
+  /** La alerta ya registrada; `null` si todavía no lo está. */
+  id: number | null; referencia: string; cn: string | null; lote: string | null; fecha: string | null; descripcion: string | null; url: string | null;
+  /** Sin lote, la alerta es de TODOS los lotes de ese CN. */
+  alcance: 'lote_del_medicamento' | 'lote_de_cualquier_medicamento' | 'todos_los_lotes';
+  medicamento: string | null;
+  cajas: CajaAfectada[]; /** Devueltas: las tiene el paciente. */ cajasEnCasa: CajaAfectada[];
+  blisteresSinEntregar: BlisterAfectado[]; blisteresEntregados: BlisterAfectado[]; avisos: string[];
+}
 export interface ResultadoBuscarLote {
   busqueda: { lote: string; cn?: string; claveLote: string; claveCn?: string };
   blisteres: BlisterConLote[]; cajas: CajaConLote[]; alertas: AlertaCalidadDto[];
@@ -877,6 +976,8 @@ export interface ApiDominio {
   normalizarCN(entrada: string): Promise<Resultado<string | null>>;
   tomasDelPeriodo(pauta: PautaDto, desde: string, hasta: string): Promise<Resultado<TomaDia[]>>;
   avisosPauta(pauta: PautaDto, principioActivo?: string): Promise<Resultado<string[]>>;
+  /** Qué pasa al terminar la pauta que se está escribiendo y qué le va a faltar a la hoja del paciente. */
+  explicarPauta(pauta: PautaDto, emblistable: boolean, hoy: string): Promise<Resultado<{ fin?: { texto: string; atencion: boolean }; avisos: string[] }>>;
   normalizarConfigImpresion(raw: unknown): Promise<Resultado<ConfigImpresion>>;
   tamanoDeEtiqueta(config: ConfigImpresion, modo?: ModoImpresion): Promise<Resultado<{ anchoMm: number; altoMm: number }>>;
   componerImpresion(htmlEtiqueta: string, config: ConfigImpresion, modo?: ModoImpresion, copias?: number): Promise<Resultado<HtmlComponer>>;
@@ -908,6 +1009,8 @@ export interface ApiDominio {
   hojaCalibracion(tipo: TipoBlister, calibracion?: Calibracion): Promise<Resultado<HtmlComponer>>;
   /** Cuadrícula de la mesa de luz a tamaño real con estas celdas encendidas (error = no se enciende nada). */
   dibujoMesaLuz(tipo: TipoBlister, celdas: CeldaIluminada[]): Promise<Resultado<DibujoMesa>>;
+  /** Fecha que se propone para la próxima revisión del tratamiento contando desde `hoy` (AAAA-MM-DD). */
+  proponerRevision(hoy: string): Promise<Resultado<string>>;
 }
 
 export type ApiSpd = ApiSistema & ApiClinica & ApiExterna & ApiDominio;

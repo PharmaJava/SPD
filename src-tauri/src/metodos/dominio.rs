@@ -22,6 +22,7 @@ use spd_dominio::etiquetas_hoja::{
     ESCALA_MIN_PCT, MODOS_IMPRESION,
 };
 use spd_dominio::gs1::{normalizar_cn, parsear_gs1, OpcionesGS1, GS};
+use spd_dominio::indicaciones::explicar_pauta;
 use spd_dominio::llenado::{comprobar_caja_escaneada, CajaLeida, PasoLlenado};
 use spd_dominio::mesa_luz::{dibujo_mesa, CeldaIluminada};
 use spd_dominio::origen_paciente::{
@@ -30,6 +31,7 @@ use spd_dominio::origen_paciente::{
 };
 use spd_dominio::otra_caja::conciliar_llenado;
 use spd_dominio::preparacion::{bloqueos_para_mostrar, Bloqueo, UnidadesParaMostrar};
+use spd_dominio::situacion_paciente::proponer_proxima_revision;
 use spd_dominio::tipo_blister::{
     componer_en_tarjeta, hoja_calibracion, normalizar_tipo_blister, tipo_blister_de_partida,
     validar_tipo_blister, Calibracion, TipoBlister, CALIBRACION_MAX_MM,
@@ -51,6 +53,7 @@ pub const METODOS: &[&str] = &[
     "normalizarCN",
     "tomasDelPeriodo",
     "avisosPauta",
+    "explicarPauta",
     "normalizarConfigImpresion",
     "tamanoDeEtiqueta",
     "componerImpresion",
@@ -71,6 +74,7 @@ pub const METODOS: &[&str] = &[
     "componerEnTarjeta",
     "hojaCalibracion",
     "dibujoMesaLuz",
+    "proponerRevision",
 ];
 
 /// Constantes de regla que la interfaz enseña (topes en la ayuda de un campo, listas de opciones…).
@@ -247,6 +251,15 @@ pub fn despachar(_estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Va
             let pa: Option<String> = arg_opcional(args, 1)?;
             Ok(avisos_pauta(&pauta, pa.as_deref()))
         }),
+        // explicarPauta(pauta, emblistable, hoy) → { fin?, avisos }
+        "explicarPauta" => responder(|| {
+            let pauta: Pauta = arg(args, 0)?;
+            let emblistable: bool = arg(args, 1)?;
+            let hoy: String = arg(args, 2)?;
+            // Las instrucciones no son parte de la pauta que se calcula: vienen en el mismo objeto.
+            let instrucciones = args[0].get("instrucciones").and_then(Value::as_str);
+            regla(explicar_pauta(&pauta, instrucciones, emblistable, &hoy))
+        }),
         // normalizarConfigImpresion(raw: unknown) → ConfigImpresion
         "normalizarConfigImpresion" => responder(|| {
             let raw = args.first().cloned().unwrap_or(Value::Null);
@@ -382,6 +395,12 @@ pub fn despachar(_estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Va
                 tipo.columnas as usize,
                 &celdas,
             ))
+        }),
+        // proponerRevision(hoy: string) → string
+        "proponerRevision" => responder(|| {
+            let hoy: String = arg(args, 0)?;
+            proponer_proxima_revision(&hoy)
+                .ok_or_else(|| ErrorSpd::new("La fecha de hoy no es válida.", COD_DOMINIO))
         }),
         _ => return None,
     })
@@ -523,6 +542,13 @@ mod pruebas {
     }
 
     #[test]
+    fn la_proxima_revision_se_propone_a_seis_meses() {
+        let r = llamar("proponerRevision", json!(["2026-08-31"]));
+        assert_eq!(r["datos"], "2027-02-28", "{r}");
+        assert_eq!(llamar("proponerRevision", json!(["ayer"]))["ok"], false);
+    }
+
+    #[test]
     fn constantes_son_las_del_dominio() {
         let r = llamar("constantesDominio", json!([]));
         igual_que(&r, constantes());
@@ -621,6 +647,22 @@ mod pruebas {
         let pa: Pauta = serde_json::from_value(alta.clone()).unwrap();
         let r = llamar("avisosPauta", json!([alta]));
         igual_que(&r, avisos_pauta(&pa, None));
+    }
+
+    #[test]
+    fn explicar_la_pauta_lee_las_instrucciones_del_mismo_objeto() {
+        let mut v = pauta();
+        v["vigenteHasta"] = json!("2026-01-10");
+        let p: Pauta = serde_json::from_value(v.clone()).unwrap();
+        let r = llamar("explicarPauta", json!([v, false, "2026-01-02"]));
+        igual_que(&r, explicar_pauta(&p, None, false, "2026-01-02").unwrap());
+        assert_eq!(r["datos"]["avisos"].as_array().unwrap().len(), 1, "{r}");
+        assert!(r["datos"]["fin"]["texto"].is_string(), "{r}");
+        v["instrucciones"] = json!("un sobre en agua");
+        let r = llamar("explicarPauta", json!([v, false, "2026-01-02"]));
+        assert_eq!(r["datos"]["avisos"], json!([]), "{r}");
+        let r = llamar("explicarPauta", json!([v, false, "ayer"]));
+        assert_eq!(r["codigo"], COD_DOMINIO);
     }
 
     #[test]

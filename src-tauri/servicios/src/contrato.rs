@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 pub use spd_dominio::actualizaciones::VersionPublicada;
+pub use spd_dominio::agenda::PlanAgenda;
 pub use spd_dominio::alertas_calidad::TrazabilidadAlerta;
 pub use spd_dominio::aptitud_spd::Clasificacion;
 pub use spd_dominio::cambios_blister::{OmisionPreparacion, OrigenVerificacion};
@@ -596,6 +597,32 @@ pub struct UsuarioCreado {
     pub avisos: Option<Vec<String>>,
 }
 
+/// Fila de la gestión de usuarios (`listarUsuariosGestion`): también los desactivados.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UsuarioGestion {
+    #[serde(flatten)]
+    pub usuario: UsuarioPublico,
+    #[serde(default)]
+    pub num_colegiado: Option<String>,
+    pub activo: bool,
+    /// Cuándo se desactivó.
+    #[serde(default)]
+    pub baja_en: Option<String>,
+    /// El programa se abre solo con este usuario, sin pedir nada.
+    pub entra_solo: bool,
+}
+
+/// `UsuarioGestion & { avisos?: string[] }`: resultado de desactivar, reactivar, cambiar la función o el PIN.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UsuarioGestionado {
+    #[serde(flatten)]
+    pub usuario: UsuarioGestion,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avisos: Option<Vec<String>>,
+}
+
 /// Elemento de `guardarMomentos`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -806,6 +833,9 @@ pub struct PacienteDto {
     pub proxima_revision: Option<String>,
     #[serde(default)]
     pub notas: Option<String>,
+    /// Sólo en `obtenerPaciente` y si no está activo: desde qué día (AAAA-MM-DD) está pausado, de baja…
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub estado_desde: Option<String>,
     /// Sólo al guardar: avisos que no bloquean (posible duplicado).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub avisos: Option<Vec<String>>,
@@ -868,6 +898,18 @@ pub struct NuevoPaciente {
     pub notas: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub avisos: Option<Vec<String>>,
+}
+
+/// `registrarRevision`: revisión del tratamiento hecha hoy, con la fecha de la próxima.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RevisionHecha {
+    #[serde(serialize_with = "numero::serialize")]
+    pub paciente_id: f64,
+    /// AAAA-MM-DD.
+    pub proxima: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nota: Option<String>,
 }
 
 /// Fila de la lista de pacientes.
@@ -1109,6 +1151,16 @@ pub enum SpdAptitud {
     NoApto,
 }
 
+/// Lo que el catálogo sabe para rellenar un tratamiento nuevo (editable). La dosis sólo si es un dato propio del
+/// catálogo: no se deduce del nombre.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PropuestaTratamiento {
+    pub principio_activo: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dosis_texto: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MedicamentoDto {
@@ -1118,6 +1170,8 @@ pub struct MedicamentoDto {
     pub nregistro: Option<String>,
     #[serde(default)]
     pub principios_activos: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub propuesta_tratamiento: Option<PropuestaTratamiento>,
     #[serde(default)]
     pub laboratorio: Option<String>,
     #[serde(default)]
@@ -1427,6 +1481,50 @@ pub struct PautaDto {
     pub dosis: Vec<DosisPautaDto>,
 }
 
+/// En qué ya no coincide un blíster hecho con el tratamiento de hoy.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesajusteDto {
+    pub tratamiento_id: i64,
+    /// Sigue a «Este blíster…»: «contiene la pauta anterior de Enalapril 20 mg del jue 07/01/2027 al dom 10/01/2027».
+    pub texto: String,
+    /// La frase entera, con el blíster y lo que se puede hacer.
+    pub aviso: String,
+}
+
+/// Blíster preparado, validado o entregado que ya no coincide con el tratamiento de hoy (docs/04 §4.6).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlisterAfectadoDto {
+    pub preparacion_id: i64,
+    pub id_publico: String,
+    pub paciente_id: i64,
+    /// Nombre completo.
+    pub paciente: String,
+    pub estado: String,
+    pub fecha_inicio: String,
+    pub fecha_fin: String,
+    pub desajustes: Vec<DesajusteDto>,
+    /// «Corrígelo o da instrucciones al paciente.» (depende de si está validado y de si ya ha empezado).
+    pub que_hacer: String,
+    /// Sirve «Corregir» (validado o entregado y sin empezar).
+    pub se_puede_corregir: bool,
+}
+
+/// Fin del tratamiento según sus pautas (`TratamientoDto.finPauta`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FinPautaDto {
+    /// AAAA-MM-DD.
+    pub hasta: String,
+    /// Ese día ya ha pasado: el tratamiento sigue abierto, pero no entra en más blísteres.
+    pub terminada: bool,
+    /// «hasta el 08/01/2027» o «terminó el 08/01/2027».
+    pub texto: String,
+    /// Las cajas que tiene llegan hasta ese día: no hay que pedir más.
+    pub cubierta: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TratamientoDto {
@@ -1451,15 +1549,21 @@ pub struct TratamientoDto {
     pub motivo_fin: Option<String>,
     pub pautas: Vec<PautaDto>,
     pub pauta_vigente_texto: String,
+    /// Último día con pauta, si el tratamiento lo tiene.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fin_pauta: Option<FinPautaDto>,
+    /// «Instrucciones para la toma» de la pauta de hoy.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instrucciones_vigentes: Option<String>,
     #[serde(serialize_with = "numero::opcional::serialize")]
     pub cobertura_dias: Option<f64>,
     #[serde(default)]
     pub medicamento: Option<MedicamentoDto>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub avisos: Option<Vec<String>>,
-    /// No está en `api.ts`, pero el servicio TS lo devuelve (`TratamientoConAvisos` de clinica/tratamientos.ts).
+    /// Al guardar el tratamiento o su pauta, o al finalizarlo: los blísteres ya hechos que han quedado mal por él.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub blisteres_afectados: Option<Vec<Value>>,
+    pub blisteres_afectados: Option<Vec<BlisterAfectadoDto>>,
 }
 
 /// Parámetro de `guardarTratamiento`.
@@ -1838,6 +1942,13 @@ pub struct ElementoLeyenda {
     /// «Nombre (CN …)» del medicamento al que sustituye en este blíster.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sustituye_a: Option<String>,
+    /// «Instrucciones para la toma» de la pauta que manda en los días de este blíster, tal como las escribió el
+    /// farmacéutico (una por tramo, con sus fechas, si cambian). Se imprimen en la hoja del paciente.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub instrucciones: Vec<String>,
+    /// Nota del farmacéutico: INTERNA. Se ve al preparar y en la hoja de trabajo; no sale en los papeles del paciente.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nota: Option<String>,
 }
 
 /// Elemento de `alveolos[].contenido`.
@@ -2366,6 +2477,26 @@ pub struct TareaHoy {
     pub accion: Option<String>,
 }
 
+/// Una línea de la agenda de «Hoy»: a quién le toca blíster, desde cuándo y qué le falta para poder prepararlo.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FilaAgenda {
+    pub paciente_id: i64,
+    pub paciente: String,
+    pub centro_id: Option<i64>,
+    pub centro: Option<String>,
+    pub planta: Option<String>,
+    pub habitacion: Option<String>,
+    #[serde(flatten)]
+    pub plan: PlanAgenda,
+    /// El último blíster (el que marca `ultimo_fin`) está hecho o a medias, pero aún no lo tiene el paciente.
+    pub sin_entregar: bool,
+    /// Días que cubren las cajas en custodia (el tratamiento que menos). `None` si no se puede calcular.
+    pub cobertura_dias: Option<i64>,
+    /// Falta el consentimiento del servicio y la farmacia lo exige: se puede preparar, pero no validar.
+    pub falta_consentimiento: bool,
+}
+
 /// `PanelHoy.cifras`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -2384,6 +2515,8 @@ pub struct PanelHoy {
     pub tareas: Vec<TareaHoy>,
     pub cifras: CifrasHoy,
     pub copias: EstadoCopias,
+    /// Pacientes en servicio con algo que emblistar, por orden de urgencia.
+    pub agenda: Vec<FilaAgenda>,
 }
 
 // ───────────────────────────── Externo ─────────────────────────────
@@ -2509,6 +2642,93 @@ pub struct AlertaCalidadDto {
     pub fecha: Option<String>,
     #[serde(default)]
     pub descripcion: Option<String>,
+    /// Nota oficial. Sólo si es de la web de la AEMPS: cualquier otra dirección no se enseña.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+
+/// Paciente al que afecta una alerta, con los teléfonos para avisarle.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PacienteAfectado {
+    pub id: i64,
+    pub nombre: String,
+    #[serde(default)]
+    pub centro: Option<String>,
+    #[serde(default)]
+    pub habitacion: Option<String>,
+    #[serde(default)]
+    pub telefono: Option<String>,
+    #[serde(default)]
+    pub centro_telefono: Option<String>,
+    /// «Nombre: teléfono» del primer contacto, sólo si ni el paciente ni su centro tienen teléfono.
+    #[serde(default)]
+    pub contacto: Option<String>,
+}
+
+/// Caja afectada por una alerta.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CajaAfectada {
+    pub envase_id: i64,
+    pub paciente: PacienteAfectado,
+    pub medicamento: String,
+    pub cn: String,
+    pub lote: String,
+    pub caducidad: String,
+    pub unidades_restantes: f64,
+    /// Va aparte del blíster (insulina, jarabes…).
+    pub aparte: bool,
+}
+
+/// Blíster que lleva alguna caja afectada.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlisterAfectado {
+    pub preparacion_id: i64,
+    pub id_publico: String,
+    pub paciente: PacienteAfectado,
+    pub fecha_inicio: String,
+    pub fecha_fin: String,
+    pub estado: EstadoPreparacion,
+    #[serde(default)]
+    pub entregado_en: Option<String>,
+    /// Entregado y todavía sin terminar: el paciente lo está tomando.
+    pub en_curso: bool,
+    /// Medicamentos y lotes afectados que lleva dentro.
+    pub contenido: String,
+}
+
+/// `previsualizarAlertaCalidad` y `afectadosAlertaCalidad`: a quién afecta una alerta.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AfectadosAlerta {
+    /// La alerta ya registrada (al previsualizar: `null` si todavía no lo está).
+    #[serde(default)]
+    pub id: Option<i64>,
+    pub referencia: String,
+    #[serde(default)]
+    pub cn: Option<String>,
+    #[serde(default)]
+    pub lote: Option<String>,
+    #[serde(default)]
+    pub fecha: Option<String>,
+    #[serde(default)]
+    pub descripcion: Option<String>,
+    #[serde(default)]
+    pub url: Option<String>,
+    pub alcance: spd_dominio::alta_alerta::AlcanceAlerta,
+    /// Nombre del medicamento de ese CN, si está en el catálogo.
+    #[serde(default)]
+    pub medicamento: Option<String>,
+    /// En la farmacia: hay que apartarlas.
+    pub cajas: Vec<CajaAfectada>,
+    /// Devueltas al paciente: las tiene en casa.
+    pub cajas_en_casa: Vec<CajaAfectada>,
+    pub blisteres_sin_entregar: Vec<BlisterAfectado>,
+    /// Primero los que el paciente todavía está tomando.
+    pub blisteres_entregados: Vec<BlisterAfectado>,
+    pub avisos: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

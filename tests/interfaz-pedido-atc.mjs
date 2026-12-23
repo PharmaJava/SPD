@@ -137,7 +137,7 @@ try {
   await ir('/hoy'); await pag.waitForSelector('[data-prueba="resumen-pedido"]');
   await pag.waitForFunction(() => !document.querySelector('[data-prueba="resumen-pedido"]')?.textContent?.includes('Calculando'));
   const resumen = await P('resumen-pedido').innerText();
-  comprobar(/faltan 1 medicamento/.test(resumen) && /14 días/.test(resumen), `«Hoy» resume lo que falta para 14 días (${resumen.replace(/\s+/g, ' ')})`);
+  comprobar(/Falta 1 medicamento/.test(resumen) && /14 días/.test(resumen), `«Hoy» resume lo que falta para 14 días (${resumen.replace(/\s+/g, ' ')})`);
   comprobar(/1 para revisar a mano/.test(resumen), '«Hoy» dice que hay un tratamiento para revisar a mano');
   await P('resumen-pedido').scrollIntoViewIfNeeded(); await foto('01-hoy-resumen-pedido');
 
@@ -194,10 +194,10 @@ try {
   await pag.waitForSelector('[data-prueba="paciente-elegido"]');
   // Bloques en otro orden y con espacios, como se teclea mirando la caja.
   await P('escaneo').fill(`(01)${gtin('600001')} (10)MLEG1 (17)${aammdd('2028-11-30')} (21)SERIELEG1`); await pag.keyboard.press('Enter');
-  await pag.waitForSelector('[data-prueba="resumen-envase"]'); await pag.waitForTimeout(800);
-  comprobar(await P('lote').inputValue() === 'MLEG1', 'el texto con paréntesis se lee: lote MLEG1');
-  const resEnv = await P('resumen-envase').innerText();
-  comprobar(/Metformina Ejemplo/.test(resEnv) && /30\/11\/2028/.test(resEnv), `y el medicamento y la caducidad (${resEnv.replace(/\s+/g, ' ').slice(0, 120)})`);
+  await pag.waitForSelector('#exito', { timeout: 8000 }).catch(() => {});
+  const entradas = await P('entradas-hoy').innerText().catch(() => '');
+  comprobar(/MLEG1\b/.test(entradas), 'el texto con paréntesis se lee y la caja se guarda: lote MLEG1');
+  comprobar(/Metformina Ejemplo/.test(entradas) && /30\/11\/2028/.test(entradas), `con el medicamento y la caducidad (${entradas.replace(/\s+/g, ' ').slice(0, 120)})`);
   await foto('04-cajas-texto-legible');
   // Mal formado: GTIN con el dígito de control que no cuadra y un bloque sin cerrar.
   for (const [malo, que] of [[`(01)08470006543210(17)281231(10)MET26A`, 'dígito de control'], ['(01)' + gtin('600001') + '(10MET', 'cierre'], ['(01)' + gtin('600001') + '(99)X', 'no lo conoce']]) {

@@ -15,7 +15,7 @@
   import QuienRecoge from './preparacion/QuienRecoge.svelte';
   import VistaPrevia from './preparacion/VistaPrevia.svelte';
   import type { DatosRecoge } from './preparacion/tipos.ts';
-  import { corto, mensaje, rutas } from './preparacion/util.ts';
+  import { corto, mensaje, rutas, tomarPaso } from './preparacion/util.ts';
   import { abrirEnPreparar, ESTADO_LOTE, guardarLote, leerLote, type LoteEnCurso } from './residencia/lote.ts';
 
   const hoy = hoyIso();
@@ -23,7 +23,11 @@
 
   let centros = $state<CentroDto[]>([]);
   let ajustes = $state<Ajustes | null>(null);
-  const previo = leerLote();
+  // Desde «Hoy» («Preparar el centro»): el centro y el primer día en que alguien se queda sin blíster.
+  function deHoy(): LoteEnCurso | null {
+    try { const x = JSON.parse(tomarPaso('spd.residencia.centro') ?? 'null'); return x?.centroId ? { centroId: Number(x.centroId), centro: '', desde: typeof x.desde === 'string' ? x.desde : proximoLunes(), dias: 7 } : null; } catch { return null; }
+  }
+  const previo = deHoy() ?? leerLote();
   let centroId = $state<number | null>(previo?.centroId ?? null);
   let desde = $state(previo?.desde ?? proximoLunes());
   let dias = $state<7 | 14 | 28>(previo?.dias ?? 7);
@@ -171,6 +175,8 @@
   <div class="fila" style="margin-bottom:1rem">
     {#if siguiente}
       <button class="btn principal" type="button" onclick={() => abrir(siguiente)} data-prueba="preparar-siguiente"><Icono n="preparar" tam={18} /> Preparar el siguiente: {siguiente.nombre}</button>
+    {:else if lote.resumen.bloqueado}
+      <span class="etiqueta con-icono bloqueo" data-prueba="quedan-bloqueados"><Icono n="bloqueo" tam={14} /> {lote.resumen.bloqueado === 1 ? 'Queda 1 bloqueado: mira' : `Quedan ${lote.resumen.bloqueado} bloqueados: mira`} abajo qué le falta a cada uno</span>
     {:else if lote.resumen.total}
       <span class="etiqueta con-icono ok"><Icono n="ok" tam={14} /> No queda nadie por preparar</span>
     {/if}
@@ -199,7 +205,7 @@
             <tr data-prueba="fila-lote" data-estado={f.estado}>
               <td class="negrita">{f.habitacion ?? '—'}</td>
               <td><a href={rutas.paciente(f.pacienteId)}>{f.nombre}</a></td>
-              <td><span class="etiqueta con-icono {e.clase}"><Icono n={e.icono} tam={14} /> {e.texto}</span>{#if f.idPublico} <span class="mono suave pequeno">{corto(f.idPublico)}</span>{/if}</td>
+              <td><span class="etiqueta con-icono {e.clase}"><Icono n={e.icono} tam={14} /> {e.texto}</span>{#if f.idPublico}<br /><span class="mono suave pequeno">{corto(f.idPublico)}</span>{/if}</td>
               <td class="pequeno">
                 {#if f.motivos.length}<ul class="sin-margen" style="padding-left:1rem">{#each f.motivos as m (m)}<li>{m}</li>{/each}</ul>{/if}
                 {#if f.pendientesValidar.length}<div class="suave">Al validar: {f.pendientesValidar.join(' · ')}</div>{/if}

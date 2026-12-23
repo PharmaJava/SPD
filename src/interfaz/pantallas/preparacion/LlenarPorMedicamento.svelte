@@ -10,9 +10,11 @@
    *  - La validación del farmacéutico sigue siendo alvéolo por alvéolo.
    * El avance se guarda en memoria (como el llenado alvéolo a alvéolo, con las mismas claves) para retomarlo.
    */
+  import type { Snippet } from 'svelte';
   import { spd } from '../../api.ts';
   import type { Ajustes, CeldaLlenado, EvaluacionPreparacion, PasoLlenado, SustitucionEntrada, UltimosDatosCaja, VerificacionCaja } from '../../../servicios/api.ts';
   import { fecha } from '../../lib/formato.ts';
+  import { recibirLecturas } from '../../lib/lector.ts';
   import { indicadorAlveolos, usarIndicador } from '../../lib/indicador-alveolos.ts';
   import { crearIndicadorPantalla, type IndicadorPantalla } from '../../lib/indicador-pantalla.ts';
   import { copiarTexto } from '../../componentes/util.ts';
@@ -24,7 +26,7 @@
 
   type Completado = { tratamientoId: number; lineas: string[]; claves: string[] };
   let { evaluacion, hechosLista = $bindable(), lineasHechas = $bindable(), pila = $bindable(), ajustes, pacienteId, rol, cambiosBloqueados, onVerificar,
-    onOmitir, onQuitarOmision, onSustituir, onQuitarSustitucion, onTerminado, onOtraCaja, revisar = new Set() }: {
+    onOmitir, onQuitarOmision, onSustituir, onQuitarSustitucion, onTerminado, onOtraCaja, revisar = new Set(), cabecera, pie, lateral }: {
     evaluacion: EvaluacionPreparacion; hechosLista: string[];
     /** Líneas (alvéolo + caja) ya puestas y la pila para deshacer: las guarda quien llena (PasoLlenar) para retomarlas. */
     lineasHechas: string[]; pila: Completado[];
@@ -36,6 +38,8 @@
     onOtraCaja?: (tratamientoId: number) => void;
     /** Alvéolos («mapa:fila:columna») que vuelven a pendiente porque ahora van con otra caja. */
     revisar?: Set<string>;
+    /** Lo pone PasoLlenar: selector de modo, botones bajo el mapa y condiciones de la sala. */
+    cabecera?: Snippet; pie?: Snippet; lateral?: Snippet;
   } = $props();
 
   const pasos = $derived<PasoLlenado[]>(evaluacion.pasosLlenado ?? []);
@@ -158,6 +162,9 @@
     aviso = { g: 'bloqueo', t: `Esta caja (lote ${l.lote}) NO es una de las que se usan en este blíster para lo que falta. Déjala y coge la que indica la pantalla.` };
   }
 
+  // Escanear sin tener el foco en el campo: se comprueba la caja; el Intro del lector no da por completado el medicamento.
+  $effect(() => recibirLecturas(t => { escaneo = t; void leerCaja(); }));
+
   // ── cargar últimos datos (sin escanear, confirmándolo) ──
   let ultimos = $state<{ paso: PasoLlenado; datos: UltimosDatosCaja | null; error: string } | null>(null);
   let ultimosAbierto = $state(false);
@@ -209,65 +216,25 @@
 {#if !evaluacion.pasosLlenado}
   <Nota gravedad="bloqueo">No se puede llenar por medicamento: el reparto de este blíster no se ha podido colocar en el mapa. Usa el llenado alvéolo a alvéolo.</Nota>
 {:else}
-  <section class="tarjeta" aria-labelledby="t-meds-paso">
-    <div class="fila"><h2 id="t-meds-paso" class="sin-margen">Medicamentos</h2><span class="espacio"></span><span class="suave" data-prueba="avance-medicamentos">{hechosMed} de {pasos.length} completados</span></div>
-    <div class="tarjetas-med margen-s" role="list">
-      {#each pasos as p (p.tratamientoId)}
-        {@const l = ley(p.tratamientoId)}
-        {@const hecho = completo(p)}
-        {@const enCurso = p.tratamientoId === actualId}
-        <div class="tarjeta-med" class:en-curso={enCurso} class:completado={hecho} role="listitem" data-prueba="tarjeta-med-{p.tratamientoId}">
-          <button type="button" class="btn enlace" style="text-align:left;padding:0" onclick={() => elegir(p.tratamientoId)} aria-pressed={enCurso}>
-            <span class="fila" style="gap:.4rem;flex-wrap:nowrap"><span class="insignia-med" style="--c:{colorMed(l?.color, indice(p.tratamientoId))}" aria-hidden="true">{l?.letra ?? '?'}</span><span class="nombre">{p.nombre}</span></span>
-          </button>
-          <span class="suave pequeno">CN {p.lotes[0]?.cn || l?.cn || '—'}{l?.sustituyeA ? ` · sustituye a ${l.sustituyeA}` : ''}</span>
-          <span class="resumen" data-prueba="resumen-{p.tratamientoId}">{p.resumen}</span>
-          {#if p.lotes.length > 1}<span class="pequeno">{p.lotes.length} cajas: {p.lotes.map(x => `lote ${x.lote} (${x.celdas})`).join(', ')}</span>{/if}
-          <span class="etiqueta {hecho ? 'ok' : enCurso ? 'info' : ''}" data-prueba="estado-{p.tratamientoId}">{hecho ? 'Completado' : enCurso ? 'En curso' : 'Pendiente'}</span>
-          <span class="fila" style="gap:.3rem">
-            <button class="btn mini" type="button" onclick={() => copiar(p)} data-prueba="copiar-cn-{p.tratamientoId}">{copiado === p.tratamientoId ? 'Copiado' : 'Copiar código'}</button>
-            {#if !cambiosBloqueados && !hecho}
-              <button class="btn mini" type="button" onclick={() => pedirCambio(p, 'omitir')} data-prueba="omitir-{p.tratamientoId}">Omitir</button>
-              {#if l?.sustituyeA}<button class="btn mini" type="button" onclick={() => onQuitarSustitucion(p.tratamientoId)}>Quitar sustitución</button>
-              {:else}<button class="btn mini" type="button" onclick={() => pedirCambio(p, 'sustituir')} data-prueba="sustituir-{p.tratamientoId}">Sustituir</button>{/if}
-            {/if}
-          </span>
-        </div>
-      {/each}
-      {#each omitidos as o (o.tratamientoId)}
-        <div class="tarjeta-med omitido" role="listitem" data-prueba="tarjeta-omitida-{o.tratamientoId}">
-          <span class="nombre">{o.nombre}</span>
-          <span class="pequeno">Motivo: {o.motivo}</span>
-          <span class="etiqueta atencion">Omitido · medicamento saltado (*)</span>
-          {#if !cambiosBloqueados}<span><button class="btn mini" type="button" onclick={() => onQuitarOmision(o.tratamientoId)}>Quitar la omisión</button></span>{/if}
-        </div>
-      {/each}
-    </div>
-    {#if cambiosBloqueados}<p class="suave pequeno sin-margen">Este blíster ya está guardado: para omitir o sustituir un medicamento hay que anularlo y prepararlo de nuevo.</p>{/if}
-  </section>
-
+  <div class="dos-col columnas-llenar">
   <section class="tarjeta" aria-labelledby="t-mapa-med">
-    <h2 id="t-mapa-med" class="sin-margen">Mapa del blíster</h2>
-    {#if aviso}<div aria-live="polite"><Nota gravedad={aviso.g}>{aviso.t}</Nota></div>{/if}
+    <div class="fila cab-mapa"><h2 id="t-mapa-med" class="sin-margen">Mapa del blíster</h2>{@render cabecera?.()}</div>
+    {#if aviso}<div aria-live="polite" class:solo-lectores={aviso.g === 'ok' && cajaVale}><Nota gravedad={aviso.g}>{aviso.t}</Nota></div>{/if}
     {#if actual}
-      <div class="indicacion-siguiente" data-prueba="medicamento-en-curso">
+      <div class="indicacion-siguiente" class:con-caja={cajaVale} data-prueba="medicamento-en-curso">
+        <span class="insignia-med" style="--c:{colorMed(ley(actual.tratamientoId)?.color, indice(actual.tratamientoId))}" aria-hidden="true">{ley(actual.tratamientoId)?.letra ?? '?'}</span>
         <div class="espacio">
           <div class="grande">{actual.nombre}</div>
           {#if cajaVale && caja}
             <div>Caja comprobada: lote <strong>{caja.lote}</strong>. Pon en cada alvéolo encendido la cantidad que indica.</div>
           {:else}
-            <div>Escanea su caja para encender los alvéolos.</div>
+            <div>Escanea su caja para encender los alvéolos. <button class="btn enlace en-linea" type="button" onclick={cargarUltimos} disabled={!pacienteId} data-prueba="cargar-ultimos">¿Sin lector? Cargar últimos datos</button></div>
           {/if}
         </div>
-        <div class="campo" style="min-width:16rem;margin:0">
-          <label for="escanear-med">Escanea la caja</label>
-          <input id="escanear-med" bind:value={escaneo} placeholder="Pasa el lector…" autocomplete="off" data-prueba="escaneo-medicamento"
+        <div class="linea-escaneo">
+          <input id="escanear-med" bind:value={escaneo} placeholder={cajaVale ? 'Siguiente caja…' : 'Pasa el lector por la caja…'} aria-label="Escanea la caja" autocomplete="off" data-prueba="escaneo-medicamento"
             onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void leerCaja(); } }} />
-          <button class="btn enlace pequeno" type="button" onclick={cargarUltimos} disabled={!pacienteId} data-prueba="cargar-ultimos">¿Sin lector? Cargar últimos datos</button>
-        </div>
-        <div class="apilado" style="gap:.4rem">
-          <button class="btn principal grande" type="button" onclick={(e) => completar(e)} disabled={!cajaVale || !celdasLuz.length} data-prueba="medicamento-completado">Medicamento completado <span class="atajo">Intro</span></button>
-          {#if onOtraCaja}<button class="btn mini" type="button" onclick={() => onOtraCaja(actual!.tratamientoId)} data-prueba="otra-caja">Se ha acabado la caja: añadir otra</button>{/if}
+          <button class="btn" class:principal={cajaVale} type="button" onclick={(e) => completar(e)} disabled={!cajaVale || !celdasLuz.length} data-prueba="medicamento-completado">Medicamento completado <span class="atajo">Intro</span></button>
         </div>
       </div>
     {:else if pasos.length}
@@ -284,10 +251,55 @@
     </div>
     <div class="fila margen-s">
       <button class="btn mini" type="button" onclick={deshacer} disabled={!pila.length} data-prueba="deshacer-medicamento">Deshacer el último completado <span class="atajo">Retroceso</span></button>
+      {@render pie?.()}
       <span class="espacio"></span>
       <span class="suave pequeno">Del {fecha(evaluacion.mapas[0]?.desde)} al {fecha(evaluacion.mapas[evaluacion.mapas.length - 1]?.hasta)}</span>
     </div>
   </section>
+
+  <aside class="apilado">
+  <section class="tarjeta" aria-labelledby="t-meds-paso">
+    <div class="fila"><h2 id="t-meds-paso" class="sin-margen">Medicamentos</h2><span class="espacio"></span><span class="suave" data-prueba="avance-medicamentos">{hechosMed} de {pasos.length} completados</span></div>
+    <div class="tarjetas-med margen-s" role="list">
+      {#each pasos as p (p.tratamientoId)}
+        {@const l = ley(p.tratamientoId)}
+        {@const hecho = completo(p)}
+        {@const enCurso = p.tratamientoId === actualId}
+        <div class="tarjeta-med" class:en-curso={enCurso} class:completado={hecho} role="listitem" data-prueba="tarjeta-med-{p.tratamientoId}">
+          <button type="button" class="elegir-med" onclick={() => elegir(p.tratamientoId)} aria-pressed={enCurso}>
+            <span class="insignia-med" style="--c:{colorMed(l?.color, indice(p.tratamientoId))}" aria-hidden="true">{l?.letra ?? '?'}</span>
+            <span class="texto"><span class="nombre">{p.nombre}</span>
+              <span class="desc">{l?.descripcion || 'Sin descripción física confirmada'}</span>
+              <span class="desc">CN {p.lotes[0]?.cn || l?.cn || '—'}{l?.sustituyeA ? ` · sustituye a ${l.sustituyeA}` : ''}</span>
+              {#if p.lotes.length > 1}<span class="desc">{p.lotes.length} cajas: {p.lotes.map(x => `lote ${x.lote} (${x.celdas})`).join(', ')}</span>{/if}</span>
+            <span class="a-la-derecha"><span class="resumen" data-prueba="resumen-{p.tratamientoId}">{p.resumen}</span>
+              <span class="etiqueta {hecho ? 'ok' : enCurso ? 'info' : ''}" data-prueba="estado-{p.tratamientoId}">{hecho ? 'Completado' : enCurso ? 'En curso' : 'Pendiente'}</span></span>
+          </button>
+          {#if enCurso}<span class="fila" style="gap:.3rem">
+            {#if onOtraCaja}<button class="btn mini" type="button" onclick={() => onOtraCaja(p.tratamientoId)} data-prueba="otra-caja">Se ha acabado la caja</button>{/if}
+            {#if !cambiosBloqueados && !hecho}
+              <button class="btn mini" type="button" onclick={() => pedirCambio(p, 'omitir')} data-prueba="omitir-{p.tratamientoId}">Omitir</button>
+              {#if l?.sustituyeA}<button class="btn mini" type="button" onclick={() => onQuitarSustitucion(p.tratamientoId)}>Quitar sustitución</button>
+              {:else}<button class="btn mini" type="button" onclick={() => pedirCambio(p, 'sustituir')} data-prueba="sustituir-{p.tratamientoId}">Sustituir</button>{/if}
+            {/if}
+            <button class="btn mini" type="button" onclick={() => copiar(p)} data-prueba="copiar-cn-{p.tratamientoId}">{copiado === p.tratamientoId ? 'Copiado' : 'Copiar CN'}</button>
+          </span>{/if}
+        </div>
+      {/each}
+      {#each omitidos as o (o.tratamientoId)}
+        <div class="tarjeta-med omitido" role="listitem" data-prueba="tarjeta-omitida-{o.tratamientoId}">
+          <span class="nombre">{o.nombre}</span>
+          <span class="pequeno">Motivo: {o.motivo}</span>
+          <span class="etiqueta atencion">Omitido · medicamento saltado (*)</span>
+          {#if !cambiosBloqueados}<span><button class="btn mini" type="button" onclick={() => onQuitarOmision(o.tratamientoId)}>Quitar la omisión</button></span>{/if}
+        </div>
+      {/each}
+    </div>
+    {#if cambiosBloqueados}<p class="suave pequeno sin-margen">Este blíster ya está guardado: para omitir o sustituir un medicamento hay que anularlo y prepararlo de nuevo.</p>{/if}
+  </section>
+  {@render lateral?.()}
+  </aside>
+  </div>
 {/if}
 
 <CambiosMedicamento bind:modo={cambio} tratamiento={cambioDe} {rol}

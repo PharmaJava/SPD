@@ -45,11 +45,12 @@
 
 <div class="cabecera-pagina">
   <h1>Pacientes</h1><span class="espacio"></span>
+  <button class="btn enlace" onclick={() => (verResumen = !verResumen)} aria-expanded={verResumen}>{verResumen ? 'Ocultar' : 'Ver'} resumen por origen</button>
   <button class="btn principal" onclick={() => (nuevo = true)}><Icono n="mas" />Nuevo paciente</button>
 </div>
 
 <div class="filtros" role="search" aria-label="Filtros de pacientes">
-  <div class="campo" style="flex:1 1 280px;max-width:420px"><label for="f-pac-texto">Buscar</label>
+  <div class="campo" style="flex:1 1 200px;max-width:420px"><label for="f-pac-texto">Buscar</label>
     <input id="f-pac-texto" type="search" bind:value={texto} oninput={alEscribir} placeholder="Nombre o DNI" autocomplete="off" /></div>
   <div class="campo"><label for="f-pac-estado">Estado</label>
     <select id="f-pac-estado" bind:value={estado}><option value="activo">Activos</option><option value="pausado">Pausados</option><option value="baja">De baja</option><option value="todos">Todos</option></select></div>
@@ -69,7 +70,6 @@
   </div>
 {/if}
 
-<div class="fila" style="margin-bottom:.6rem"><button class="btn enlace" onclick={() => (verResumen = !verResumen)} aria-expanded={verResumen}>{verResumen ? 'Ocultar' : 'Ver'} resumen por origen</button></div>
 {#if verResumen}
   <section class="tarjeta seccion" aria-label="Resumen por origen">
     {#if !resumen}<Cargando />{:else}
@@ -93,7 +93,7 @@
 {:else if !lista}<Cargando />
 {:else if !lista.length}
   <div class="tarjeta vacio">
-    {#if hayFiltro}<p>No hay pacientes con esos criterios.</p><button class="btn" onclick={() => { texto = ''; estado = 'todos'; centro = ''; origen = ''; }}>Quitar filtros</button>
+    {#if hayFiltro}<p>No hay pacientes con esos criterios.</p><button class="btn" onclick={() => { texto = ''; estado = 'activo'; centro = ''; origen = ''; }}>Quitar filtros</button>
     {:else}<h2>Aún no hay pacientes</h2><p>Da de alta al primero para empezar a registrar tratamientos y cajas.</p><button class="btn principal" onclick={() => (nuevo = true)}>Nuevo paciente</button>{/if}
   </div>
 {:else}
