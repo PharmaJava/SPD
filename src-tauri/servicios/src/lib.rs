@@ -23,6 +23,7 @@ pub mod migracion_v5_residencia;
 pub mod migracion_v6_flujo;
 pub mod migracion_v7_tarjeta;
 pub mod migracion_v8_correccion;
+pub mod migracion_v9_llenado;
 pub mod plantillas;
 pub mod preparacion;
 pub mod protector;

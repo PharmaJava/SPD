@@ -4,7 +4,7 @@
 //! ⚠️ El lote es una LISTA DE TRABAJO. Cada blíster se prepara, se valida y se entrega con sus propias comprobaciones
 //! (las mismas funciones que para un paciente suelto): aquí nada se valida en bloque ni se salta un bloqueo. La
 //! entrega por lotes es, por debajo, una entrega por blíster: cada una con su fila en `entrega`, su auditoría y las
-//! mismas barreras (validado, sin alerta de calidad); las agrupa un albarán del centro (`albaran_entrega`).
+//! mismas barreras (validado, con la pauta de hoy, sin caducar, sin alerta de calidad); las agrupa un albarán del centro (`albaran_entrega`).
 
 use rusqlite::params;
 use serde_json::json;
@@ -19,11 +19,11 @@ use spd_dominio::recogida::{
     comprobar_recogida, documento_enmascarado, DatosRecogida, RelacionRecoge,
 };
 
-use super::carga::{alertas_sobre_cajas, cargar_evaluacion, OpcionesCarga};
+use super::carga::{cargar_evaluacion, OpcionesCarga};
 use super::ciclo::{cargado_de, exigir_sin_solape, leer_prep};
 use super::entrega::{
     comprobar_entregable, decodificar_firma, escribir_entrega, fecha_hora_local, html_firma,
-    linea_farmacia, politica, Recoge, CSS_JUSTIFICANTE,
+    linea_farmacia, politica, revisar, Recoge, CSS_JUSTIFICANTE,
 };
 use super::util::*;
 use crate::bd::Bd;
@@ -101,21 +101,17 @@ fn fila_de(
     let estado = prep
         .as_ref()
         .and_then(|x| estado_lote(&js_texto(campo(x, "estado"))));
-    let mut alertas: Vec<String> = Vec::new();
+    let mut impedimentos: Vec<String> = Vec::new();
     // Lo que no se puede evaluar (un error) se enseña como bloqueo: ante la duda, no se da por bueno.
     let evaluado = match (&prep, estado) {
         (_, Some(EstadoPreparacionLote::Entregado)) => Ok(Vec::new()),
         (Some(x), Some(EstadoPreparacionLote::Validado)) => {
-            let ids: Vec<i64> = todas(
-                bd,
-                "SELECT DISTINCT envase_id FROM preparacion_linea WHERE preparacion_id = ?",
-                [js_num(campo(x, "id")) as i64],
-            )?
-            .iter()
-            .map(|l| js_num(campo(l, "envase_id")) as i64)
-            .collect();
-            alertas = alertas_sobre_cajas(bd, &ids)?;
-            Ok(Vec::new())
+            // La misma revisión que hará la entrega: «Listo» significa que se puede entregar AHORA.
+            revisar(ctx, bd, x).map(|r| {
+                impedimentos = r.impedimentos.iter().map(|i| i.texto.clone()).collect();
+                impedimentos.extend(r.salida.map(|s| s.texto().to_string()));
+                Vec::new()
+            })
         }
         (Some(x), Some(_)) => cargado_de(ctx, bd, x, u).map(|c| c.res.bloqueos),
         _ => cargar_evaluacion(
@@ -153,7 +149,7 @@ fn fila_de(
         bloqueos
     });
     let c = match evaluado {
-        Ok(bloqueos) => clasificar(estado, &bloqueos, &alertas),
+        Ok(bloqueos) => clasificar(estado, &bloqueos, &impedimentos),
         Err(e) => spd_dominio::lote_residencia::Clasificacion {
             estado: EstadoBlisterLote::Bloqueado,
             motivos: vec![format!("No se ha podido revisar: {}", e.mensaje)],
@@ -422,10 +418,10 @@ pub fn entregar_lote(
         let mut fallidos = Vec::new();
         for (f, rec) in &recogidas {
             let prep_id = f.preparacion_id.expect("sólo entran filas con preparación");
-            // Cada blíster, con SUS comprobaciones de entrega (validado, sin alerta de calidad) y en su savepoint:
+            // Cada blíster, con SUS comprobaciones de entrega (las de `entrega::revisar`) y en su savepoint:
             // si uno falla, los demás siguen y se dice cuál y por qué.
             let intento = leer_prep(bd, prep_id as f64).and_then(|prep| {
-                comprobar_entregable(bd, &prep)?;
+                comprobar_entregable(ctx, bd, &prep)?;
                 escribir_entrega(ctx, bd, &u, &prep, rec, observaciones, Some(albaran))
             });
             match intento {

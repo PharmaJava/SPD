@@ -1,7 +1,7 @@
 //! Grupo «Preparación y documentos» del contrato: `ApiClinica` de `evaluarPreparacion` en adelante: preparaciones,
 //! vistas imprimibles, documentos y consentimientos.
 //!
-//! Los 33 métodos están portados: aquí sólo se leen los argumentos y se llama a `spd_servicios::preparacion`.
+//! Los métodos están portados: aquí sólo se leen los argumentos y se llama a `spd_servicios::preparacion`.
 
 use serde_json::Value;
 use spd_servicios::contrato::{
@@ -42,6 +42,7 @@ pub const METODOS: &[&str] = &[
     "estadoConsentimientos",
     "gestionarDocumentosSinFirma",
     "obtenerEntrega",
+    "comprobarEntrega",
     "vistaJustificanteEntrega",
     "loteResidencia",
     "entregarLoteResidencia",
@@ -207,6 +208,11 @@ pub fn despachar(estado: &EstadoApp, metodo: &str, args: &[Value]) -> Option<Val
         "obtenerEntrega" => responder(|| {
             let id: f64 = arg(args, 0)?;
             con_contexto(estado, |ctx| entrega::obtener_entrega(ctx, id))
+        }),
+        // comprobarEntrega(preparacionId: number) → ComprobacionEntrega
+        "comprobarEntrega" => responder(|| {
+            let id: f64 = arg(args, 0)?;
+            con_contexto(estado, |ctx| entrega::comprobar_entrega(ctx, id))
         }),
         // vistaJustificanteEntrega(preparacionId: number) → VistaImprimible
         "vistaJustificanteEntrega" => responder(|| {

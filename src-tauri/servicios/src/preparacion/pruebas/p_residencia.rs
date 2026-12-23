@@ -12,7 +12,7 @@ use crate::preparacion::residencia;
 /// Residencia 1 con: Ana (paciente 1, planta 1, hab. 12, todo en regla), Luis (2, planta 1, hab. 3, igual que Ana),
 /// Sin Cajas (3, planta 2: tratamiento sin cajas), Sin Planta (4: sin tratamientos). Y fuera del lote: una paciente
 /// de baja y un paciente de otro centro.
-fn montar_residencia() -> ContextoPruebas {
+pub(super) fn montar_residencia() -> ContextoPruebas {
     let t = montar_f();
     let f = uid(&t, RolUsuario::Farmaceutico);
     let b = &t.bd;
@@ -62,7 +62,7 @@ fn peticion(actual: Option<i64>) -> PeticionLote {
     }
 }
 
-fn lote(t: &ContextoPruebas) -> LoteResidenciaDto {
+pub(super) fn lote(t: &ContextoPruebas) -> LoteResidenciaDto {
     ok(residencia::lote_residencia(t, Some(&peticion(None))))
 }
 
@@ -79,13 +79,13 @@ fn preparar_de(t: &ContextoPruebas, paciente: f64) -> PreparacionDto {
     ok(ciclo::crear_preparacion(t, Some(&p)))
 }
 
-fn validada_de(t: &ContextoPruebas, paciente: f64) -> PreparacionDto {
+pub(super) fn validada_de(t: &ContextoPruebas, paciente: f64) -> PreparacionDto {
     let b = preparar_de(t, paciente);
     ok(ciclo::marcar_preparada(t, b.id as f64));
     ok(ciclo::validar_preparacion(t, b.id as f64, None))
 }
 
-fn recoge(nombre: &str, doc: &str) -> RecogeLote {
+pub(super) fn recoge(nombre: &str, doc: &str) -> RecogeLote {
     RecogeLote {
         nombre: nombre.into(),
         documento: Some(doc.into()),
@@ -96,7 +96,7 @@ fn recoge(nombre: &str, doc: &str) -> RecogeLote {
     }
 }
 
-fn pedir_entrega(ids: &[i64], r: RecogeLote) -> PeticionEntregaLote {
+pub(super) fn pedir_entrega(ids: &[i64], r: RecogeLote) -> PeticionEntregaLote {
     PeticionEntregaLote {
         centro_id: 1.0,
         desde: DESDE.into(),

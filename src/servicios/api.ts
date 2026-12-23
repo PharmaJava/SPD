@@ -455,6 +455,16 @@ export interface PreparacionDto {
 }
 /** Opciones de `corregirPreparacion`. */
 export interface OpcionesCorreccion { motivo: string; /** Obligatoria si el blíster ya se entregó. */ confirmarRetirada?: boolean }
+/** Por qué no se puede entregar un blíster validado (código estable y texto para la pantalla). */
+export interface ImpedimentoEntrega { codigo: 'PACIENTE_NO_ACTIVO' | 'SPD_CADUCADO' | 'PAUTA_CAMBIADA' | 'ALERTA_CALIDAD'; texto: string }
+/** `comprobarEntrega`: sin impedimentos se puede entregar; con ellos, la salida que hay (no existe «entregar de todas formas»). */
+export interface ComprobacionEntrega {
+  entregable: boolean; impedimentos: ImpedimentoEntrega[];
+  /** `corregir`: «Corregir este blíster». `anular_y_preparar`: el periodo ya ha empezado. `anular`: el paciente no está activo. */
+  salida?: 'corregir' | 'anular_y_preparar' | 'anular';
+  /** La salida dicha para la pantalla. */
+  queHacer?: string;
+}
 export interface VistaImprimible { html: string; imprimible: boolean; problemas: string[]; faltan: string[] }
 
 export interface PlantillaDocumentoDto { codigo: string; version: number; titulo: string; obligatorioParaValidar: boolean }
@@ -632,6 +642,11 @@ export interface ApiClinica {
 
   /** Entrega registrada de una preparación (`null` si no se ha entregado). El documento sale enmascarado. */
   obtenerEntrega(preparacionId: number): Promise<Resultado<EntregaDto | null>>;
+  /**
+   * ¿Se puede entregar AHORA este blíster validado? Es lo mismo que se comprueba al entregar (pauta de hoy, caducidad, paciente
+   * activo, alertas de calidad), para enseñarlo antes de pedir quién recoge. Falla con ESTADO si no está validado.
+   */
+  comprobarEntrega(preparacionId: number): Promise<Resultado<ComprobacionEntrega>>;
   /** Justificante imprimible de una entrega (texto genérico, sin la marca del programa). */
   vistaJustificanteEntrega(preparacionId: number): Promise<Resultado<VistaImprimible>>;
   /** Modo Residencia: pacientes activos del centro agrupados por planta y habitación, con el estado de su blíster del periodo. */

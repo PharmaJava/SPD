@@ -274,11 +274,21 @@
     return r;
   }
   function cambioPreparacion(p: PreparacionDto) { preparacion = p; }
-  function nueva() {
+  function vaciar() {
     borrarLocal(CLAVE_CURSO); preparacion = null; evaluacion = null; sugerencia = null; fechaDada = null;
     entrada = { ...nuevaEntrada(), paciente: null }; paso = 'revisar'; errorMarcar = ''; errorCarga = '';
-    // La dirección lleva el paciente anterior: si se queda, esta misma pantalla lo vuelve a cargar.
-    if (pacienteId) location.hash = rutas.preparar();
+  }
+  // La dirección lleva el paciente anterior: si se queda, esta misma pantalla lo vuelve a cargar.
+  function nueva() { vaciar(); if (pacienteId) location.hash = rutas.preparar(); }
+  /** El blíster abierto se ha anulado porque ya no era lo que tocaba: mismo paciente y periodo, desde «Revisar» y sin nada marcado. */
+  function repetir() {
+    for (const k of ['', '.lineas', '.pila']) borrarLocal(claveLlenado + k);
+    borrarLocal(claveVerif);
+    const { paciente, desde, dias, validez, justificacion } = entrada;
+    vaciar();
+    fechaDada = paciente?.id ?? null;   // se repite SU periodo: no se cambia por el que propone la agenda
+    entrada = { ...nuevaEntrada(), paciente, desde: desde >= hoy ? desde : hoy, dias, validez, justificacion, modoInicio: 'otra' };
+    avisar('Blíster anulado. Revisa y llena el nuevo con los datos de hoy.', 'ok');
   }
 
   const puedeIr = (p: Paso) => p === 'revisar' ? !preparacion || preparacion.estado === 'borrador' || preparacion.estado === 'preparado'
@@ -364,7 +374,7 @@
       onCancelar={cancelarPreparacion} onPdfEtiqueta={pdfEtiqueta} onCajaAnadida={cajaAnadida} />
   {/key}
 {:else if paso === 'validar' && evaluacion && preparacion}
-  <PasoValidar {evaluacion} {preparacion} {sesion} {ajustes} onCambio={cambioPreparacion} onAtras={() => (paso = 'llenar')} onNueva={nueva} onCorregida={abrirCorreccion} />
+  <PasoValidar {evaluacion} {preparacion} {sesion} {ajustes} onCambio={cambioPreparacion} onAtras={() => (paso = 'llenar')} onNueva={nueva} onCorregida={abrirCorreccion} onRepetir={repetir} />
 {/if}
 
 <Modal titulo="Hoja de trabajo" bind:abierto={hojaAbierta} ancho>

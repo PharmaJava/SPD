@@ -5,7 +5,7 @@
    * confirmarlo (queda anotado).
    */
   import { spd, datos as datosDe } from '../../api.ts';
-  import type { Ajustes, ContactoDto, EntregaEntrada, PreparacionDto } from '../../../servicios/api.ts';
+  import type { Ajustes, ComprobacionEntrega, ContactoDto, EntregaEntrada, PreparacionDto } from '../../../servicios/api.ts';
   import '../../estilos/u2.css';
   import Modal from './Modal.svelte';
   import Nota from './Nota.svelte';
@@ -24,6 +24,13 @@
   /** Aviso de «no es el paciente ni un autorizado» pendiente de confirmar. */
   let pideConfirmar = $state('');
 
+  // Antes de pedir ningún dato se vuelve a mirar si el blíster se puede entregar (la pantalla puede llevar horas abierta).
+  let comprobacion = $state<ComprobacionEntrega | null>(null);
+  $effect(() => {
+    if (!abierto) return;
+    comprobacion = null;
+    spd.comprobarEntrega(preparacion.id).then(r => { if (r.ok) comprobacion = r.datos; else error = r.error; });
+  });
   $effect(() => {
     if (!abierto) return;
     recoge = vacio(); observaciones = ''; error = ''; codigo = ''; pideConfirmar = '';
@@ -61,18 +68,24 @@
 
 <Modal titulo="Registrar la entrega" bind:abierto>
   <p>Blíster <strong>{corto(preparacion.idPublico)}</strong> de {pacienteNombre}.</p>
+  {#if !comprobacion}{#if error}<Nota gravedad="bloqueo">{error}</Nota>{:else}<div class="cargando-linea">Comprobando que el blíster se puede entregar…</div>{/if}
+  {:else if !comprobacion.entregable}
+    <Nota gravedad="bloqueo" id="entrega-impedida"><strong>Este blíster no se puede entregar.</strong>
+      <ul class="margen-s">{#each comprobacion.impedimentos as i (i.codigo + i.texto)}<li>{i.texto}</li>{/each}</ul>{comprobacion.queHacer}</Nota>
+  {:else}
   <QuienRecoge bind:datos={recoge} {pacienteNombre} {contactos} {ajustes} errorCodigo={codigo} errorTexto={error} />
   <div class="campo"><label for="obs-entrega">Observaciones (prospectos entregados, explicaciones dadas…)</label><textarea id="obs-entrega" bind:value={observaciones}></textarea></div>
   {#if pideConfirmar}
     <Nota gravedad="atencion" id="aviso-no-autorizado"><strong>Quien recoge no es el paciente ni figura como autorizado.</strong> {pideConfirmar}
       Si lo has comprobado, confírmalo: la entrega quedará anotada como «no autorizada».</Nota>
   {:else if error}<Nota gravedad="bloqueo">{error}</Nota>{/if}
+  {/if}
   {#snippet pie()}
     <button class="btn" type="button" onclick={() => (abierto = false)}>Cancelar</button>
     {#if pideConfirmar}
       <button class="btn principal" type="button" onclick={() => registrar(true)} disabled={guardando} data-prueba="confirmar-no-autorizado">Entregar igualmente</button>
     {:else}
-      <button class="btn principal" type="button" onclick={() => registrar(false)} disabled={guardando || !recoge.nombre.trim()} data-prueba="confirmar-entrega">Registrar la entrega</button>
+      <button class="btn principal" type="button" onclick={() => registrar(false)} disabled={guardando || !comprobacion?.entregable || !recoge.nombre.trim()} data-prueba="confirmar-entrega">Registrar la entrega</button>
     {/if}
   {/snippet}
 </Modal>

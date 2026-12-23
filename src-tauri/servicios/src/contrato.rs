@@ -1981,6 +1981,21 @@ pub struct ResultadoEntregaLote {
     pub no_entregados: Vec<FueraDeEntrega>,
 }
 
+/// `comprobarEntrega`: si un blíster validado se puede entregar AHORA y, si no, por qué y qué hacer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ComprobacionEntrega {
+    pub entregable: bool,
+    /// Vacío si se puede entregar. Si no, TODO lo que lo impide (con código estable).
+    pub impedimentos: Vec<spd_dominio::vigencia_blister::ImpedimentoEntrega>,
+    /// `corregir`, `anular_y_preparar` o `anular`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub salida: Option<spd_dominio::vigencia_blister::SalidaEntrega>,
+    /// La salida, dicha para la pantalla.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub que_hacer: Option<String>,
+}
+
 /// Entrega registrada de una preparación (para el historial y el justificante).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
