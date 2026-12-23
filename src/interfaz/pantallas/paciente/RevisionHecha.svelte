@@ -15,6 +15,7 @@
     // La fecha se propone (la regla es del programa) y se puede cambiar. Si no llega, se escribe a mano.
     spd.proponerRevision(hoyIso()).then(r => { if (r.ok && !proxima) proxima = r.datos; });
   });
+  $effect(() => { proxima; error = null; });
   async function guardar() {
     if (!proxima) { error = 'Elige la fecha de la próxima revisión.'; return; }
     ocupado = true; error = null;

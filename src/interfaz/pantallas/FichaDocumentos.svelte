@@ -207,7 +207,7 @@
   <div data-prueba="tabla-docs">
   <h3>{estado?.exigido ? 'Necesarios para validar' : 'Consentimientos del servicio'}</h3>
   {@render tabla(necesarios, 'docs-necesarios')}
-  {#if otros.length}<h3>Otros documentos</h3><p class="suave sin-margen">Sólo cuando hagan falta. No impiden validar.</p>
+  {#if otros.length}<h3 class="margen-m">Otros documentos</h3><p class="suave sin-margen">Sólo cuando hagan falta. No impiden validar.</p>
   {@render tabla(otros, 'docs-otros')}{/if}
   </div>
 {/if}

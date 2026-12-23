@@ -69,9 +69,11 @@
 </script>
 
 {#snippet cabecera(a: AfectadosAlerta)}
+  <div style="margin-bottom:.8rem">
   <p class="sin-margen"><strong>{a.medicamento ?? (a.cn ? 'Medicamento sin ficha en el programa' : 'Cualquier medicamento')}</strong> · {que(a)}{a.fecha ? ` · ${fecha(a.fecha)}` : ''}</p>
   {#if a.descripcion}<p class="sin-margen">{a.descripcion}</p>{/if}
   {#if a.url}<p class="sin-margen"><a href={a.url} target="_blank" rel="noopener noreferrer">Abrir la nota de la AEMPS</a> <span class="suave pequeno">(en el navegador)</span></p>{/if}
+  </div>
 {/snippet}
 
 <section class="tarjeta apilado">
@@ -94,7 +96,7 @@
 <Dialogo bind:this={dlg} abierto={abierta} titulo={previa ? `Alerta ${previa.referencia}: a quién afecta` : 'Registrar una alerta de calidad'} ancho={previa ? 860 : 620} {sucio} onclose={() => (abierta = false)}>
   {#if !previa}
     <p class="sin-margen">Copia los datos de la nota de la AEMPS. Todavía no se guarda nada: primero verás a quién afecta.</p>
-    <div class="cols-2">
+    <div class="cols-2 margen-s">
       <Campo id="al-ref" etiqueta="Referencia" bind:valor={f.referencia} requerido autofocus placeholder="R_34/2026" maxlength={100} onenter={ver} />
       <Campo id="al-fecha" etiqueta="Fecha de la alerta" tipo="fecha" bind:valor={f.fecha} max={hoyIso()} />
       <Campo id="al-cn" etiqueta="CN del medicamento" bind:valor={f.cn} inputmode="numeric" maxlength={20} ayuda="Las 6 cifras de la caja. No es el número de registro (NR)." onenter={ver} />
@@ -105,8 +107,8 @@
   {:else}
     {@render cabecera(previa)}
     {#if previa.id}<Aviso tipo="info" titulo="Esta alerta ya está registrada">Con la misma referencia, CN y lote. No se volverá a guardar.</Aviso>{/if}
-    <Afectados a={previa} enlaces={false} />
     {#if !previa.id}<Aviso tipo="atencion" titulo="Compruébala antes de registrarla">Una alerta registrada no se puede borrar: desde ese momento no se podrá usar {previa.alcance === 'todos_los_lotes' ? 'ninguna caja de ese medicamento' : 'ese lote'}.</Aviso>{/if}
+    <Afectados a={previa} enlaces={false} />
   {/if}
   {#if error}<Aviso tipo="bloqueo">{error}</Aviso>{/if}
   {#snippet pie()}
